@@ -6,6 +6,9 @@
 #   APPEARANCE=dark ios/scripts/shots.sh      # dark
 #   SCREENS="stats" WAIT=6 ios/scripts/shots.sh
 #   API=http://localhost:5001 ios/scripts/shots.sh
+#   DEMO=1 ios/scripts/shots.sh               # sign in as the seeded demo account
+#     (DEMO_EMAIL / DEMO_PASSWORD from backend-server/.env; seed it with
+#      node backend-server/scripts/seed-demo-account.js)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEV=${DEV:-booted}
@@ -25,6 +28,12 @@ args=()
 [ -n "${API:-}" ] && args+=(-apiBaseURL "$API")
 # simctl ui appearance does not reliably switch the sim; force the app theme instead.
 [ -n "${APPEARANCE:-}" ] && args+=(-marquee.appearance "$APPEARANCE")
+if [ -n "${DEMO:-}" ]; then
+  # Env, not argv, so the password stays out of the process list. DEBUG builds sign in with it.
+  env_file=../backend-server/.env
+  export SIMCTL_CHILD_MARQUEE_DEBUG_EMAIL=$(grep '^DEMO_EMAIL=' "$env_file" | cut -d= -f2-)
+  export SIMCTL_CHILD_MARQUEE_DEBUG_PASSWORD=$(grep '^DEMO_PASSWORD=' "$env_file" | cut -d= -f2-)
+fi
 for screen in $SCREENS; do
   xcrun simctl terminate "$DEV" "$APP" 2>/dev/null || true
   xcrun simctl launch "$DEV" "$APP" "-startTab=$screen" "${args[@]+"${args[@]}"}" >/dev/null
