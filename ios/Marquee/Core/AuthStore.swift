@@ -40,7 +40,6 @@ final class AuthStore {
         restoreFromKeychain()
         #if DEBUG
         if UITestingFixtures.isEnabled {
-            OnboardingStore.hasSeenWelcome = true
             session = AuthSession(
                 token: "ui-testing-token",
                 userId: "ui-testing",

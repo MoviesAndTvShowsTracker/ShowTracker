@@ -1,308 +1,195 @@
 import SwiftUI
 
+/// What's been typed so far. It outlives every screen, so going back never loses a letter.
+@MainActor
+@Observable
+final class AuthDraft {
+    var email = ""
+    var password = ""
+    var isNew = false
+}
+
 struct AuthFlowView: View {
-    @State private var mode: Mode = .signIn
+    enum Step: Hashable { case email, password, forgot }
 
-    enum Mode {
-        case signIn, signUp, forgot
-    }
+    @State private var draft = AuthDraft()
+    @State private var path: [Step] = []
 
     var body: some View {
-        NavigationStack {
-            Group {
-                switch mode {
-                case .signIn:
-                    SignInView(
-                        onSignUp: { withAnimation(MarqueeMotion.standard) { mode = .signUp } },
-                        onForgot: { withAnimation(MarqueeMotion.standard) { mode = .forgot } }
-                    )
-                case .signUp:
-                    SignUpView(onSignIn: { withAnimation(MarqueeMotion.standard) { mode = .signIn } })
-                case .forgot:
-                    ForgotPasswordView(onBack: { withAnimation(MarqueeMotion.standard) { mode = .signIn } })
+        NavigationStack(path: $path) {
+            WelcomeView { path = [.email] }
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(for: Step.self) { step in
+                    switch step {
+                    case .email: EmailStep(draft: draft) { path.append(.password) }
+                    case .password: PasswordStep(draft: draft) { path.append(.forgot) }
+                    case .forgot: ForgotStep(draft: draft) { path = [.email, .password] }
+                    }
                 }
-            }
-            .navigationBarHidden(true)
         }
     }
 }
 
-struct SignInView: View {
-    @Environment(AuthStore.self) private var auth
-    @Environment(\.marqueeTheme) private var theme
-
-    var onSignUp: () -> Void
-    var onForgot: () -> Void
-
-    @State private var email = ""
-    @State private var password = ""
-    @State private var busy = false
-    @State private var googleBusy = false
-    @State private var appleBusy = false
-    @State private var error: String?
-
-    private var socialBusy: Bool { googleBusy || appleBusy }
+/// One question, its answer, and one button above the keyboard.
+struct AuthQuestion<Field: View, Extra: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let button: String
+    let busy: Bool
+    let ready: Bool
+    let action: () -> Void
+    @ViewBuilder let field: Field
+    @ViewBuilder let extra: Extra
 
     var body: some View {
-        AuthScaffold(
-            kicker: "Marquee",
-            title: "Sign in",
-            subtitle: "Use Apple, Google, or email."
-        ) {
-            VStack(alignment: .leading, spacing: 16) {
-                ContinueWithAppleButton(busy: appleBusy) {
-                    Task { await appleSignIn() }
-                }
-                .disabled(busy || googleBusy)
-
-                ContinueWithGoogleButton(busy: googleBusy) {
-                    Task { await googleSignIn() }
-                }
-                .disabled(busy || appleBusy)
-
-                AuthOrDivider()
-
-                AuthTextField(
-                    title: "Email",
-                    text: $email,
-                    keyboard: .emailAddress,
-                    contentType: .emailAddress
-                )
-                AuthTextField(
-                    title: "Password",
-                    text: $password,
-                    isSecure: true,
-                    contentType: .password
-                )
-
-                if let error {
-                    Text(error)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(theme.accentInk)
-                }
-
-                Button {
-                    Task { await signIn() }
-                } label: {
-                    if busy { ProgressView().tint(theme.onAccent) }
-                    else { Text("Sign in") }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(busy || socialBusy || email.isEmpty || password.isEmpty)
-
-                Button("Forgot password?", action: onForgot)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(theme.inkMuted)
-                    .frame(maxWidth: .infinity)
-
-                Spacer(minLength: 28)
-
-                AuthFooterLink(title: "Create an account", action: onSignUp)
+        let colours = RoomColours.of(scheme)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(title).houseText(.title).foregroundStyle(colours.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                field
+                extra
             }
+            .frame(maxWidth: 440, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: action) {
+                ZStack {
+                    Text(button).opacity(busy ? 0 : 1)
+                    if busy { ProgressView().tint(MarqueeTheme.resolve(colorScheme: scheme).onFill) }
+                }
+            }
+            .buttonStyle(HousePillStyle(wide: true))
+            .disabled(busy || !ready)
+            .frame(maxWidth: 440)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+        }
+        .onSubmit { if ready, !busy { action() } }
+        .background(colours.ground.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// A quiet line of text that does something.
+struct AuthLink: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        (self.title, self.action) = (title, action)
     }
 
-    private func signIn() async {
+    var body: some View {
+        Button(action: action) {
+            Text(title).houseText(.row).underline().foregroundStyle(RoomColours.of(scheme).ink).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressableRowStyle())
+    }
+}
+
+private struct EmailStep: View {
+    @Bindable var draft: AuthDraft
+    let next: () -> Void
+    @State private var problem: String?
+
+    var body: some View {
+        AuthQuestion(title: draft.isNew ? "Which email should we use?" : "What's your email?", button: "Next", busy: false, ready: !draft.email.isEmpty) {
+            // Caught here, so nobody waits on the server to hear about a missing @.
+            if AuthCheck.looksLikeEmail(draft.email) { next() } else { problem = "That doesn't look like an email. Check for a typo." }
+        } field: {
+            HouseTextField(title: "Email", text: $draft.email, problem: problem, content: .username, keyboard: .emailAddress, labelled: false, starts: true, onAuditorium: true)
+        } extra: {
+            AuthLink(draft.isNew ? "I already have an account" : "I'm new here") { draft.isNew.toggle() }
+        }
+        .onChange(of: draft.email) { problem = nil }
+    }
+}
+
+private struct PasswordStep: View {
+    @Environment(AuthStore.self) private var auth
+    @Bindable var draft: AuthDraft
+    let forgot: () -> Void
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var taken = false
+
+    var body: some View {
+        AuthQuestion(title: draft.isNew ? "Pick a password" : "Your password", button: draft.isNew ? "Make my account" : "Sign in", busy: busy,
+                     ready: draft.isNew ? draft.password.count >= 6 : !draft.password.isEmpty) {
+            Task { await go() }
+        } field: {
+            // Both together, so the phone can fill in and save the pair.
+            Text(draft.email).houseText(.body).background {
+                TextField("", text: $draft.email).textContentType(.username).opacity(0.01).allowsHitTesting(false).accessibilityHidden(true)
+            }
+            HouseTextField(title: draft.isNew ? "6 characters or more" : "Password", text: $draft.password, secure: true, problem: problem,
+                           content: draft.isNew ? .newPassword : .password, labelled: draft.isNew, starts: true, onAuditorium: true)
+        } extra: {
+            if taken { AuthLink("Sign in instead") { draft.isNew = false; taken = false; problem = nil } }
+            if !draft.isNew { AuthLink("Forgot password?", action: forgot) }
+        }
+        .onChange(of: draft.password) { problem = nil }
+    }
+
+    private func go() async {
         busy = true
-        error = nil
+        problem = nil
+        taken = false
         defer { busy = false }
         do {
-            try await auth.signIn(email: email, password: password)
+            if draft.isNew {
+                try await auth.signUp(email: draft.email, password: draft.password)
+            } else {
+                try await auth.signIn(email: draft.email, password: draft.password)
+            }
         } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func googleSignIn() async {
-        googleBusy = true
-        error = nil
-        defer { googleBusy = false }
-        do {
-            let token = try await GoogleAuth.signIn()
-            try await auth.signInWithGoogle(idToken: token)
-        } catch {
-            if GoogleAuth.isCancellation(error) { return }
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func appleSignIn() async {
-        appleBusy = true
-        error = nil
-        defer { appleBusy = false }
-        do {
-            let credentials = try await AppleAuth.signIn()
-            try await auth.signInWithApple(credentials)
-        } catch {
-            if AppleAuth.isCancellation(error) { return }
-            self.error = error.localizedDescription
+            Haptics.error()
+            taken = draft.isNew && AuthCheck.isTaken(error)
+            problem = AuthCheck.words(for: error, isNew: draft.isNew)
         }
     }
 }
 
-struct SignUpView: View {
+private struct ForgotStep: View {
     @Environment(AuthStore.self) private var auth
-    @Environment(\.marqueeTheme) private var theme
-    var onSignIn: () -> Void
-
-    @State private var email = ""
-    @State private var password = ""
+    @Bindable var draft: AuthDraft
+    let back: () -> Void
     @State private var busy = false
-    @State private var googleBusy = false
-    @State private var appleBusy = false
-    @State private var error: String?
-
-    private var socialBusy: Bool { googleBusy || appleBusy }
+    @State private var sent = false
+    @State private var problem: String?
 
     var body: some View {
-        AuthScaffold(
-            kicker: "Marquee",
-            title: "Create an account",
-            subtitle: "Use Apple, Google, or email."
-        ) {
-            VStack(alignment: .leading, spacing: 16) {
-                ContinueWithAppleButton(busy: appleBusy) {
-                    Task { await appleSignIn() }
-                }
-                .disabled(busy || googleBusy)
-
-                ContinueWithGoogleButton(busy: googleBusy) {
-                    Task { await googleSignIn() }
-                }
-                .disabled(busy || appleBusy)
-
-                AuthOrDivider()
-
-                AuthTextField(
-                    title: "Email",
-                    text: $email,
-                    keyboard: .emailAddress,
-                    contentType: .emailAddress
-                )
-                AuthTextField(
-                    title: "Password",
-                    text: $password,
-                    isSecure: true,
-                    contentType: .newPassword
-                )
-
-                Text("At least 6 characters.")
-                    .font(.caption)
-                    .foregroundStyle(theme.inkMuted)
-
-                if let error {
-                    Text(error)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(theme.accentInk)
-                }
-
-                Button {
-                    Task { await signUp() }
-                } label: {
-                    if busy { ProgressView().tint(theme.onAccent) }
-                    else { Text("Create account") }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(busy || socialBusy || email.isEmpty || password.count < 6)
-
-                Spacer(minLength: 28)
-
-                AuthFooterLink(title: "Sign in", action: onSignIn)
+        AuthQuestion(title: sent ? "Check your email" : "We'll send you a link", button: sent ? "Back to sign in" : "Send the link", busy: busy, ready: !draft.email.isEmpty) {
+            if sent { back() } else { Task { await send() } }
+        } field: {
+            if sent {
+                Text("If \(draft.email) has an account, a link to pick a new password is on its way.").houseText(.body)
+            } else {
+                HouseTextField(title: "Email", text: $draft.email, problem: problem, content: .username, keyboard: .emailAddress, labelled: false, starts: true, onAuditorium: true)
             }
+        } extra: {
+            EmptyView()
         }
-    }
-
-    private func signUp() async {
-        busy = true
-        error = nil
-        defer { busy = false }
-        do {
-            try await auth.signUp(email: email, password: password)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func googleSignIn() async {
-        googleBusy = true
-        error = nil
-        defer { googleBusy = false }
-        do {
-            let token = try await GoogleAuth.signIn()
-            try await auth.signInWithGoogle(idToken: token)
-        } catch {
-            if GoogleAuth.isCancellation(error) { return }
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func appleSignIn() async {
-        appleBusy = true
-        error = nil
-        defer { appleBusy = false }
-        do {
-            let credentials = try await AppleAuth.signIn()
-            try await auth.signInWithApple(credentials)
-        } catch {
-            if AppleAuth.isCancellation(error) { return }
-            self.error = error.localizedDescription
-        }
-    }
-}
-
-struct ForgotPasswordView: View {
-    @Environment(AuthStore.self) private var auth
-    @Environment(\.marqueeTheme) private var theme
-    var onBack: () -> Void
-
-    @State private var email = ""
-    @State private var message: String?
-    @State private var busy = false
-
-    var body: some View {
-        AuthScaffold(
-            kicker: "Marquee",
-            title: "Reset password",
-            subtitle: "Enter the email on your account."
-        ) {
-            VStack(alignment: .leading, spacing: 16) {
-                AuthTextField(
-                    title: "Email",
-                    text: $email,
-                    keyboard: .emailAddress,
-                    contentType: .emailAddress
-                )
-
-                if let message {
-                    Text(message)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(theme.olive)
-                }
-
-                Button {
-                    Task { await send() }
-                } label: {
-                    if busy { ProgressView().tint(theme.onAccent) }
-                    else { Text("Send reset link") }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(busy || email.isEmpty)
-
-                Spacer(minLength: 28)
-
-                AuthFooterLink(title: "Back to sign in", action: onBack)
-            }
-        }
+        .onChange(of: draft.email) { problem = nil }
     }
 
     private func send() async {
+        guard AuthCheck.looksLikeEmail(draft.email) else { problem = "That doesn't look like an email. Check for a typo."; return }
         busy = true
         defer { busy = false }
         do {
-            try await auth.forgotPassword(email: email)
-            message = "If that email is registered, a reset link is on its way."
+            try await auth.forgotPassword(email: draft.email)
+            Haptics.seat()
+            draft.isNew = false
+            sent = true
         } catch {
-            message = error.localizedDescription
+            Haptics.error()
+            problem = error.localizedDescription
         }
     }
 }

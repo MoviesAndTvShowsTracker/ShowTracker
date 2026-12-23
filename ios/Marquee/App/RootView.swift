@@ -4,7 +4,6 @@ struct RootView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showWelcome = false
     @State private var revealed = false
     @State private var settled = false
     @State private var bootStarted = Date()
@@ -27,16 +26,10 @@ struct RootView: View {
 
             FeedbackBanner()
         }
-        .animation(reduceMotion ? nil : MarqueeMotion.standard, value: showWelcome)
         .respectReducedMotion()
         .sheet(item: $logSheet.current) { $0.sheet }
         .onChange(of: auth.isRestoring) { _, _ in
             Task { await scheduleReveal() }
-        }
-        .onChange(of: auth.isAuthenticated) { _, isAuth in
-            if isAuth && !OnboardingStore.hasSeenWelcome {
-                showWelcome = true
-            }
         }
         .task {
             // Counted from the first frame on screen, so the seats have time to light.
@@ -47,7 +40,9 @@ struct RootView: View {
 
     @ViewBuilder
     private var destination: some View {
-        if auth.isAuthenticated {
+        if UITestingFixtures.startTab == "welcome" {
+            AuthFlowView()
+        } else if auth.isAuthenticated {
             authenticatedDestination
         } else if UITestingFixtures.isEnabled {
             #if DEBUG
@@ -82,17 +77,11 @@ struct RootView: View {
             previewDetailStack { TVDetailView(tvId: tvId) }
             } else if let personId = UITestingFixtures.previewPersonId {
                 previewDetailStack { PersonView(personId: personId) }
-        } else if showWelcome || !OnboardingStore.hasSeenWelcome {
-            welcomeDestination
         } else {
             MainTabView()
         }
         #else
-        if showWelcome || !OnboardingStore.hasSeenWelcome {
-            welcomeDestination
-        } else {
-            MainTabView()
-        }
+        MainTabView()
         #endif
     }
 
@@ -137,16 +126,6 @@ struct RootView: View {
         }
     }
     #endif
-
-    private var welcomeDestination: some View {
-        WelcomeSplashView {
-            OnboardingStore.hasSeenWelcome = true
-            withAnimation(MarqueeMotion.standard) {
-                showWelcome = false
-            }
-        }
-        .onAppear { showWelcome = !OnboardingStore.hasSeenWelcome }
-    }
 
     /// Reveal once the session has restored and the minimum has passed, or at the cap.
     @MainActor

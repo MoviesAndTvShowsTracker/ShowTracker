@@ -10,11 +10,17 @@ struct HouseTextField: View {
     var problem: String?
     var content: UITextContentType?
     var keyboard = UIKeyboardType.default
+    /// Off when the page's own question already says it.
+    var labelled = true
+    /// Opens the keyboard with the screen.
+    var starts = false
+    /// On the peach of the auditorium instead of a white page.
+    var onAuditorium = false
     @State private var shown = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).houseText(.caption).foregroundStyle(theme.muted).accessibilityHidden(true)
+            if labelled { Text(title).houseText(.caption).foregroundStyle(onAuditorium ? theme.ink : theme.muted).accessibilityHidden(true) }
             HStack(spacing: 8) {
                 Group {
                     if secure, !shown { SecureField(title, text: $text, prompt: Text("")) } else { TextField(title, text: $text, prompt: Text("")) }
@@ -22,6 +28,8 @@ struct HouseTextField: View {
                 .houseText(.row)
                 .foregroundStyle(theme.ink)
                 .focused($focused)
+                .accessibilityLabel(title)
+                .accessibilityHint(problem ?? "")
                 .textContentType(content)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(content == .givenName || content == .familyName ? .words : .never)
@@ -39,7 +47,7 @@ struct HouseTextField: View {
             .padding(.leading, 18)
             .padding(.trailing, secure ? 6 : 18)
             .frame(minHeight: 54)
-            .background(theme.soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(onAuditorium ? theme.ground : theme.soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(problem == nil ? theme.fill : theme.seat, lineWidth: 2).opacity(focused || problem != nil ? 1 : 0) }
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
@@ -48,5 +56,6 @@ struct HouseTextField: View {
             }
         }
         .animation(MarqueeMotion.reduced, value: problem)
+        .onAppear { if starts { focused = true } }
     }
 }
