@@ -1,7 +1,6 @@
 # Marquee for iPhone: the House
 
-The short, working version. The full reasoning is in
-[`docs/superpowers/specs/2026-12-22-marquee-house-design.md`](../docs/superpowers/specs/2026-12-22-marquee-house-design.md).
+The short, working version.
 Native SwiftUI, iOS 26 and later. The web app has its own look.
 
 **The idea:** a small cinema with velvet seats. Your seats light up as you watch. By day the lights are up; at night they are down.
