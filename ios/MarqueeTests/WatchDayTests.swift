@@ -61,4 +61,27 @@ final class WatchDayTests: XCTestCase {
         XCTAssertEqual(DiaryNote.counter(for: String(repeating: "a", count: 430)), "430/500")
         XCTAssertEqual(DiaryNote.trimmed("  With Mom.\n "), "With Mom.")
     }
+
+    func testARatingDraggedToNothingIsClearedAndAnUntouchedOneIsntSent() {
+        var draft = LogDetailsDraft(rating: 4.5)
+        XCTAssertNil(draft.ratingChange(from: 4.5), "untouched")
+        draft.rating = nil
+        XCTAssertEqual(draft.ratingChange(from: 4.5), 0, "0 clears it")
+        XCTAssertNil(draft.ratingChange(from: nil), "never rated, still not rated")
+        draft.rating = 3
+        XCTAssertEqual(draft.ratingChange(from: nil), 3)
+    }
+
+    func testANoteCountsWhatPeopleSee() {
+        let family = String(repeating: "👨‍👩‍👧‍👦", count: 500)
+        XCTAssertEqual(DiaryNote.clamped(family), family)
+        XCTAssertEqual(DiaryNote.clamped(family + "👋").count, 500)
+    }
+
+    func testOnlyUnsavedWritingAsksBeforeClosing() {
+        let start = LogDetailsDraft(note: "Lovely")
+        XCTAssertFalse(LogDetailsDraft(rating: 4, note: "Lovely ").hasNewWriting(since: start))
+        XCTAssertTrue(LogDetailsDraft(note: "Lovely ending").hasNewWriting(since: start))
+        XCTAssertFalse(LogDetailsDraft(note: "").hasNewWriting(since: start), "wiping it is easy to redo")
+    }
 }

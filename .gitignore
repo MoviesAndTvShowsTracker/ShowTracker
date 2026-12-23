@@ -136,3 +136,7 @@ ios/**/*.xcuserstate
 *.dSYM
 # brainstorm mockups
 .superpowers/
+
+# Notes and plans stay on this Mac; the README needs its pictures
+docs/*
+!docs/screenshots/

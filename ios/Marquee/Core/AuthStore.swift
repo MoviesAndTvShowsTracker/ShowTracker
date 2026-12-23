@@ -40,7 +40,6 @@ final class AuthStore {
         restoreFromKeychain()
         #if DEBUG
         if UITestingFixtures.isEnabled {
-            OnboardingStore.hasSeenWelcome = true
             session = AuthSession(
                 token: "ui-testing-token",
                 userId: "ui-testing",
@@ -53,10 +52,12 @@ final class AuthStore {
         }
         #endif
         if session != nil {
+            // Open on saved data at once; check the account behind it.
+            isRestoring = false
             do {
                 try await refreshProfile()
             } catch {
-                clearSession()
+                if Self.endsSession(error) { clearSession() }
             }
         }
         #if DEBUG
@@ -71,6 +72,14 @@ final class AuthStore {
         }
         #endif
         isRestoring = false
+    }
+
+    /// No signal or a sleeping server must never sign anyone out.
+    nonisolated static func endsSession(_ error: Error) -> Bool {
+        switch error as? APIError {
+        case .unauthorized, .server(_, 401): true
+        default: false
+        }
     }
 
     private static var sharedUnauthorizedHandler: (() -> Void)?
@@ -165,14 +174,6 @@ final class AuthStore {
         )
     }
 
-    func resetPassword(token: String, password: String) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post(
-            "/users/reset-password",
-            body: ["token": token, "password": password],
-            auth: false
-        )
-    }
-
     func refreshProfile() async throws {
         guard let userId = session?.userId else { return }
         let envelope: UserEnvelope = try await APIClient.shared.get("/users/getUser/\(userId)")
@@ -221,17 +222,27 @@ final class AuthStore {
         }
     }
 
-    func signOut() {
+    /// Anything still waiting to send goes with it, so ask first.
+    func signOut() async {
+        await Outbox.shared.clear()
         GoogleAuth.signOut()
         clearSession()
     }
 
     func deleteAccount() async throws {
         let _: SuccessMessage = try await APIClient.shared.delete("/users/me")
-        signOut()
+        await signOut()
+    }
+
+    /// Everything that keeps something per person hears about a change here.
+    private static func use(userId: String?) {
+        APIClient.shared.use(userId: userId)
+        ResponseCache.use(userId: userId)
+        Outbox.shared.use(userId: userId)
     }
 
     private func persist(_ session: AuthSession) {
+        Self.use(userId: session.userId)
         self.session = session
         KeychainStore.set(session.token, forKey: Keys.token)
         KeychainStore.set(session.userId, forKey: Keys.userId)
@@ -245,6 +256,7 @@ final class AuthStore {
     private func restoreFromKeychain() {
         guard let token = KeychainStore.string(forKey: Keys.token),
               let userId = KeychainStore.string(forKey: Keys.userId) else { return }
+        Self.use(userId: userId)
         session = AuthSession(
             token: token,
             userId: userId,
@@ -263,7 +275,17 @@ final class AuthStore {
         KeychainStore.remove(Keys.firstName)
         KeychainStore.remove(Keys.username)
         ResponseCache.clearAll()
+        // An expired session keeps what's waiting for when this person is back.
+        Self.use(userId: nil)
         APIClient.shared.clearCachedResponses()
+        Self.clearPersonal()
+    }
+
+    /// What this phone knows about someone outside their saved copies: photo, searches, badges.
+    static func clearPersonal(_ defaults: UserDefaults = .standard) {
+        ProfileAvatarStore.clear()
+        AppPreferences.clearSearchHistory(defaults)
+        defaults.removeObject(forKey: BadgeCatalog.seenKey)
     }
 
     #if DEBUG

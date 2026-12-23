@@ -8,7 +8,7 @@ struct LogSheetPreviewHost: View {
     @State private var presented = true
 
     var body: some View {
-        theme.surface
+        theme.ground
             .ignoresSafeArea()
             .sheet(isPresented: $presented) { sheet }
     }
@@ -18,7 +18,7 @@ struct LogSheetPreviewHost: View {
         switch kind {
         case "episode":
             LogDetailsSheet(
-                subject: LogDetailsSubject(title: "Breaking Bad", subtitle: "S1 · E3  …And the Bag's in the River", posterPath: "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg"),
+                subject: LogDetailsSubject(title: "Breaking Bad", subtitle: "S1 E3, …And the Bag's in the River", posterPath: "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg"),
                 mode: .new,
                 initial: LogDetailsDraft(day: .yesterday),
                 showsRating: true
@@ -28,7 +28,7 @@ struct LogSheetPreviewHost: View {
                 subject: LogDetailsSubject(title: "Inception", subtitle: "2010", posterPath: "/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"),
                 mode: .edit,
                 initial: LogDetailsDraft(
-                    day: .custom(Calendar.current.date(from: DateComponents(year: 2024, month: 2, day: 14))!),
+                    day: .custom(Calendar.house.date(from: DateComponents(year: 2024, month: 2, day: 14))!),
                     rating: 4.5,
                     note: "First time, with Mom. The hallway fight still holds up."
                 ),
@@ -38,7 +38,7 @@ struct LogSheetPreviewHost: View {
             LogDetailsSheet(
                 subject: LogDetailsSubject(title: "Inception", subtitle: "2010", posterPath: "/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"),
                 mode: .new,
-                initial: LogDetailsDraft(day: .custom(Calendar.current.date(byAdding: .day, value: -9, to: .now)!)),
+                initial: LogDetailsDraft(day: .custom(Calendar.house.date(byAdding: .day, value: -9, to: .now)!)),
                 showsRating: true,
                 calendarOpen: true
             ) { _ in }

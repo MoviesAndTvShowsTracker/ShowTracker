@@ -23,9 +23,28 @@ enum DiaryService {
         return res.notes ?? []
     }
 
-    /// Catalogue badge data. Revalidated with ETag, so an unchanged diary costs a 304.
-    static func diaryIndex() async throws -> DiaryIndexResponse {
-        try await APIClient.shared.get("/api/diary/index")
+    /// Shows a change in the library now, and takes it back if the save fails.
+    private static func saving<T: Sendable>(_ change: LibraryChange, _ request: () async throws -> T) async throws -> T {
+        let undo = await LibraryStore.shared.apply(change)
+        do {
+            return try await request()
+        } catch {
+            await LibraryStore.shared.restore(undo)
+            throw error
+        }
+    }
+
+    /// Sends a change, or keeps it on the phone until there's a signal. Nil when it's waiting.
+    private static func write<T: Decodable & Sendable>(_ item: OutboxItem) async throws -> T? {
+        guard let data = try await Outbox.shared.send(item) else { return nil }
+        // It's saved, whatever the answer looks like. Failing here would ask you to log it twice.
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// Every title in the diary. Revalidated with ETag, like the index.
+    static func libraryAll() async throws -> [LibraryEntry] {
+        let res: LibraryResponse = try await APIClient.shared.get("/api/library")
+        return res.items
     }
 
     /// One request for the show page; older servers (404) get the five separate calls.
@@ -66,11 +85,15 @@ enum DiaryService {
     }
 
     static func addMovieFavorite(_ body: MovieIdBody) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/favorite/addToFavorite", body: body)
+        let _: SuccessMessage? = try await saving(.add(body.entry, to: .favourites)) {
+            try await write(OutboxItem(path: "/api/favorite/addToFavorite", body: body, subject: "favourites:movie:\(body.movieId)", title: body.movieTitle, kind: .toggle(true)))
+        }
     }
 
     static func removeMovieFavorite(id: String) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/favorite/removeFromFavorite", body: ["movieId": id])
+        let _: SuccessMessage? = try await saving(.remove(id: id, kind: .movie, from: .favourites)) {
+            try await write(OutboxItem(path: "/api/favorite/removeFromFavorite", body: ["movieId": id], subject: "favourites:movie:\(id)", title: "that change", kind: .toggle(false)))
+        }
     }
 
     static func movieWatched(id: String) async throws -> WatchedResponse {
@@ -83,7 +106,8 @@ enum DiaryService {
         _ body: MovieIdBody,
         rating: Double? = nil,
         watchedAt: Date? = nil,
-        note: String? = nil
+        note: String? = nil,
+        clientId: String = UUID().uuidString.lowercased()
     ) async throws -> FilmWatchMutationResponse {
         struct Body: Encodable {
             let movieId: String
@@ -93,50 +117,46 @@ enum DiaryService {
             let rating: Double?
             let watchedAt: String?
             let note: String?
+            /// Sent twice, saved once.
+            let clientId: String
         }
-        return try await APIClient.shared.post(
-            "/api/watch/addToWatch",
-            body: Body(
-                movieId: body.movieId,
-                movieTitle: body.movieTitle,
-                moviePosterImage: body.moviePosterImage,
-                movieRuntime: body.movieRuntime,
-                rating: rating,
-                watchedAt: watchedAt.map(ISODate.string),
-                note: note
-            )
-        )
+        let at = ISODate.string(watchedAt ?? .now)
+        let sent = Body(movieId: body.movieId, movieTitle: body.movieTitle, moviePosterImage: body.moviePosterImage, movieRuntime: body.movieRuntime,
+                        rating: rating, watchedAt: watchedAt.map(ISODate.string), note: note, clientId: clientId)
+        let item = OutboxItem(path: "/api/watch/addToWatch", body: sent, subject: "watch:\(clientId)", title: body.movieTitle, kind: .log(true), dated: true)
+        let res: FilmWatchMutationResponse? = try await saving(.add(body.entry, to: .watched)) { try await write(item) }
+        return res ?? FilmWatchMutationResponse(success: true, watchedAt: at, rating: rating.map { $0 * 2 }, watchCount: nil, isRewatch: nil, playId: waitingPlay + clientId, watched: true, mode: nil, deletedCount: nil)
     }
 
-    /// Changes the date and/or note of one film log; returns the film's updated summary.
+    /// Starts the id of a watch that's still on the phone. The rest is its client id.
+    static let waitingPlay = "waiting:"
+
+    /// Changes the date and/or note of one film log; returns the film's updated summary, or nil
+    /// when the log is still on the phone and the change waits behind it.
     /// `rating`: stars for this watch (0 clears); nil leaves it.
-    static func updateFilmPlay(playId: String, watchedAt: Date?, note: String?, rating: Double? = nil) async throws -> WatchedResponse {
+    static func updateFilmPlay(playId: String, watchedAt: Date?, note: String?, rating: Double? = nil) async throws -> WatchedResponse? {
         struct Body: Encodable {
-            let playId: String
+            var playId: String?
+            var clientId: String?
             let watchedAt: String?
             let note: String?
             let rating: Double?
         }
-        return try await APIClient.shared.post(
-            "/api/watch/play/update",
-            body: Body(playId: playId, watchedAt: watchedAt.map(ISODate.string), note: note, rating: rating)
-        )
+        var body = Body(watchedAt: watchedAt.map(ISODate.string), note: note, rating: rating)
+        guard playId.hasPrefix(waitingPlay) else {
+            body.playId = playId
+            let res: WatchedResponse = try await APIClient.shared.post("/api/watch/play/update", body: body)
+            return res
+        }
+        let clientId = String(playId.dropFirst(waitingPlay.count))
+        body.clientId = clientId
+        return try await write(OutboxItem(path: "/api/watch/play/update", body: body, subject: "watch:\(clientId)", title: "that change", kind: .set))
     }
 
-    static func rateMovie(id: String, rating: Double) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post(
-            "/api/watch/rate",
-            body: RateMovieBody(movieId: id, rating: rating)
-        )
-    }
-
-    /// `mode`: `"latest"` removes only the newest play; `"all"` clears every play.
-    @discardableResult
-    static func removeMovieWatched(id: String, mode: String = "latest") async throws -> FilmWatchMutationResponse {
-        try await APIClient.shared.post(
-            "/api/watch/removeFromWatched",
-            body: ["movieId": id, "mode": mode]
-        )
+    /// Takes back one log this phone made. Safe to send twice, and never touches another watch.
+    static func removeMovieWatched(id: String, clientId: String) async throws {
+        let item = OutboxItem(path: "/api/watch/removeFromWatched", body: ["movieId": id, "clientId": clientId], subject: "watch:\(clientId)", title: "that change", kind: .log(false))
+        let _: FilmWatchMutationResponse? = try await saving(.remove(id: id, kind: .movie, from: .watched)) { try await write(item) }
     }
 
     static func movieWatchlisted(id: String) async throws -> Bool {
@@ -148,21 +168,15 @@ enum DiaryService {
     }
 
     static func addMovieWatchlist(_ body: MovieIdBody) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/watchlist/addToWatchlist", body: body)
+        let _: SuccessMessage? = try await saving(.add(body.entry, to: .watchlist)) {
+            try await write(OutboxItem(path: "/api/watchlist/addToWatchlist", body: body, subject: "watchlist:movie:\(body.movieId)", title: body.movieTitle, kind: .toggle(true)))
+        }
     }
 
     static func removeMovieWatchlist(id: String) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/watchlist/removeFromWatchlist", body: ["movieId": id])
-    }
-
-    static func favoriteMovies() async throws -> [FavoriteMovieDoc] {
-        let res: FavoriteListResponse = try await APIClient.shared.post("/api/favorite/getFavoriteMovie", body: [String: String]())
-        return res.favorites ?? []
-    }
-
-    static func watchedMovies() async throws -> [WatchMovieDoc] {
-        let res: WatchListResponse = try await APIClient.shared.post("/api/watch/getWatchMovie", body: [String: String]())
-        return res.items
+        let _: SuccessMessage? = try await saving(.remove(id: id, kind: .movie, from: .watchlist)) {
+            try await write(OutboxItem(path: "/api/watchlist/removeFromWatchlist", body: ["movieId": id], subject: "watchlist:movie:\(id)", title: "that change", kind: .toggle(false)))
+        }
     }
 
     static func movieWatchlist() async throws -> [FavoriteMovieDoc] {
@@ -181,11 +195,15 @@ enum DiaryService {
     }
 
     static func addTVFavorite(_ body: TVIdBody) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/tv/favorite/addToFavorite", body: body)
+        let _: SuccessMessage? = try await saving(.add(body.entry, to: .favourites)) {
+            try await write(OutboxItem(path: "/api/tv/favorite/addToFavorite", body: body, subject: "favourites:tv:\(body.tvId)", title: body.tvTitle, kind: .toggle(true)))
+        }
     }
 
     static func removeTVFavorite(id: String) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/tv/favorite/removeFromFavorite", body: ["tvId": id])
+        let _: SuccessMessage? = try await saving(.remove(id: id, kind: .tv, from: .favourites)) {
+            try await write(OutboxItem(path: "/api/tv/favorite/removeFromFavorite", body: ["tvId": id], subject: "favourites:tv:\(id)", title: "that change", kind: .toggle(false)))
+        }
     }
 
     static func tvWatchlisted(id: String) async throws -> Bool {
@@ -197,27 +215,20 @@ enum DiaryService {
     }
 
     static func addTVWatchlist(_ body: TVIdBody) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/tv/watchlist/addToWatchlist", body: body)
+        let _: SuccessMessage? = try await saving(.add(body.entry, to: .watchlist)) {
+            try await write(OutboxItem(path: "/api/tv/watchlist/addToWatchlist", body: body, subject: "watchlist:tv:\(body.tvId)", title: body.tvTitle, kind: .toggle(true)))
+        }
     }
 
     static func removeTVWatchlist(id: String) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/tv/watchlist/removeFromWatchlist", body: ["tvId": id])
-    }
-
-    static func favoriteTV() async throws -> [FavoriteTVDoc] {
-        // Backend reuses movie-style path name for TV favorites.
-        let res: TVFavoriteListResponse = try await APIClient.shared.post("/api/tv/favorite/getFavoriteMovie", body: [String: String]())
-        return res.favorites ?? []
+        let _: SuccessMessage? = try await saving(.remove(id: id, kind: .tv, from: .watchlist)) {
+            try await write(OutboxItem(path: "/api/tv/watchlist/removeFromWatchlist", body: ["tvId": id], subject: "watchlist:tv:\(id)", title: "that change", kind: .toggle(false)))
+        }
     }
 
     static func tvWatchlist() async throws -> [FavoriteTVDoc] {
         let res: TVWatchlistResponse = try await APIClient.shared.post("/api/tv/watchlist/getTvWatchlist", body: [String: String]())
         return res.watchlist ?? []
-    }
-
-    static func watchedTV() async throws -> [FavoriteTVDoc] {
-        let res: TVWatchedListResponse = try await APIClient.shared.post("/api/tv/watch/getWatchTv", body: [String: String]())
-        return res.items
     }
 
     // MARK: Episodes / tracking
@@ -229,9 +240,10 @@ enum DiaryService {
 
     /// Returns the show's updated tracking, so callers don't need a second request.
     @discardableResult
-    static func markEpisode(_ body: MarkEpisodeBody) async throws -> TrackingRecord? {
-        let res: TrackingShowResponse = try await APIClient.shared.post("/api/tv/episodes/mark", body: body)
-        return res.tracking
+    static func markEpisode(_ body: MarkEpisodeBody) async throws -> (tracking: TrackingRecord?, added: Bool) {
+        let res: TrackingShowResponse? = try await write(OutboxItem(path: "/api/tv/episodes/mark", body: body, subject: body.subject, title: body.tvTitle, kind: .log(true), dated: true))
+        await LibraryStore.shared.absorb(res?.tracking)
+        return (res?.tracking, res?.added ?? true)
     }
 
     /// Changes the date and/or note of an episode you logged.
@@ -253,24 +265,27 @@ enum DiaryService {
     }
 
     static func unmarkEpisode(_ body: MarkEpisodeBody) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/tv/episodes/unmark", body: body)
+        let _: SuccessMessage? = try await write(OutboxItem(path: "/api/tv/episodes/unmark", body: body, subject: body.subject, title: body.tvTitle, kind: .log(false)))
     }
 
     static func markBatch(_ body: BatchEpisodesBody) async throws -> EpisodeBatchResponse {
-        try await APIClient.shared.post("/api/tv/episodes/mark-batch", body: body)
+        let item = OutboxItem(path: "/api/tv/episodes/mark-batch", body: body, subject: body.subject, title: body.tvTitle, kind: .log(true), dated: true)
+        let res: EpisodeBatchResponse? = try await write(item)
+        await LibraryStore.shared.absorb(res?.tracking)
+        return res ?? EpisodeBatchResponse(success: true, tracking: nil, episodes: nil)
     }
 
     static func unmarkBatch(_ body: BatchEpisodesBody) async throws -> EpisodeBatchResponse {
-        try await APIClient.shared.post("/api/tv/episodes/unmark-batch", body: body)
-    }
-
-    static func rateEpisode(_ body: RateEpisodeBody) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post("/api/tv/episodes/rate-episode", body: body)
+        let item = OutboxItem(path: "/api/tv/episodes/unmark-batch", body: body, subject: body.subject, title: body.tvTitle, kind: .log(false))
+        let res: EpisodeBatchResponse? = try await write(item)
+        await LibraryStore.shared.absorb(res?.tracking)
+        return res ?? EpisodeBatchResponse(success: true, tracking: nil, episodes: nil)
     }
 
     @discardableResult
     static func startTracking(_ body: TrackingStartBody) async throws -> TrackingRecord? {
         let res: TrackingStartResponse = try await APIClient.shared.post("/api/tv/tracking/start", body: body)
+        await LibraryStore.shared.absorb(res.tracking)
         return res.tracking
     }
 
@@ -281,6 +296,7 @@ enum DiaryService {
             "/api/tv/tracking/stop",
             body: TrackingStopBody(tvId: tvId, status: status)
         )
+        await LibraryStore.shared.absorb(res.tracking)
         return res.tracking
     }
 
@@ -304,13 +320,37 @@ enum DiaryService {
         return res.items ?? []
     }
 
+    /// Everything logged in one month, "2026-12", newest first.
+    static func activity(month: String) async throws -> [DiaryActivityItem] {
+        let res: DiaryActivityResponse = try await APIClient.shared.get(
+            "/api/diary/activity",
+            query: [URLQueryItem(name: "month", value: month)]
+        )
+        return res.items ?? []
+    }
+
+    /// Removes this log and no other watch of the same title.
+    static func removeLog(_ item: DiaryActivityItem) async throws {
+        try await removeLog(kind: item.kind, id: item.id, mediaId: item.isFilm ? item.mediaId : nil)
+    }
+
+    /// `mediaId`: the film's, so the library can change with it.
+    static func removeLog(kind: String, id: String, mediaId film: String?) async throws {
+        struct Response: Decodable, Sendable { let tracking: TrackingRecord? }
+        let send = { () async throws -> Response in
+            try await APIClient.shared.post("/api/diary/remove", body: ["kind": kind, "id": id])
+        }
+        if let film {
+            _ = try await saving(.remove(id: film, kind: .movie, from: .watched), send)
+        } else {
+            await LibraryStore.shared.absorb(try await send().tracking)
+        }
+        HomeService.clearCache()
+    }
+
     static func continueWatching() async throws -> [TrackingRecord] {
         let res: ContinueResponse = try await APIClient.shared.get("/api/tv/tracking/continue")
         return res.tracks ?? []
-    }
-
-    static func librarySummary() async throws -> LibrarySummaryResponse {
-        try await APIClient.shared.get("/api/tv/tracking/library/summary")
     }
 
     static func library(tab: String) async throws -> [TrackingRecord] {
@@ -318,11 +358,12 @@ enum DiaryService {
         return res.tracks ?? []
     }
 
+    /// 0 clears it.
     static func rateShow(tvId: String, rating: Double) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post(
-            "/api/tv/tracking/rate",
-            body: RateTVBody(tvId: tvId, rating: rating)
-        )
+        let body = RateTVBody(tvId: tvId, rating: rating > 0 ? rating : nil)
+        let _: SuccessMessage? = try await saving(.rate(id: tvId, kind: .tv, rating: rating)) {
+            try await write(OutboxItem(path: "/api/tv/tracking/rate", body: body, subject: "rate:tv:\(tvId)", title: "that rating", kind: .set))
+        }
     }
 
     // MARK: Rewatch sessions
@@ -362,16 +403,6 @@ enum DiaryService {
     }
 
     @discardableResult
-    static func markRewatchEpisode(_ body: MarkEpisodeBody) async throws -> RewatchMutationResponse {
-        try await APIClient.shared.post("/api/tv/rewatch/mark", body: body)
-    }
-
-    @discardableResult
-    static func unmarkRewatchEpisode(_ body: MarkEpisodeBody) async throws -> RewatchMutationResponse {
-        try await APIClient.shared.post("/api/tv/rewatch/unmark", body: body)
-    }
-
-    @discardableResult
     static func markRewatchBatch(_ body: BatchEpisodesBody) async throws -> RewatchMutationResponse {
         try await APIClient.shared.post("/api/tv/rewatch/mark-batch", body: body)
     }
@@ -384,15 +415,6 @@ enum DiaryService {
     /// Casual rewatch play — does not enter structured rewatching.
     static func logRewatchEpisode(_ body: MarkEpisodeBody) async throws -> RewatchMutationResponse {
         try await APIClient.shared.post("/api/tv/rewatch/log", body: body)
-    }
-
-    static func logRewatchBatch(_ body: BatchEpisodesBody) async throws -> RewatchMutationResponse {
-        try await APIClient.shared.post("/api/tv/rewatch/log-batch", body: body)
-    }
-
-    /// Undo latest rewatch play, then canonical first-watch.
-    static func undoEpisodePlay(_ body: MarkEpisodeBody) async throws -> RewatchMutationResponse {
-        try await APIClient.shared.post("/api/tv/rewatch/undo-play", body: body)
     }
 
     static func undoEpisodePlayBatch(_ body: BatchEpisodesBody) async throws -> RewatchMutationResponse {
@@ -446,7 +468,21 @@ enum DiaryService {
         try await APIClient.shared.get("/api/import/tvtime/status")
     }
 
-    static func uploadTVTime(fileURL: URL) async throws -> ImportStatusResponse {
-        try await APIClient.shared.upload("/api/import/tvtime", fileURL: fileURL)
+    static func uploadTVTime(fileURL: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> ImportStatusResponse {
+        try await APIClient.shared.upload("/api/import/tvtime", fileURL: fileURL, progress: progress)
+    }
+}
+
+private extension MovieIdBody {
+    var entry: LibraryEntry {
+        LibraryEntry(kind: .movie, id: movieId, title: movieTitle ?? "", posterPath: moviePosterImage, year: nil, rating: nil, lists: [],
+                     activityAt: nil, watched: nil, aired: nil)
+    }
+}
+
+private extension TVIdBody {
+    var entry: LibraryEntry {
+        LibraryEntry(kind: .tv, id: tvId, title: tvTitle ?? "", posterPath: tvPosterImage, year: nil, rating: nil, lists: [],
+                     activityAt: nil, watched: nil, aired: nil)
     }
 }

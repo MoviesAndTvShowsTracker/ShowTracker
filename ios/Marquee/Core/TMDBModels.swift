@@ -12,6 +12,8 @@ struct TMDBPaged<T: Decodable & Sendable>: Decodable, Sendable {
     let total_results: Int?
 }
 
+extension TMDBPaged: Encodable where T: Encodable {}
+
 struct MediaItem: Codable, Identifiable, Hashable, Sendable{
     let id: Int
     let title: String?
@@ -29,6 +31,8 @@ struct MediaItem: Codable, Identifiable, Hashable, Sendable{
     var known_for_department: String? = nil
 
     var displayTitle: String { title ?? name ?? "Untitled" }
+    /// Lists of one kind don't say which; only films have a `title`.
+    var kind: MediaKind { media_type.map { $0 == "tv" } ?? (title == nil) ? .tv : .movie }
     var year: String? {
         let date = release_date ?? first_air_date
         guard let date, date.count >= 4 else { return nil }
@@ -63,7 +67,7 @@ struct CrewMember: Codable, Hashable, Sendable {
     var profile_path: String? = nil
 }
 
-struct MovieDetail: Decodable, Identifiable, Sendable{
+struct MovieDetail: Codable, Identifiable, Sendable{
     let id: Int
     let title: String?
     let overview: String?
@@ -83,12 +87,12 @@ struct MovieDetail: Decodable, Identifiable, Sendable{
     }
 }
 
-struct Network: Decodable, Hashable, Sendable{
+struct Network: Codable, Hashable, Sendable{
     let id: Int?
     let name: String?
 }
 
-struct TVDetail: Decodable, Identifiable, Sendable{
+struct TVDetail: Codable, Identifiable, Sendable{
     let id: Int
     let name: String?
     let overview: String?
@@ -154,8 +158,8 @@ struct TVEpisode: Codable, Identifiable, Hashable, Sendable{
         comps.year = y
         comps.month = m
         comps.day = d
-        guard let date = Calendar.current.date(from: comps) else { return true }
-        return Calendar.current.startOfDay(for: date) <= Calendar.current.startOfDay(for: Date())
+        guard let date = Calendar.house.date(from: comps) else { return true }
+        return Calendar.house.startOfDay(for: date) <= Calendar.house.startOfDay(for: Date())
     }
 }
 
@@ -174,15 +178,6 @@ struct PersonDetail: Decodable, Identifiable, Sendable {
 
     var displayName: String { name ?? "Untitled" }
 
-    var lifespanLine: String? {
-        guard let birthday, birthday.count >= 4 else { return nil }
-        let birth = String(birthday.prefix(4))
-        if let deathday, deathday.count >= 4 {
-            return "\(birth)–\(String(deathday.prefix(4)))"
-        }
-        return "Born \(birth)"
-    }
-
     /// TMDB's department ("Acting") as a role people say ("Actor").
     var roleLabel: String? {
         guard let dept = known_for_department, !dept.isEmpty else { return nil }
@@ -196,13 +191,6 @@ struct PersonDetail: Decodable, Identifiable, Sendable {
         case "Editing": return "Editor"
         default: return dept
         }
-    }
-
-    var metaLine: String {
-        var parts: [String] = []
-        if let roleLabel { parts.append(roleLabel) }
-        if let lifespanLine { parts.append(lifespanLine) }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -247,18 +235,6 @@ struct PersonCredit: Decodable, Hashable, Sendable, Identifiable {
     var isAdult: Bool { adult == true }
 }
 
-
-struct TrendingPerson: Codable, Identifiable, Hashable, Sendable {
-    let id: Int
-    let name: String
-    let profile_path: String?
-    let known_for_department: String?
-    let known_for: [KnownFor]?
-
-    struct KnownFor: Codable, Hashable, Sendable {
-        let media_type: String?
-    }
-}
 
 struct TMDBVideoList: Decodable, Sendable {
     struct Video: Decodable, Sendable {

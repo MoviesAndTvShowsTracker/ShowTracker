@@ -5,6 +5,7 @@ enum HomeService {
     static let cacheKey = "home.landing.v2"
 
     static func load() async throws -> HomeFeed {
+        try await Outbox.shared.settle()
         do {
             return try await loadFromServer()
         } catch where shouldFallback(error) {

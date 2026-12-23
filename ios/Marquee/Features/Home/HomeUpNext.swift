@@ -1,262 +1,164 @@
 import SwiftUI
 
-struct UpNextSection: View {
+/// A section's name on Home, with room for one link.
+struct HomeHeading<Trailing: View>: View {
     @Environment(\.marqueeTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let model: UpNextModel
-    let pausedCount: Int
-    let loading: Bool
-    let today: Date
-
-    private var visible: [UpNextItem] { Array(model.items.prefix(6)) }
+    let title: String
+    @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Up next")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(theme.ink)
-                Spacer()
-                if model.items.count > 6 {
-                    NavigationLink("All \(model.items.count)") { TVLibraryView(initialTab: .watching) }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.olive)
-                }
-            }
-
-            if loading && model.items.isEmpty {
-                VStack(spacing: 10) {
-                    ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 90, radius: 14) }
-                }
-            } else if model.items.isEmpty {
-                emptyCard
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 {
-                            Divider().overlay(theme.border).padding(.leading, 84)
-                        }
-                        UpNextRow(item: item, model: model, today: today)
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .leading)))
-                    }
-                }
-                .background(theme.surfaceElevated)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
-                .animation(reduceMotion ? nil : MarqueeMotion.standard, value: model.items.map(\.id))
-            }
-
-            if pausedCount > 0 {
-                NavigationLink {
-                    TVLibraryView(initialTab: .stopped)
-                } label: {
-                    HStack {
-                        Text("Paused · \(pausedCount)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(theme.ink)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(theme.olive)
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .houseText(.heading)
+                .foregroundStyle(theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            trailing().houseText(.row).foregroundStyle(theme.fill)
         }
         .padding(.horizontal, 20)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home-upnext")
-    }
-
-    private var emptyCard: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Nothing in progress.")
-                    .font(.headline)
-                    .foregroundStyle(theme.ink)
-                Text("Start a show from TV.")
-                    .font(.subheadline)
-                    .foregroundStyle(theme.inkMuted)
-            }
-            Spacer()
-            NavigationLink { MediaBrowseView(kind: .tv) } label: {
-                Text("TV")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.olive)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(theme.oliveSoft, in: Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(16)
-        .background(theme.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
+        .padding(.bottom, 8)
     }
 }
 
-private struct UpNextRow: View {
+extension HomeHeading where Trailing == EmptyView {
+    init(title: String) { self.init(title: title) { EmptyView() } }
+}
+
+/// Three shows you can log with one tap. The rest are a tap away.
+struct UpNextSection: View {
+    @Environment(\.marqueeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppRouter.self) private var router
+    let model: UpNextModel
+    let today: Date
+
+    /// Ones you can watch now come first; if nothing is out, the ones you're waiting for.
+    private var rows: [UpNextItem] {
+        let ready = model.items.filter { HomeFeedLogic.trailing(for: $0, today: today) == .mark }
+        return Array((ready.isEmpty ? model.items : ready).prefix(3))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HomeHeading(title: "Up next") {
+                if model.items.count > rows.count {
+                    NavigationLink("All \(model.items.count)", value: HomeRoute.upNext)
+                }
+            }
+            if model.items.isEmpty {
+                EmptyState("Nothing on the go.", button: "Find a show") { router.open(.search) }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(rows) { UpNextRow(item: $0, model: model, today: today, wide: true) }
+                }
+                .padding(.horizontal, 20)
+                .animation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.settle, value: rows.map(\.id))
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-upnext")
+    }
+}
+
+/// One show: its next episode, and the check that logs it.
+struct UpNextRow: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     let item: UpNextItem
     let model: UpNextModel
     let today: Date
+    /// Home shows a wide picture and the length; the full list shows the poster and how far in you are.
+    let wide: Bool
 
-    private var track: TrackingRecord { item.track }
-    private var progress: ShowProgress { ShowProgress.from(track: track) }
-    private var trailing: UpNextTrailing { HomeFeedLogic.trailing(for: item, today: today) }
-    private var title: String { track.tvTitle ?? "Show" }
-    private var justMarked: Bool { model.justMarked.contains(item.id) }
+    private var name: String { item.track.tvTitle ?? "Show" }
+    private var route: TitleRoute { .show(Int(item.track.tvId) ?? 0) }
 
     var body: some View {
+        let progress = item.track.showProgress
         HStack(spacing: 12) {
-            NavigationLink {
-                if trailing == .chevron {
-                    TVDetailView(tvId: Int(track.tvId) ?? 0)
+            NavigationLink(value: route) {
+                if wide {
+                    TitleLine(title: route, name: name, posterPath: item.track.posterPath, detail: detail(progress))
                 } else {
-                    TVContinueView(tvId: Int(track.tvId) ?? 0, seed: track)
+                    posterRow(progress)
                 }
-            } label: {
-                rowLabel
             }
-            .buttonStyle(.plain)
-
-            trailingControl
+            .buttonStyle(PressablePosterStyle())
+            trailing(progress)
         }
-        .padding(12)
-        .background(theme.oliveSoft.opacity(justMarked ? 1 : 0))
-        .animation(reduceMotion ? nil : MarqueeMotion.standard, value: justMarked)
-        .accessibilityActions {
-            if trailing == .mark {
-                Button("Mark watched") { Task { await model.mark(item) } }
-            }
-        }
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .leading)))
+        .animation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.settle, value: progress.watched)
     }
 
-    private var rowLabel: some View {
-        HStack(spacing: 12) {
-            CachedAsyncImage(url: AppConfig.posterURL(path: track.posterPath))
-                .frame(width: 60, height: 90)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    private func detail(_ progress: ShowProgress) -> String {
+        guard let next = progress.next else { return "All caught up" }
+        let code = "S\(next.season) E\(next.episode)"
+        if wide { return item.minutes.map { "\(code), \($0) min" } ?? next.line }
+        let left = progress.total - progress.watched
+        return left > 0 ? "\(code), \(left) left" : code
+    }
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(theme.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                // The episode line rolls up to the next one after a mark.
-                ZStack(alignment: .leading) {
-                    Text(episodeLine)
-                        .font(.subheadline)
-                        .foregroundStyle(theme.inkMuted)
-                        .lineLimit(1)
-                        .id(episodeLine)
-                        .transition(reduceMotion ? .opacity : .push(from: .bottom))
-                }
-                .clipped()
-                .animation(reduceMotion ? nil : MarqueeMotion.standard, value: episodeLine)
-                if let caption = HomeFeedLogic.progressCaption(progress) {
-                    HStack(spacing: 8) {
-                        ProgressTrack(progress: progress.fraction, completed: progress.isComplete)
-                            .frame(maxWidth: 140)
-                        Text(caption)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(theme.olive)
-                            .monospacedDigit()
-                            .contentTransition(.numericText(value: Double(progress.watched)))
-                    }
-                    .animation(reduceMotion ? nil : MarqueeMotion.standard, value: progress.watched)
+    private func posterRow(_ progress: ShowProgress) -> some View {
+        HStack(spacing: 14) {
+            CachedAsyncImage(url: AppConfig.posterURL(path: item.track.posterPath, size: "w154"), title: String(name.prefix(1)))
+                .frame(width: 44, height: 66)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).houseText(.row).foregroundStyle(theme.ink)
+                Text(detail(progress))
+                    .houseText(.caption)
+                    .foregroundStyle(theme.muted)
+                    .monospacedDigit()
+                    .contentTransition(reduceMotion ? .opacity : .numericText())
+                if progress.total > 0 {
+                    ProgressBar(share: progress.fraction).frame(maxWidth: 190).padding(.top, 4)
                 }
             }
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             Spacer(minLength: 0)
         }
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
-    }
-
-    private var episodeLine: String {
-        guard let next = progress.next else { return progress.episodeLine }
-        let code = "S\(next.season) · E\(next.episode)"
-        if let name = next.name, !name.isEmpty { return "\(code)  \(name)" }
-        return code
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
-    private var trailingControl: some View {
-        switch trailing {
+    private func trailing(_ progress: ShowProgress) -> some View {
+        switch HomeFeedLogic.trailing(for: item, today: today) {
         case .mark:
-            let done = justMarked
-            let busy = model.marking.contains(item.id) && !done
-            Button {
-                Haptics.light()
-                Task { await model.mark(item) }
-            } label: {
-                ZStack {
-                    Circle().fill(theme.accent)
-                    if busy {
-                        ProgressView().tint(theme.onAccent)
-                    } else {
-                        Image(systemName: done ? "checkmark.circle.fill" : "checkmark")
-                            .font(.body.weight(.bold))
-                            .foregroundStyle(theme.onAccent)
-                    }
-                }
-                .frame(width: 44, height: 44)
-                .scaleEffect(done && !reduceMotion ? 1.12 : 1)
-                .animation(reduceMotion ? nil : MarqueeMotion.micro, value: done)
-            }
-            .buttonStyle(.plain)
-            .disabled(busy)
-            .accessibilityLabel("Mark \(title) season \(progress.next?.season ?? 0) episode \(progress.next?.episode ?? 0) watched")
-        case .airs(let label):
-            Text(label)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(theme.olive)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(theme.oliveSoft, in: Capsule())
-                .accessibilityLabel("Airs \(label)")
+            LogCheck(
+                done: model.justMarked.contains(item.id),
+                label: "Mark \(name) season \(progress.next?.season ?? 0) episode \(progress.next?.episode ?? 0) watched"
+            ) { Task { await model.mark(item) } }
+        case .airs(let when):
+            Text(when)
+                .houseText(.caption)
+                .foregroundStyle(theme.muted)
+                .accessibilityLabel("Airs \(when)")
         case .chevron:
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(theme.olive)
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.muted)
+                .frame(width: 44)
+                .accessibilityHidden(true)
         }
     }
 }
 
-struct UndoToast: View {
+/// How far in you are.
+struct ProgressBar: View {
     @Environment(\.marqueeTheme) private var theme
-    let toast: UpNextModel.Toast
-    let onUndo: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
+    let share: Double
 
     var body: some View {
-        HStack(spacing: 14) {
-            if toast.finished {
-                Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(theme.olive)
-                    .symbolEffect(.bounce, value: reduceMotion ? false : appeared)
-                    .accessibilityHidden(true)
-            }
-            Text(toast.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.ink)
-                .lineLimit(1)
-            Button("Undo", action: onUndo)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(theme.accentInk)
+        GeometryReader { geo in
+            Capsule().fill(theme.seatOff)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(theme.seat).frame(width: max(6, geo.size.width * min(1, max(0, share))))
+                }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: Capsule())
-        .onAppear { appeared = true }
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Undo", onUndo)
+        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }

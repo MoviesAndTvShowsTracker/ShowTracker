@@ -1,510 +1,356 @@
 import SwiftUI
-import PhotosUI
 
+/// You: how you watch, what you love, and the way to the rest.
 struct ProfileView: View {
-    @Environment(AuthStore.self) private var auth
     @Environment(\.marqueeTheme) private var theme
-
-    @State private var favoritesFilms: [FavoriteMovieDoc] = []
-    @State private var watchedFilms: [WatchMovieDoc] = []
-    @State private var favoritesTV: [FavoriteTVDoc] = []
-    @State private var watchedTV: [FavoriteTVDoc] = []
-    @State private var stats: DashboardStats? = DiaryService.cachedDashboardStats()
-    @State private var ready = false
-    @State private var error: String?
-    @State private var avatarItem: PhotosPickerItem?
-    @State private var avatarImage: UIImage? = ProfileAvatarStore.load()
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.scenePhase) private var phase
+    @State private var importing = false
+    @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
+    @State private var colours: [String: UInt32] = [:]
+    @State private var loading = true
+    @State private var failed = false
     @State private var showStats = UITestingFixtures.startTab == "stats"
+    @State private var showBadges = UITestingFixtures.startTab == "badges"
 
-    private typealias Entry = (id: String, title: String, poster: String?)
+    /// The stage has scrolled away, so the clock sits on the page's own colour.
+    @State private var pastStage = false
 
-    private var displayName: String {
-        let first = auth.profile?.firstName ?? auth.session?.firstName ?? ""
-        return first.isEmpty ? "You" : first
-    }
+    private var entries: [LibraryEntry] { UITestingFixtures.emptyDiary ? [] : LibraryStore.shared.entries }
 
-    private var hasDiary: Bool {
-        !favoritesFilms.isEmpty || !watchedFilms.isEmpty || !favoritesTV.isEmpty || !watchedTV.isEmpty
-    }
+    /// A diary that couldn't be fetched isn't an empty one.
+    private var reallyEmpty: Bool { entries.isEmpty && (LibraryStore.shared.isLoaded || UITestingFixtures.emptyDiary) }
 
-    private var favFilmEntries: [Entry] { favoritesFilms.map { ($0.movieId, $0.movieTitle ?? "Film", $0.posterPath) } }
-    private var favTVEntries: [Entry] { favoritesTV.map { ($0.tvId, $0.tvTitle ?? "Show", $0.posterPath) } }
+    /// Nothing to show yet: still loading, or it failed.
+    private var bare: Bool { entries.isEmpty && stats == nil && (loading || failed) }
 
     var body: some View {
+        let model = ProfileModel(stats: stats, entries: entries, colours: colours), stage = MarqueeTheme.stage(scheme)
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                if !ready {
-                    ProfileSkeleton().padding(.horizontal, 20)
-                } else {
-                    header
-                    if hasDiary { statsTeaser }
-                    if let type = stats?.lobbyType, let label = type.label, !label.isEmpty {
-                        viewerType(label: label, blurb: type.blurb)
-                    }
-                    if hasDiary {
-                        notesLink
-                        profileRail("Watched films", items: watchedFilms.map { ($0.movieId, $0.movieTitle ?? "Film", $0.posterPath) }, isTV: false, list: .watchedFilms)
-                        profileRail("Favorite films", items: favFilmEntries, isTV: false, list: .favoriteFilms)
-                        profileRail("Watched TV", items: watchedTV.map { ($0.tvId, $0.tvTitle ?? "Show", $0.posterPath) }, isTV: true, list: .watchedTV)
-                        profileRail("Favorite TV", items: favTVEntries, isTV: true, list: .favoriteTV)
-                        badgesTeaser
-                    } else {
-                        emptyOnboarding
-                    }
-                    moreLinks
-                }
-
-                if let error {
-                    InlineErrorBanner(message: error) { Task { await load() } }
-                }
-            }
-            .padding(.vertical, 16)
-        }
-        .marqueeCanvas()
-        .navigationTitle("You")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    SettingsView()
-                } label: {
-                    Image(systemName: "gearshape")
-                        .foregroundStyle(theme.olive)
-                }
-                .accessibilityLabel("Settings")
-            }
-        }
-        .navigationDestination(isPresented: $showStats) { StatsView() }
-        .task {
-            if UITestingFixtures.emptyDiary { ready = true; return }
-            // A fresh view instance has nothing on screen yet, so it always loads.
-            guard !ready || Freshness.shared.isStale("you") else { return }
-            await load()
-        }
-        .refreshable { await load() }
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
-            PhotosPicker(selection: $avatarItem, matching: .images) {
-                ZStack {
-                    if let avatarImage {
-                        Image(uiImage: avatarImage).resizable().scaledToFill()
-                    } else {
-                        Text(String(displayName.prefix(1)).uppercased())
-                            .font(.largeTitle.weight(.bold))
-                            .foregroundStyle(MarqueeColor.saltGrey)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(theme.olive)
-                    }
-                }
-                .frame(width: 76, height: 76)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(theme.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Change profile photo")
-            .onChange(of: avatarItem) { _, item in
-                Task {
-                    guard let item,
-                          let data = try? await item.loadTransferable(type: Data.self),
-                          let image = UIImage(data: data) else { return }
-                    avatarImage = image
-                    ProfileAvatarStore.save(image)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(displayName)
-                    .font(.title.weight(.bold))
-                    .foregroundStyle(theme.ink)
-                if let line = headerLine {
-                    Text(line)
-                        .font(.subheadline)
-                        .foregroundStyle(theme.inkMuted)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-    }
-
-    /// "Member since Jul 2026 · 987 nights in the dark"
-    private var headerLine: String? {
-        var parts: [String] = []
-        if let since = memberSince { parts.append("Member since \(since)") }
-        if let nights = stats?.activity?.activeDays, nights > 0 {
-            parts.append("\(nights.formatted()) night\(nights == 1 ? "" : "s") in the dark")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private var memberSince: String? {
-        guard let raw = auth.profile?.createdAt, !raw.isEmpty else { return nil }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = iso.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
-        guard let date else { return String(raw.prefix(4)) }
-        return date.formatted(.dateTime.month(.abbreviated).year())
-    }
-
-    /// TV Time-style glance: TV and film time side by side, tap for the full page.
-    private var statsTeaser: some View {
-        NavigationLink {
-            StatsView()
-        } label: {
-            ScreenTimeStrip(overview: stats?.overview)
-        }
-        .buttonStyle(PressableRowStyle())
-        .accessibilityHint("Opens your stats")
-        .padding(.horizontal, 20)
-    }
-
-    /// You → Your notes: every line you've written, searchable.
-    private var notesLink: some View {
-        NavigationLink {
-            NotesJournalView()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "text.quote")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(theme.olive)
-                    .frame(width: 40, height: 40)
-                    .background(theme.oliveSoft, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your notes")
-                        .font(.headline)
-                        .foregroundStyle(theme.ink)
-                    Text("Everything you've written about what you watched.")
-                        .font(.subheadline)
-                        .foregroundStyle(theme.inkMuted)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(theme.inkMuted)
-            }
-            .padding(16)
-            .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
-        }
-        .buttonStyle(PressableRowStyle())
-        .padding(.horizontal, 20)
-    }
-
-    private func viewerType(label: String, blurb: String?) -> some View {
-        NavigationLink {
-            StatsView()
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "theatermasks.fill")
-                    .font(.title3)
-                    .foregroundStyle(theme.olive)
-                    .frame(width: 40, height: 40)
-                    .background(theme.oliveSoft, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(label)
-                        .font(.headline)
-                        .foregroundStyle(theme.ink)
-                    if let blurb, !blurb.isEmpty {
-                        Text(blurb)
-                            .font(.subheadline)
-                            .foregroundStyle(theme.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
-        }
-        .buttonStyle(PressableRowStyle())
-        .padding(.horizontal, 20)
-        .accessibilityLabel("Your viewer type: \(label). \(blurb ?? "")")
-    }
-
-    // MARK: Rails
-
-    @ViewBuilder
-    private func profileRail(_ title: String, items: [Entry], isTV: Bool, list: ProfileListKind) -> some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                CatalogShelfHeader(
-                    title: title,
-                    seeAll: AnyView(
-                        NavigationLink("All \(items.count.formatted())") { ProfileListView(kind: list) }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(theme.olive)
-                    )
-                )
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(items.prefix(15), id: \.id) { item in
-                            MediaNavLink(id: Int(item.id) ?? 0, kind: isTV ? .tv : .movie) {
-                                PosterTile(title: item.title, posterPath: item.poster, width: 104)
-                            }
-                            .diaryQuickActions(id: item.id, title: item.title, posterPath: item.poster, kind: isTV ? .tv : .movie)
+            VStack(alignment: .leading, spacing: 0) {
+                if bare {
+                    VStack(alignment: .leading, spacing: 0) {
+                        top(model)
+                        if loading { waiting } else {
+                            ErrorStateView(message: "Check your connection and try again.") { Task { await load() } }.padding(.horizontal, -20)
                         }
                     }
                     .padding(.horizontal, 20)
+                } else {
+                    stageSection(model)
+                        // Pulling down shows more stage, not a white gap.
+                        .background(alignment: .bottom) { stage.ground.frame(height: 2000) }
+                        .environment(\.marqueeTheme, stage)
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { pastStage = $0 }
+                    page(model)
                 }
             }
+            .padding(.bottom, 40)
         }
+        .overlay(alignment: .top) {
+            // Keeps the clock readable over whatever scrolls under it.
+            Color.clear.frame(height: 0)
+                .background(pastStage || bare ? theme.ground : stage.ground, ignoresSafeAreaEdges: .top)
+                .animation(MarqueeMotion.reduced, value: pastStage)
+        }
+        .scrollsToTop(on: .you)
+        .background(theme.ground)
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showStats) { StatsView() }
+        .onChange(of: AppRouter.shared.stats, initial: true) {
+            guard AppRouter.shared.stats else { return }
+            AppRouter.shared.stats = false
+            showStats = true
+        }
+        .navigationDestination(isPresented: $showBadges) { BadgesView(stats: stats) }
+        .task { if stats == nil || Freshness.shared.isStale("you") { await load() } else { loading = false } }
+        .task(id: entries.count) { await mixColours() }
+        // Left open overnight, it comes back to today.
+        .onChange(of: phase) { if phase == .active, Freshness.shared.isStale("you") { Task { await load() } } }
+        .refreshable { await load() }
     }
 
-    // MARK: Badges
+    /// Who you are, how you watch, and what you love.
+    private func stageSection(_ model: ProfileModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                top(model)
+                Text(model.headline)
+                    .houseText(.title)
+                    .foregroundStyle(MarqueeTheme.stage(scheme).ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 18)
+                if let detail = reallyEmpty ? "Log a film or an episode and this page fills up." : model.detail {
+                    Text(detail).houseText(.body).foregroundStyle(MarqueeTheme.stage(scheme).muted).padding(.top, 4)
+                }
+                if failed { StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20).padding(.top, 10) }
+            }
+            .padding(.horizontal, 20)
+            if model.hand.isEmpty {
+                Color.clear.frame(height: 28)
+            } else {
+                FavouriteStage(hand: model.hand, newest: model.newest)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func top(_ model: ProfileModel) -> some View {
+        HStack(spacing: 12) {
+            NavigationLink { EditProfileView() } label: { NameLabel(since: model.since) }.buttonStyle(PressableRowStyle())
+            Spacer(minLength: 0)
+            NavigationLink { SettingsView() } label: { SettingsMark() }
+                .buttonStyle(PressablePosterStyle())
+                .accessibilityLabel("Settings")
+        }
+        .padding(.top, 8)
+    }
 
     @ViewBuilder
-    private var badgesTeaser: some View {
-        let badges = BadgeCatalog.badges(from: stats)
-        let earned = badges.filter(\.earned)
-        if !earned.isEmpty {
-            NavigationLink {
-                StatsView()
-            } label: {
-                HStack(spacing: 14) {
-                    HStack(spacing: -10) {
-                        ForEach(earned.suffix(4)) { badge in
-                            BadgeMedal(badge: badge, size: 40)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Badges")
-                            .font(.headline)
-                            .foregroundStyle(theme.ink)
-                        Text("\(earned.count) of \(badges.count) earned")
-                            .font(.subheadline)
-                            .foregroundStyle(theme.inkMuted)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.inkMuted)
-                }
-                .padding(16)
-                .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
+    private func page(_ model: ProfileModel) -> some View {
+        if reallyEmpty {
+            VStack(spacing: 10) {
+                Button("Find something to watch") { AppRouter.shared.open(.search) }
+                    .buttonStyle(HousePillStyle(wide: true))
+                Button("Have your TV Time file?") { importing = true }
+                    .buttonStyle(HousePillStyle(kind: .soft, wide: true))
+                    .fullScreenCover(isPresented: $importing) { ImportView() }
             }
-            .buttonStyle(PressableRowStyle())
             .padding(.horizontal, 20)
+            .padding(.top, 28)
         }
-    }
-
-    // MARK: More
-
-    private var moreLinks: some View {
-        VStack(spacing: 0) {
-            linkRow("Watchlist", systemImage: "bookmark") { WatchlistView() }
-            Divider().overlay(theme.border).padding(.leading, 52)
-            linkRow("TV library", systemImage: "rectangle.stack") { TVLibraryView() }
-            Divider().overlay(theme.border).padding(.leading, 52)
-            linkRow("Watch calendar", systemImage: "calendar") { DiaryActivityView() }
+        let then = OtherYears.items(stats?.house?.then)
+        if !then.isEmpty { OtherYearsView(items: then) }
+        let later = WatchlistEnd.films(in: entries)
+        if later.count >= 3 { WatchlistEndView(films: later).environment(\.marqueeTheme, .velvet) }
+        VStack(alignment: .leading, spacing: 32) {
+            if let door = model.door {
+                NavigationLink { StatsView() } label: { StatsDoor(title: door, house: HouseNights(stats?.house)) }
+                    .buttonStyle(PressableRowStyle())
+                    .accessibilityIdentifier("stats-door")
+            }
+            badges
+            if !entries.isEmpty { links }
         }
-        .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
         .padding(.horizontal, 20)
+        .padding(.top, 32)
     }
 
-    private func linkRow<D: View>(_ title: String, systemImage: String, @ViewBuilder destination: @escaping () -> D) -> some View {
-        NavigationLink(destination: destination) {
-            HStack(spacing: 14) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(theme.olive)
-                    .frame(width: 24)
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(theme.ink)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(theme.inkMuted)
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var emptyOnboarding: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            ImportPromptCard().padding(.horizontal, 20)
-            GhostRail(title: "Watched films", hint: "Log a film and it lands here.") { MediaBrowseView(kind: .movie) }
-            GhostRail(title: "Watched TV", hint: "Mark an episode to start a show.") { MediaBrowseView(kind: .tv) }
-            firstBadges
-        }
-    }
-
-    /// The three badges closest to earning, so a new diary has goals.
-    @ViewBuilder
-    private var firstBadges: some View {
-        let next = BadgeCatalog.badges(from: stats).filter { !$0.earned }
-            .sorted { ($0.progress, -$0.target) > ($1.progress, -$1.target) }
-            .prefix(3)
-        if !next.isEmpty {
-            NavigationLink { StatsView() } label: {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("First badges")
-                        .font(.headline)
-                        .foregroundStyle(theme.ink)
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(next)) { badge in
-                            VStack(spacing: 8) {
-                                BadgeMedal(badge: badge, size: 48)
-                                Text(badge.title)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(theme.ink)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                Text(badge.detail)
-                                    .font(.caption2)
-                                    .foregroundStyle(theme.inkMuted)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
+    private var badges: some View {
+        let all = BadgeCatalog.badges(from: stats), next = BadgeCatalog.next(all), earned = all.filter(\.earned)
+        // The last few you earned, then the one you're filling.
+        let row = Array((earned.suffix(next == nil ? 4 : 3) + [next].compactMap { $0 } + all.filter { !$0.earned && $0.id != next?.id }).prefix(textSize.isAccessibilitySize ? 3 : 4))
+        return NavigationLink { BadgesView(stats: stats) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                DoorTitle(next?.away ?? (earned.count == all.count ? "Every badge earned" : "Your first badge is one log away"))
+                Text(next.map { "\($0.title). \($0.soFar)" } ?? "\(earned.count) of \(all.count) earned")
+                    .houseText(.body).foregroundStyle(theme.muted).padding(.top, 4)
+                HStack(spacing: 0) {
+                    ForEach(row) { BadgeSeat(value: $0.mark, progress: $0.progress).frame(maxWidth: .infinity) }
                 }
-                .padding(16)
-                .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))
+                .padding(.top, 18)
             }
-            .buttonStyle(PressableRowStyle())
-            .padding(.horizontal, 20)
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
         }
+        .buttonStyle(PressableRowStyle())
+        .accessibilityHint("Opens your badges")
+    }
+
+    private var links: some View {
+        VStack(spacing: 0) {
+            theme.line.frame(height: 1)
+            PageRow(title: "Notes", detail: "Everything you've written") {
+                AppRouter.shared.diaryNotes = true
+                AppRouter.shared.open(.diary)
+            }
+            let watched = LibraryQuery.counts(entries)[.watched, default: 0]
+            PageRow(title: "Everything you've watched", detail: "\(watched.formatted()) \(watched == 1 ? "title" : "films and shows")") {
+                AppRouter.shared.open(.library(.watched))
+            }
+        }
+    }
+
+    private var waiting: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SkeletonBlock(height: 34, width: 260)
+            SkeletonBlock(height: 18, width: 200)
+            SkeletonBlock(height: 210, radius: 26)
+            SkeletonBlock(height: 150, radius: 28)
+            SlowServerLine()
+        }
+        .padding(.top, 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
     }
 
     private func load() async {
+        defer { loading = false }
+        if UITestingFixtures.emptyDiary { return }
+        async let library: Void = LibraryStore.shared.refresh()
         do {
-            async let ff = DiaryService.favoriteMovies()
-            async let wf = DiaryService.watchedMovies()
-            async let ft = DiaryService.favoriteTV()
-            async let wt = DiaryService.watchedTV()
-            let (favFilms, watched, favTV, watchedShows) = try await (ff, wf, ft, wt)
-            var transaction = Transaction()
-            transaction.disablesAnimations = !ready
-            withTransaction(transaction) {
-                favoritesFilms = favFilms
-                watchedFilms = watched
-                favoritesTV = favTV
-                watchedTV = watchedShows
-                ready = true
-                error = nil
-            }
-            Freshness.shared.markLoaded("you")
+            let fresh = try await DiaryService.dashboardStats()
+            stats = fresh
+            failed = false
+            if fresh.isToday() { Freshness.shared.markLoaded("you") }
         } catch {
-            self.error = error.localizedDescription
-            ready = true
+            if !Task.isCancelled { failed = true }
         }
-        // Screen time never blocks the page: cached copy first, fresh one when it lands.
-        if let fresh = try? await DiaryService.dashboardStats() {
-            withAnimation(MarqueeMotion.standard) { stats = fresh }
-        }
+        await library
+    }
+
+    private func mixColours() async {
+        let wanted = ProfileModel.coloured(entries).compactMap(\.posterPath)
+        guard !wanted.isEmpty else { return }
+        let found = await PosterColourStore.shared.colours(for: wanted)
+        if !Task.isCancelled { withAnimation(MarqueeMotion.reduced) { colours = found } }
     }
 }
 
-enum ProfileListKind: String {
-    case favoriteFilms, watchedFilms, filmWatchlist, favoriteTV, watchedTV, tvWatchlist
-
-    var title: String {
-        switch self {
-        case .favoriteFilms: return "Favorite films"
-        case .watchedFilms: return "Watched films"
-        case .filmWatchlist: return "Film watchlist"
-        case .favoriteTV: return "Favorite TV"
-        case .watchedTV: return "Watched TV"
-        case .tvWatchlist: return "TV watchlist"
-        }
-    }
-}
-
-struct ProfileListView: View {
+/// A heading that leads somewhere.
+struct DoorTitle: View {
     @Environment(\.marqueeTheme) private var theme
-    let kind: ProfileListKind
-    @State private var movies: [(id: String, title: String, poster: String?)] = []
-    @State private var isTV = false
-    @State private var loading = true
-    @Environment(AppPreferences.self) private var preferences
+    let words: String
+    init(_ words: String) { self.words = words }
 
-    private var density: GridDensity { preferences.gridDensity }
-
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 12), count: density.rawValue)
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(words).houseText(.heading).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward").font(.body.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.leading)
     }
+}
 
-    private var tileWidth: CGFloat {
-        // Approximate tile width for fixed caption height; grid flexes the rest.
-        density == .cozy ? 110 : 84
+/// This year's seats, small. The way into Stats.
+private struct StatsDoor: View {
+    let title: String
+    let house: HouseNights?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DoorTitle(title)
+            if let house { SeatHouse(house: house, range: .year, order: .calendar, touched: .constant(nil), velvet: false).frame(height: 196).padding(.horizontal, -6) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityHint("Opens your stats")
     }
+}
+
+private struct SettingsMark: View {
+    @Environment(\.marqueeTheme) private var theme
+
+    var body: some View {
+        Image(systemName: "gearshape.fill")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(theme.ink)
+            .frame(width: 44, height: 44)
+            .background(theme.soft, in: Circle())
+    }
+}
+
+/// Your photo and name, and how long you've been at it. Tap to change them.
+private struct NameLabel: View {
+    @Environment(\.marqueeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(AuthStore.self) private var auth
+    @State private var photo: UIImage?
+    let since: Int?
+
+    var body: some View {
+        let name = ProfileModel.name(auth.profile, auth.session)
+        HStack(spacing: 12) {
+            Avatar(photo: photo, name: name ?? "", size: 52)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name ?? "Add your name").houseText(.section).foregroundStyle(theme.ink)
+                if let since { Text("Watching since \(String(since))").houseText(.caption).foregroundStyle(theme.muted) }
+            }
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+            .minimumScaleFactor(0.8)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Change your name or photo")
+        .onAppear { photo = ProfileAvatarStore.load() }
+    }
+}
+
+/// Your photo, or your initial on a seat.
+struct Avatar: View {
+    @Environment(\.marqueeTheme) private var theme
+    let photo: UIImage?
+    let name: String
+    let size: CGFloat
 
     var body: some View {
         Group {
-            if loading && movies.isEmpty {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(0..<density.rawValue * 3, id: \.self) { _ in
-                            SkeletonBlock(height: tileWidth * 1.5 + 40, radius: 12)
-                        }
-                    }
-                    .padding(20)
-                }
-            } else if movies.isEmpty {
-                ContentUnavailableView(kind.title, systemImage: "film", description: Text("Nothing logged yet."))
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFill()
             } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(movies, id: \.id) { item in
-                            MediaNavLink(id: Int(item.id) ?? 0, kind: isTV ? .tv : .movie) {
-                                PosterTile(title: item.title, posterPath: item.poster, width: tileWidth)
-                            }
-                            .diaryQuickActions(id: item.id, title: item.title, posterPath: item.poster, kind: isTV ? .tv : .movie)
-                        }
-                    }
-                    .padding(20)
-                }
+                Text(name.isEmpty ? "Y" : name.prefix(1).uppercased())
+                    .font(.custom("Figtree-ExtraBold", fixedSize: size * 0.46))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.seat)
             }
         }
-        .marqueeCanvas()
-        .navigationTitle(kind.title)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                GridDensityToggle(density: Bindable(preferences).gridDensity)
-            }
-        }
-        .task { await load() }
+        .frame(width: size, height: size)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: size * 0.42, bottomLeadingRadius: size * 0.34, bottomTrailingRadius: size * 0.34, topTrailingRadius: size * 0.42, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A title, a line about it, and where it goes.
+struct PageRow<Destination: View>: View {
+    let title: String
+    let detail: String
+    private let destination: (() -> Destination)?
+    private let action: () -> Void
+
+    init(title: String, detail: String, @ViewBuilder destination: @escaping () -> Destination) {
+        (self.title, self.detail, self.destination, action) = (title, detail, destination, {})
     }
 
-    private func load() async {
-        loading = true
-        defer { loading = false }
-        do {
-            switch kind {
-            case .favoriteFilms:
-                isTV = false
-                movies = try await DiaryService.favoriteMovies().map { ($0.movieId, $0.movieTitle ?? "Film", $0.posterPath) }
-            case .watchedFilms:
-                isTV = false
-                movies = try await DiaryService.watchedMovies().map { ($0.movieId, $0.movieTitle ?? "Film", $0.posterPath) }
-            case .filmWatchlist:
-                isTV = false
-                movies = try await DiaryService.movieWatchlist().map { ($0.movieId, $0.movieTitle ?? "Film", $0.posterPath) }
-            case .favoriteTV:
-                isTV = true
-                movies = try await DiaryService.favoriteTV().map { ($0.tvId, $0.tvTitle ?? "Show", $0.posterPath) }
-            case .watchedTV:
-                isTV = true
-                movies = try await DiaryService.watchedTV().map { ($0.tvId, $0.tvTitle ?? "Show", $0.posterPath) }
-            case .tvWatchlist:
-                isTV = true
-                movies = try await DiaryService.tvWatchlist().map { ($0.tvId, $0.tvTitle ?? "Show", $0.posterPath) }
-            }
-        } catch {
-            Feedback.failed("Couldn't load that list. Pull to refresh.")
+    var body: some View {
+        if let destination {
+            NavigationLink(destination: destination) { PageRowLabel(title: title, detail: detail) }.buttonStyle(PressableRowStyle())
+        } else {
+            Button(action: action) { PageRowLabel(title: title, detail: detail) }.buttonStyle(PressableRowStyle())
         }
+    }
+}
+
+extension PageRow where Destination == EmptyView {
+    init(title: String, detail: String, action: @escaping () -> Void) {
+        (self.title, self.detail, destination, self.action) = (title, detail, nil, action)
+    }
+}
+
+private struct PageRowLabel: View {
+    @Environment(\.marqueeTheme) private var theme
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).houseText(.row).foregroundStyle(theme.ink)
+                Text(detail).houseText(.caption).foregroundStyle(theme.muted)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward").font(.subheadline.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true)
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 60)
+        .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }

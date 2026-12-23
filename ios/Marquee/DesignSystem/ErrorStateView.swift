@@ -1,40 +1,31 @@
 import SwiftUI
 
+/// Nothing to show and it failed: what happened, and a way to try again.
 struct ErrorStateView: View {
     @Environment(\.marqueeTheme) private var theme
-    var title: String = "Something went wrong"
+    var title = "That didn't load."
     var message: String
-    var retryTitle: String = "Try again"
+    var retryTitle = "Try again"
     var retry: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(theme.olive)
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.headline)
+                .houseText(.heading)
                 .foregroundStyle(theme.ink)
             Text(message)
-                .font(.subheadline)
-                .foregroundStyle(theme.inkMuted)
+                .houseText(.body)
+                .foregroundStyle(theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if let retry {
                 Button(retryTitle, action: retry)
-                    .buttonStyle(SecondaryButtonStyle())
-                    .padding(.top, 4)
+                    .buttonStyle(HousePillStyle())
+                    .padding(.top, 12)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(theme.surfaceElevated)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(theme.border, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 20)
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, 12)
     }
 }
 
@@ -44,22 +35,20 @@ struct InlineErrorBanner: View {
     var retry: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(theme.accentInk)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(message)
-                .font(.footnote.weight(.medium))
+                .houseText(.caption)
                 .foregroundStyle(theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let retry {
                 Button("Retry", action: retry)
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(theme.olive)
+                    .houseText(.row)
+                    .foregroundStyle(theme.fill)
             }
         }
-        .padding(12)
-        .background(theme.accent.opacity(0.10))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(theme.soft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.horizontal, 20)
     }
 }
