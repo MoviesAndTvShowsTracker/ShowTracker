@@ -12,7 +12,7 @@ final class TogetherTests: XCTestCase {
     /// Starts the evening again: `joined` when they already share four shows.
     private func open(_ tab: String, joined: Bool) async throws {
         do { _ = try await sam("/reset?joined=\(joined ? 1 : 0)") } catch { throw XCTSkip("needs two-people.js running") }
-        app.launchArguments = ["-startTab=\(tab)", "-apiBaseURL", "http://localhost:5003", "-marquee.appearance", env["LOOK"] == "night" ? "dark" : "light", "-home.minutes", "60", "-home.together", joined ? "1" : "0"]
+        app.launchArguments = ["-startTab=\(tab)", "-apiBaseURL", "http://localhost:5003", "-marquee.appearance", env["LOOK"] == "night" ? "dark" : "light", "-home.minutes", "60"]
         app.launchEnvironment = ["MARQUEE_DEBUG_EMAIL": "alex@example.com", "MARQUEE_DEBUG_PASSWORD": "invented-pass-1"]
         if let size = env["SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
@@ -159,5 +159,53 @@ final class TogetherTests: XCTestCase {
         app.swipeUp()
         sleep(1)
         shot("b5-list")
+    }
+
+    func testHomeForTwo() async throws {
+        try await open("home", joined: true)
+        XCTAssertTrue(app.buttons["With Sam"].waitForExistence(timeout: 20))
+        app.buttons["With Sam"].tap()
+        see("fit you both")
+        see("Not in step yet")
+        sleep(2)
+        shot("h1-both")
+        app.swipeUp()
+        sleep(1)
+        shot("h2-below")
+        app.swipeDown()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'We watched'")).firstMatch.tap()
+        see("Logged for you both", 5)
+        sleep(1)
+        shot("h3-logged")
+        app.buttons["Undo"].tap()
+        sleep(1)
+        app.buttons["Just me"].firstMatch.tap()
+        see("Up next")
+        sleep(1)
+        shot("h4-me")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mark'")).firstMatch.tap()
+        see("Was Sam there?", 5)
+        sleep(1)
+        shot("h5-ask")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'We both watched'")).firstMatch.tap()
+        see("Logged for you both", 5)
+    }
+
+    func testTheyLoggedOneForYouBoth() async throws {
+        try await open("home", joined: true)
+        XCTAssertTrue(app.buttons["With Sam"].waitForExistence(timeout: 20))
+        app.buttons["With Sam"].tap()
+        let logged = try await sam("/do?path=/api/pair/watched", ["tvId": "95396", "tvTitle": "Severance", "seasonNumber": 2, "episodeNumber": 5, "clientId": UUID().uuidString.lowercased()])
+        XCTAssertEqual(logged["success"] as? Bool, true)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        see("Sam logged Severance, S2 E5 for you both", 10)
+        see("2 titles fit you both", 8)
+        sleep(1)
+        shot("n1-news")
+        app.buttons["I wasn't there"].tap()
+        XCTAssertTrue(app.otherElements["pair-news"].waitForNonExistence(timeout: 8))
+        see("Sam is 1 ahead", 10)
+        shot("n2-gone")
     }
 }

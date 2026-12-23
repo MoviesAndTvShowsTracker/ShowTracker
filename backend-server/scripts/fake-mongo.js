@@ -150,6 +150,10 @@ const FAKES = {
 
 function install() {
   Object.assign(Model, FAKES);
+  // Anything else would wait ten seconds for a database that isn't there.
+  for (const name of ['aggregate', 'updateMany', 'insertMany', 'findOneAndDelete', 'findOneAndReplace', 'replaceOne', 'estimatedDocumentCount', 'watch']) {
+    Model[name] = () => { throw new Error(`fake-mongo doesn't know ${name}`); };
+  }
   Model.prototype.save = async function save() {
     const all = table(this.constructor), doc = this.toObject(), at = all.findIndex((d) => same(d._id, doc._id));
     checkUnique(this.constructor, doc);

@@ -8,6 +8,7 @@
  * :5004 lets you be Sam: POST /do?path=/api/pair/accept {"code":"K7QM2X"}, and
  *   /reset?joined=1 starts the evening again. Nothing here touches a real database.
  */
+process.env.RATE_LIMIT_DISABLED = '1'; // Starting again sends a new invite each time.
 const http = require('http');
 const { start } = require('./local-app');
 

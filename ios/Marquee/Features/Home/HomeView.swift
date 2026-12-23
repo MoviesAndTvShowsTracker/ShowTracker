@@ -8,6 +8,9 @@ struct HomeView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var upNext = UpNextModel.live()
+    @AppStorage(TogetherMode.key) private var choosingBoth = false
+    @Environment(AppRouter.self) private var router
+    private let pair = PairStore.shared
     private let starter = StarterModel.shared
     private let importer = ImportModel.shared
 
@@ -59,11 +62,21 @@ struct HomeView: View {
         .background(theme.ground)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .undoBar(upNext)
+        // Up next has its own, so only the screen in front asks.
+        .asksWho(upNext, when: router.paths[.home]?.isEmpty ?? true)
         .navigationDestination(for: HomeRoute.self) { _ in UpNextScreen(model: upNext) }
-        .refreshable { await load() }
+        .refreshable {
+            async let them: Void = pair.refresh()
+            await load()
+            await them
+        }
         .task(id: importer.isRunning) {
             await importer.resume()
             await importer.follow()
+        }
+        // They logged something for you both, so your shows have moved on too.
+        .onChange(of: pair.pair.news.map(\.id)) { old, new in
+            if !loading, !Set(new).isSubset(of: old) { Task { await reloadAfterMark() } }
         }
         .onChange(of: importer.state) { _, now in
             if case .done = now { Task { await load() } }
@@ -94,11 +107,21 @@ struct HomeView: View {
     @ViewBuilder
     private func sections(_ today: Date) -> some View {
         let tonight = TonightPicker.candidates(feed: HomeFeed(upNext: upNext.items, films: upNext.films), today: today)
-        if !tonight.isEmpty {
-            TonightSection(candidates: tonight, isDone: upNext.isDone) { pick in Task { await upNext.log(pick) } }
+        let both = pair.isOn && choosingBoth, offered = both ? TonightPicker.together(tonight, pair) : tonight
+        if !pair.pair.firstNews.isEmpty {
+            TogetherNewsCard(news: pair.pair.firstNews, name: pair.name) { await reloadAfterMark() }
         }
-        UpNextSection(model: upNext, today: today)
-        WeekStrip(week: WeekModel(agenda: feed.thisWeek, today: today))
+        if !tonight.isEmpty || pair.isOn {
+            TonightSection(candidates: offered, name: pair.isOn ? pair.name : nil, together: pair.isOn ? $choosingBoth : .constant(false), isDone: upNext.isDone) { pick in
+                Task { await upNext.log(pick, together: both) }
+            }
+        }
+        if both {
+            SharedShows(shows: pair.shared.filter { show in !offered.contains { $0.id == "tv-\(show.tvId)" } }, items: upNext.items, name: pair.name)
+        } else {
+            UpNextSection(model: upNext, today: today)
+            WeekStrip(week: WeekModel(agenda: feed.thisWeek, today: today))
+        }
     }
 
     /// Still shapes where the dial, the pick and the rows will be.
@@ -146,6 +169,7 @@ struct HomeView: View {
 
     /// After a mark or undo: refresh air dates, recap and recent without a skeleton.
     private func reloadAfterMark() async {
+        if pair.isOn { Task { await pair.refresh() } }
         if await Outbox.shared.waiting > 0 {
             // No signal: what's on screen is the newest there is.
             feed.upNext = upNext.items

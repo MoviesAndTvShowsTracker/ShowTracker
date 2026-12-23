@@ -10,6 +10,9 @@ struct Pair: Codable, Equatable, Sendable {
     var name: String?
     var shows: [PairShow] = []
     var news: [PairNews] = []
+
+    /// One show's worth, so it can be said in a line.
+    var firstNews: [PairNews] { news.filter { $0.tvId == news.first?.tvId } }
 }
 
 /// Where one of you is in a show.

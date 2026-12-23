@@ -55,3 +55,15 @@ private struct Choice: View {
         .accessibilityAddTraits(.isButton)
     }
 }
+
+extension View {
+    /// Asks who watched when you tap a show you're both on.
+    func asksWho(_ model: UpNextModel, when inFront: Bool = true) -> some View {
+        sheet(item: Binding { inFront ? model.ask : nil } set: { model.ask = $0 }) { item in
+            let next = item.track.showProgress.next
+            WhoSheet(title: item.track.tvTitle ?? "Show", episode: next.map { "S\($0.season) E\($0.episode)" } ?? "", name: PairStore.shared.name) { both in
+                Task { await model.answer(item, both: both) }
+            }
+        }
+    }
+}

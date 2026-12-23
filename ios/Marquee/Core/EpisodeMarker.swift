@@ -29,10 +29,14 @@ enum EpisodeMarker {
 
     /// Saves at once. The server checks the episode is real and works out what's next.
     static func markNext(track: TrackingRecord) async throws -> Result {
-        guard let tvId = Int(track.tvId), let next = ShowProgress.from(track: track).next else { throw MarkError.noNextEpisode }
-        let body = body(track: track, next: next, season: await savedSeason(tvId: tvId, season: next.season))
+        let body = try await nextBody(track)
         let answer = try await DiaryService.markEpisode(body)
         return Result(body: body, updated: answer.tracking, added: answer.added)
+    }
+
+    static func nextBody(_ track: TrackingRecord) async throws -> MarkEpisodeBody {
+        guard let tvId = Int(track.tvId), let next = ShowProgress.from(track: track).next else { throw MarkError.noNextEpisode }
+        return body(track: track, next: next, season: await savedSeason(tvId: tvId, season: next.season))
     }
 
     /// `season` is what we already know of that season, if anything.

@@ -255,4 +255,116 @@ final class HomeTests: XCTestCase {
         XCTAssertFalse(HomeService.shouldFallback(APIError.server(message: "x", status: 500)))
         XCTAssertFalse(HomeService.shouldFallback(APIError.unauthorized))
     }
+
+    // MARK: - With someone
+
+    private final class Both { var watched: [MarkEpisodeBody] = []; var undone: [MarkEpisodeBody] = [] }
+
+    /// Sam shares show 1 and is on `theirs`. Show 2 is only yours.
+    private func pair(_ both: Both, theirs: Int = 5, fails: Bool = false, keepsTheirs: Bool = false) -> PairStore {
+        let shared = PairShow(tvId: "1", title: "Show 1", poster: nil, sharing: .both,
+                              mine: PairPlace(next: EpisodePointer(season: 1, episode: 5), seen: (1..<5).map { "1-\($0)" }),
+                              theirs: PairPlace(next: EpisodePointer(season: 1, episode: theirs), seen: (1..<theirs).map { "1-\($0)" }))
+        let pair = Pair(status: .on, name: "Sam", shows: [shared])
+        return PairStore(pair: pair, server: PairServer(
+            load: { throw APIError.empty }, send: { _, _ in pair }, preview: { _ in throw APIError.empty },
+            watched: { body in
+                if fails { throw APIError.server(message: "Sam is on S1 E9.", status: 409) }
+                both.watched.append(body)
+                return TrackingShowResponse(success: true, tracking: TrackingRecord(tvId: body.tvId, status: "watching", tvTitle: "Show 1", nextSeason: 1, nextEpisode: body.episodeNumber + 1))
+            },
+            unwatched: { body in both.undone.append(body); return (!keepsTheirs, nil) }
+        ))
+    }
+
+    private func home(_ pair: PairStore, solo: @escaping (TrackingRecord) -> Void = { _ in }, undo: @escaping (MarkEpisodeBody) -> Void = { _ in }) -> UpNextModel {
+        UpNextModel(
+            items: [item("1"), item("2")],
+            mark: { solo($0); return .init(body: self.body($0.tvId), updated: self.advance($0)) },
+            undo: { undo($0) },
+            preview: { UpNextItem(track: self.advance($0.track)) },
+            pair: pair
+        )
+    }
+
+    func testAShowYoureInStepOnAsksAndTheRestDont() async {
+        var solo: [String] = []
+        let model = home(pair(Both()), solo: { solo.append($0.tvId) })
+        await model.tap(model.items[1])
+        XCTAssertNil(model.ask)
+        XCTAssertEqual(solo, ["2"])
+        await model.tap(model.items[0])
+        XCTAssertEqual(model.ask?.id, "1")
+        XCTAssertEqual(solo, ["2"], "nothing is logged until you say who watched")
+        await model.answer(model.items[0], both: false)
+        XCTAssertEqual(solo, ["2", "1"])
+        let apart = home(pair(Both(), theirs: 7))
+        await apart.tap(apart.items[0])
+        XCTAssertNil(apart.ask, "they're ahead, so this one is yours")
+    }
+
+    func testWatchingTogetherGoesToBothAndUndoTakesBothBack() async {
+        var solo = 0, undone = 0
+        let both = Both(), model = home(pair(both), solo: { _ in solo += 1 }, undo: { _ in undone += 1 })
+        await model.answer(model.items[0], both: true)
+        XCTAssertEqual(both.watched.map(\.episodeNumber), [5])
+        XCTAssertEqual(solo, 0)
+        XCTAssertEqual(model.items[0].track.nextEpisode, 6)
+        XCTAssertEqual(model.toast?.title, "Logged for you both")
+        await model.undoLast()
+        XCTAssertEqual(both.undone.map(\.clientId), both.watched.map(\.clientId))
+        XCTAssertEqual(undone, 0)
+        XCTAssertEqual(model.items[0].track.nextEpisode, 5)
+        XCTAssertNil(model.toast)
+    }
+
+    func testUndoingAtHomeSaysWhenTheirsStays() async {
+        let model = home(pair(Both(), keepsTheirs: true))
+        await model.answer(model.items[0], both: true)
+        await model.undoLast()
+        XCTAssertEqual(model.toast?.title, "Taken out of yours. Sam's stays.")
+        XCTAssertEqual(model.toast?.canUndo, false)
+    }
+
+    func testANoFromTheServerPutsTheRowBackAndSaysWhy() async {
+        let model = home(pair(Both(), fails: true))
+        await model.answer(model.items[0], both: true)
+        XCTAssertEqual(model.items[0].track.nextEpisode, 5)
+        XCTAssertEqual(model.errorMessage, "Sam is on S1 E9.")
+        XCTAssertNil(model.toast)
+    }
+
+    func testAnAnswerAboutAnEpisodeThatHasMovedOnIsDropped() async {
+        var solo = 0
+        let both = Both(), model = home(pair(both), solo: { _ in solo += 1 }), asked = model.items[0]
+        model.replace([UpNextItem(track: advance(asked.track))], films: [])
+        await model.answer(asked, both: true)
+        await model.answer(asked, both: false)
+        XCTAssertEqual(both.watched.count + solo, 0)
+    }
+
+    func testASecondTapKeepsWhoWasThere() async {
+        var solo = 0
+        let both = Both(), model = home(pair(both), solo: { _ in solo += 1 })
+        async let first: Void = model.mark(model.items[0], together: true)
+        async let second: Void = model.mark(model.items[0], together: true)
+        _ = await (first, second)
+        XCTAssertEqual(solo, 0, "both taps were for the two of you")
+        XCTAssertEqual(Set(both.watched.map(\.episodeNumber)).count, both.watched.count)
+    }
+
+    func testWhatFitsYouBothIsOnlyWhatYoureInStepOn() {
+        let items = [1, 2].map { UpNextItem(track: item("\($0)").track, nextRuntime: 40) }
+        let film = FavoriteMovieDoc(movieId: "7", movieTitle: "Heat", moviePost: nil, moviePosterImage: nil, movieImage: nil, runtime: 90)
+        let all = TonightPicker.candidates(feed: HomeFeed(upNext: items, films: [film]), today: today, calendar: cal)
+        XCTAssertEqual(all.count, 3)
+        XCTAssertEqual(TonightPicker.together(all, pair(Both())).map(\.id), ["tv-1"])
+        XCTAssertEqual(TonightPicker.together(all, pair(Both(), theirs: 7)).map(\.id), [])
+    }
+
+    func testNewsComesOneShowAtATime() {
+        let news = [("a", "1"), ("b", "2"), ("c", "1")].map { PairNews(id: $0.0, tvId: $0.1, title: "Show \($0.1)", season: 1, episode: 5) }
+        XCTAssertEqual(Pair(status: .on, news: news).firstNews.map(\.id), ["a", "c"])
+        XCTAssertEqual(Pair(status: .on).firstNews, [])
+    }
 }
