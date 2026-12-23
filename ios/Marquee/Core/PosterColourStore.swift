@@ -10,6 +10,7 @@ actor PosterColourStore {
     private let file: URL
     private let session: URLSession
     private static let atOnce = 4
+    private var clears = 0
 
     init(file: URL = URL.cachesDirectory.appending(path: "poster-colours.json"), session: URLSession = .shared) {
         self.file = file
@@ -17,10 +18,18 @@ actor PosterColourStore {
         known = (try? JSONDecoder().decode([String: UInt32].self, from: Data(contentsOf: file))) ?? [:]
     }
 
+    /// The list says what's in someone's library, so it goes when they do.
+    func clear() {
+        clears += 1
+        known = [:]
+        try? FileManager.default.removeItem(at: file)
+    }
+
     /// Colours for these posters. Ones that can't be downloaded are left out and tried again next time.
     func colours(for paths: [String]) async -> [String: UInt32] {
         var waiting = Set(paths).filter { known[$0] == nil }.makeIterator()
         var found = 0
+        let before = clears
         await withTaskGroup(of: (String, UInt32?).self) { group in
             let session = session
             func next() {
@@ -29,14 +38,14 @@ actor PosterColourStore {
             }
             for _ in 0..<Self.atOnce { next() }
             for await (path, colour) in group {
-                if let colour {
+                if let colour, before == clears {
                     known[path] = colour
                     found += 1
                 }
                 next()
             }
         }
-        if found > 0 { try? JSONEncoder().encode(known).write(to: file, options: .atomic) }
+        if found > 0, before == clears { try? JSONEncoder().encode(known).write(to: file, options: .atomic) }
         return known
     }
 

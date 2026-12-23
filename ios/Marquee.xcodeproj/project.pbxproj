@@ -229,6 +229,7 @@
 		B991FBDA822738CB6B93B13D /* APIError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21BD1248B6E41C7DE62EFAD /* APIError.swift */; };
 		B9B69E658315703C9590D99B /* QuickActionMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB9DB2A7CC0D428727BDA7F2 /* QuickActionMenu.swift */; };
 		BA1F584D7951E734BC06B9B1 /* UndoBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAABEED75726702BD4C89171 /* UndoBar.swift */; };
+		BD9AC8C7E8AD03D965ACE909 /* UnsavedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E25354A7645FEFE62B71FF69 /* UnsavedView.swift */; };
 		BDFAA2123CB3CF441B40B027 /* DiscoverQueries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56793E35A1F60561BA7A7557 /* DiscoverQueries.swift */; };
 		BF2D84732F5052F7DFFC6994 /* MarqueeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CC75B705F5FA6A261AC37938 /* MarqueeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BF655E0069065D903792963C /* AuthCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C47E1B32C9C3C7B6C184475 /* AuthCheck.swift */; };
@@ -582,6 +583,7 @@
 		DF1D46FCE8CD7AF829C054BF /* DiscoverShelves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverShelves.swift; sourceTree = "<group>"; };
 		E0CABE3A8FC1CAFE06379A95 /* LibraryEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryEntry.swift; sourceTree = "<group>"; };
 		E15A6B82B7C28BEE2BF89A16 /* ShowAbout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowAbout.swift; sourceTree = "<group>"; };
+		E25354A7645FEFE62B71FF69 /* UnsavedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsavedView.swift; sourceTree = "<group>"; };
 		E4336475445748C38C8A1986 /* LaunchSplash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSplash.swift; sourceTree = "<group>"; };
 		E5C7B74E7413A86CBA4B0FE6 /* GoogleGMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleGMark.swift; sourceTree = "<group>"; };
 		E609E680CD16221667A4E690 /* StreamingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingSettingsView.swift; sourceTree = "<group>"; };
@@ -834,6 +836,7 @@
 				CC496299C454C502CCDC3CF8 /* SettingsRows.swift */,
 				D9ADB060330D18F40B2E24A6 /* SettingsView.swift */,
 				E609E680CD16221667A4E690 /* StreamingSettingsView.swift */,
+				E25354A7645FEFE62B71FF69 /* UnsavedView.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -1483,6 +1486,7 @@
 				F1353F9331F43F6D7C292CB9 /* TonightPicker.swift in Sources */,
 				FD817C5F721845787E19ABB8 /* UITestingFixtures.swift in Sources */,
 				BA1F584D7951E734BC06B9B1 /* UndoBar.swift in Sources */,
+				BD9AC8C7E8AD03D965ACE909 /* UnsavedView.swift in Sources */,
 				F33FD5F64B959410FCB3977D /* UpNextModel.swift in Sources */,
 				AE254B7810C7C8F76A801055 /* UpNextScreen.swift in Sources */,
 				8F335869A53300BE4348E194 /* WallCoordinator.swift in Sources */,

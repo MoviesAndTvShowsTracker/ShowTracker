@@ -37,7 +37,8 @@ enum DiaryService {
     /// Sends a change, or keeps it on the phone until there's a signal. Nil when it's waiting.
     private static func write<T: Decodable & Sendable>(_ item: OutboxItem) async throws -> T? {
         guard let data = try await Outbox.shared.send(item) else { return nil }
-        do { return try JSONDecoder().decode(T.self, from: data) } catch { throw APIError.decoding(error) }
+        // It's saved, whatever the answer looks like. Failing here would ask you to log it twice.
+        return try? JSONDecoder().decode(T.self, from: data)
     }
 
     /// Every title in the diary. Revalidated with ETag, like the index.
@@ -130,19 +131,26 @@ enum DiaryService {
     /// Starts the id of a watch that's still on the phone. The rest is its client id.
     static let waitingPlay = "waiting:"
 
-    /// Changes the date and/or note of one film log; returns the film's updated summary.
+    /// Changes the date and/or note of one film log; returns the film's updated summary, or nil
+    /// when the log is still on the phone and the change waits behind it.
     /// `rating`: stars for this watch (0 clears); nil leaves it.
-    static func updateFilmPlay(playId: String, watchedAt: Date?, note: String?, rating: Double? = nil) async throws -> WatchedResponse {
+    static func updateFilmPlay(playId: String, watchedAt: Date?, note: String?, rating: Double? = nil) async throws -> WatchedResponse? {
         struct Body: Encodable {
-            let playId: String
+            var playId: String?
+            var clientId: String?
             let watchedAt: String?
             let note: String?
             let rating: Double?
         }
-        return try await APIClient.shared.post(
-            "/api/watch/play/update",
-            body: Body(playId: playId, watchedAt: watchedAt.map(ISODate.string), note: note, rating: rating)
-        )
+        var body = Body(watchedAt: watchedAt.map(ISODate.string), note: note, rating: rating)
+        guard playId.hasPrefix(waitingPlay) else {
+            body.playId = playId
+            let res: WatchedResponse = try await APIClient.shared.post("/api/watch/play/update", body: body)
+            return res
+        }
+        let clientId = String(playId.dropFirst(waitingPlay.count))
+        body.clientId = clientId
+        return try await write(OutboxItem(path: "/api/watch/play/update", body: body, subject: "watch:\(clientId)", title: "that change", kind: .set))
     }
 
     /// Takes back one log this phone made. Safe to send twice, and never touches another watch.
@@ -232,10 +240,10 @@ enum DiaryService {
 
     /// Returns the show's updated tracking, so callers don't need a second request.
     @discardableResult
-    static func markEpisode(_ body: MarkEpisodeBody) async throws -> TrackingRecord? {
+    static func markEpisode(_ body: MarkEpisodeBody) async throws -> (tracking: TrackingRecord?, added: Bool) {
         let res: TrackingShowResponse? = try await write(OutboxItem(path: "/api/tv/episodes/mark", body: body, subject: body.subject, title: body.tvTitle, kind: .log(true), dated: true))
         await LibraryStore.shared.absorb(res?.tracking)
-        return res?.tracking
+        return (res?.tracking, res?.added ?? true)
     }
 
     /// Changes the date and/or note of an episode you logged.

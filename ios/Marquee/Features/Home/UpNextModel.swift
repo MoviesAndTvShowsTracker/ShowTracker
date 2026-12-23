@@ -100,7 +100,7 @@ final class UpNextModel {
                 let before = saved
                 let finished = result.updated?.status == "completed"
                 saved = settled(result.updated ?? advanced(saved.track, by: result.body))
-                lastLog = .episode(index: index, item: before, body: result.body)
+                lastLog = result.added ? .episode(index: index, item: before, body: result.body) : nil
                 if !finished, saved.track.showProgress.next != nil, let more = waiting[id], more > 0 {
                     waiting[id] = more - 1
                     continue
@@ -143,7 +143,9 @@ final class UpNextModel {
 
     private func announce(_ item: UpNextItem, _ result: EpisodeMarker.Result, finished: Bool) {
         let title = item.track.tvTitle ?? "that show"
-        if finished {
+        if !result.added {
+            toast = Toast(title: "\(title), S\(result.body.seasonNumber) E\(result.body.episodeNumber) was already in your diary", canUndo: false)
+        } else if finished {
             toast = Toast(title: "Finished \(title).")
             Haptics.ripple()
         } else {
@@ -229,7 +231,7 @@ extension UpNextModel {
     /// The one Home uses: saves to the diary for real.
     static func live() -> UpNextModel {
         UpNextModel(
-            mark: { try await EpisodeMarker.markNext(track: $0, catalogTotal: nil, runtime: nil, episodeName: nil) },
+            mark: { try await EpisodeMarker.markNext(track: $0) },
             undo: { try await EpisodeMarker.undo($0) },
             preview: { await EpisodeMarker.preview($0) },
             logFilm: { try await DiaryService.addMovieWatched($0.idBody, clientId: $1) },

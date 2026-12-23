@@ -80,6 +80,8 @@ final class ShowModel {
     /// The season just finished, for the strip's wave.
     var finished: Int?
 
+    /// Whose diary this is, so a late answer is never saved into someone else's.
+    @ObservationIgnored private let owner = APIClient.shared.owner
     @ObservationIgnored private let server: ShowServer
     @ObservationIgnored private var refreshing: Task<Bool, Never>?
     /// Working from the saved copy, because nothing answers.
@@ -216,7 +218,7 @@ final class ShowModel {
     }
 
     private func save() {
-        guard let detail else { return }
+        guard let detail, owner == APIClient.shared.owner else { return }
         ResponseCache.store(Saved(detail: detail, log: log), key: cacheKey)
     }
 
@@ -385,7 +387,7 @@ final class ShowModel {
         body.watchedAt = ISODate.string(date)
         body.note = draft.note.isEmpty ? nil : draft.note
         body.rating = draft.rating
-        let track = try await DiaryService.markEpisode(body)
+        let track = try await DiaryService.markEpisode(body).tracking
         log.watched.insert(key)
         (log.plays, log.playDates) = EpisodePlays.afterFirstWatch(counts: log.plays, dates: log.playDates, key: key, at: date)
         log.watchedAt[key] = date

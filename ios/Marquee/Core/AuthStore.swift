@@ -234,9 +234,15 @@ final class AuthStore {
         await signOut()
     }
 
+    /// Everything that keeps something per person hears about a change here.
+    private static func use(userId: String?) {
+        APIClient.shared.use(userId: userId)
+        ResponseCache.use(userId: userId)
+        Outbox.shared.use(userId: userId)
+    }
+
     private func persist(_ session: AuthSession) {
-        ResponseCache.use(userId: session.userId)
-        Outbox.shared.use(userId: session.userId)
+        Self.use(userId: session.userId)
         self.session = session
         KeychainStore.set(session.token, forKey: Keys.token)
         KeychainStore.set(session.userId, forKey: Keys.userId)
@@ -250,8 +256,7 @@ final class AuthStore {
     private func restoreFromKeychain() {
         guard let token = KeychainStore.string(forKey: Keys.token),
               let userId = KeychainStore.string(forKey: Keys.userId) else { return }
-        ResponseCache.use(userId: userId)
-        Outbox.shared.use(userId: userId)
+        Self.use(userId: userId)
         session = AuthSession(
             token: token,
             userId: userId,
@@ -270,9 +275,8 @@ final class AuthStore {
         KeychainStore.remove(Keys.firstName)
         KeychainStore.remove(Keys.username)
         ResponseCache.clearAll()
-        ResponseCache.use(userId: nil)
         // An expired session keeps what's waiting for when this person is back.
-        Outbox.shared.use(userId: nil)
+        Self.use(userId: nil)
         APIClient.shared.clearCachedResponses()
         Self.clearPersonal()
     }

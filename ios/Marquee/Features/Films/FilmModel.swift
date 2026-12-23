@@ -40,6 +40,8 @@ final class FilmModel {
     var sheet: Sheet?
 
     @ObservationIgnored private var lastLog: (play: String, wasOnWatchlist: Bool)?
+    /// Whose diary this is, so a late answer is never saved into someone else's.
+    @ObservationIgnored private let owner = APIClient.shared.owner
 
     init(id: Int) { self.id = id }
 
@@ -77,7 +79,7 @@ final class FilmModel {
     private func show(_ plays: [FilmPlay]?, _ count: Int?) {
         if let plays { self.plays = plays }
         self.count = count ?? self.plays.count
-        guard let detail else { return }
+        guard let detail, owner == APIClient.shared.owner else { return }
         ResponseCache.store(Saved(detail: detail, plays: self.plays, count: self.count, favourite: favourite, onWatchlist: onWatchlist), key: cacheKey)
     }
 
@@ -117,11 +119,16 @@ final class FilmModel {
     func edit(_ play: FilmPlay, _ draft: LogDetailsDraft) async throws {
         // Only a changed day is sent, and it keeps the log's own time of day.
         let day = play.date.map { WatchDay.from($0) } ?? .today
-        let res = try await DiaryService.updateFilmPlay(
-            playId: play.id, watchedAt: draft.day == day ? nil : draft.day.date(timeOf: play.date),
-            note: draft.note, rating: draft.ratingChange(from: play.stars)
-        )
-        show(res.plays, res.watchCount)
+        let moved = draft.day == day ? nil : draft.day.date(timeOf: play.date)
+        if let res = try await DiaryService.updateFilmPlay(
+            playId: play.id, watchedAt: moved, note: draft.note, rating: draft.ratingChange(from: play.stars)
+        ) {
+            show(res.plays, res.watchCount)
+        } else {
+            let changed = FilmPlay(id: play.id, watchedAt: moved.map(ISODate.string) ?? play.watchedAt, note: draft.note,
+                                   rating: draft.rating.map { $0 * 2 }, isRewatch: play.isRewatch)
+            show(plays.map { $0.id == play.id ? changed : $0 }, count)
+        }
     }
 
     func undoLast() async {

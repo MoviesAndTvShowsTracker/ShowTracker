@@ -43,9 +43,8 @@ extension LibraryEntry {
     }
 
     private func logToday(_ draft: LogDetailsDraft = LogDetailsDraft()) async throws {
-        let runtime = (try? await TMDBService.movieDetail(id: Int(id) ?? 0))?.runtime
         try await DiaryService.addMovieWatched(
-            MovieIdBody(movieId: id, movieTitle: title, moviePosterImage: posterPath, movieRuntime: runtime.map(String.init)),
+            MovieIdBody(movieId: id, movieTitle: title, moviePosterImage: posterPath, movieRuntime: nil),
             rating: draft.rating, watchedAt: draft.day == .today ? nil : draft.day.date(), note: draft.note.isEmpty ? nil : draft.note
         )
         HomeService.clearCache()

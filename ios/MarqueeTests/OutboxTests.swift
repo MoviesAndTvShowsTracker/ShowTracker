@@ -96,7 +96,7 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(net.sent[0].body["watchedAt"] as? String, "2020-01-01T20:00:00.000Z")
     }
 
-    func testARefusalIsDroppedAndReported() async throws {
+    func testARefusalIsReportedAndHoldsNothingUp() async throws {
         let box = outbox()
         net.error = Net.offline
         _ = try await box.send(film("1"))
@@ -120,15 +120,113 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(left, 1)
     }
 
-    func testOneThatAlwaysBreaksTheServerDoesntBlockTheRest() async throws {
+    func testOneThatAlwaysBreaksTheServerIsKeptAndDoesntBlockTheRest() async throws {
         let box = outbox()
         net.error = APIError.server(message: "", status: 500)
         net.failing = "/watch"
         _ = try await box.send(film("1"))
         _ = try await box.send(heart("2", true))
         for _ in 0..<6 { await box.flush() }
-        XCTAssertEqual(net.reported, ["Film 1"])
+        XCTAssertEqual(net.reported, ["Film 1"], "said once")
         XCTAssertEqual(net.sent.map(\.path), ["/fav"])
+        let kept = await box.unsaved.map(\.title)
+        XCTAssertEqual(kept, ["Film 1"])
+        net.error = nil
+        await box.retry()
+        XCTAssertEqual(net.sent.map(\.path), ["/fav", "/watch"])
+        let left = await box.unsaved
+        XCTAssertTrue(left.isEmpty)
+    }
+
+    func testALongFaultLosesNothing() async throws {
+        let box = outbox()
+        net.error = APIError.server(message: "", status: 500)
+        for id in 1...6 { _ = try await box.send(film("\(id)")) }
+        for _ in 0..<60 { await box.flush() }
+        net.error = nil
+        let later = outbox()
+        await later.retry()
+        XCTAssertEqual(net.sent.compactMap { $0.body["movieId"] as? String }, ["1", "2", "3", "4", "5", "6"])
+    }
+
+    func testARefusedOneIsKeptUntilYouLetItGo() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        net.error = APIError.server(message: "no", status: 400)
+        await box.flush()
+        let kept = await box.unsaved
+        XCTAssertEqual(kept.map(\.title), ["Film 1"])
+        let waiting = await box.waiting
+        XCTAssertEqual(waiting, 0, "it doesn't hold up reading the diary")
+        await box.discard(kept[0].id)
+        let left = await box.unsaved
+        XCTAssertTrue(left.isEmpty)
+    }
+
+    func testAnEditNeverOvertakesALogThatIsStuck() async throws {
+        let box = outbox()
+        net.error = APIError.server(message: "", status: 500)
+        net.failing = "/watch"
+        _ = try await box.send(film("1"))
+        _ = try await box.send(OutboxItem(path: "/edit", body: ["rating": 4], subject: "watch:1", title: "Film 1", kind: .set))
+        for _ in 0..<8 { await box.flush() }
+        XCTAssertTrue(net.sent.isEmpty)
+        net.error = nil
+        await box.retry()
+        XCTAssertEqual(net.sent.map(\.path), ["/watch", "/edit"])
+    }
+
+    func testItIsOnThePhoneBeforeItIsSent() async throws {
+        let box = outbox()
+        net.slow = true
+        let one = film("1")
+        let send = Task { try await box.send(one) }
+        try await Task.sleep(for: .milliseconds(30))
+        // The app is closed now, and opened again.
+        let kept = await outbox().waiting
+        XCTAssertEqual(kept, 1)
+        _ = try await send.value
+        let left = await outbox().waiting
+        XCTAssertEqual(left, 0)
+        XCTAssertEqual(net.saidWaiting, 0)
+    }
+
+    func testOneFoundAfterARestartKeepsItsTime() async throws {
+        net.slow = true
+        let before = Date.now
+        let box = outbox()
+        let one = film("1")
+        let send = Task { try await box.send(one) }
+        try await Task.sleep(for: .milliseconds(30))
+        let folder = folder, copy = URL.temporaryDirectory.appending(path: "outbox-copy-\(UUID())")
+        try FileManager.default.copyItem(at: folder, to: copy)
+        _ = try await send.value
+        net.slow = false
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.moveItem(at: copy, to: folder)
+        await outbox().flush()
+        let at = try XCTUnwrap(ISODate.parse(net.sent.last?.body["watchedAt"] as? String))
+        XCTAssertEqual(at.timeIntervalSince(before), 0, accuracy: 0.03)
+    }
+
+    func testTwoQuickTapsEndTheWayYouLeftThem() async throws {
+        let box = outbox()
+        net.slow = true
+        let on = heart("1", true), off = heart("1", false)
+        let first = Task { try await box.send(on) }
+        try await Task.sleep(for: .milliseconds(20))
+        _ = try await box.send(off)
+        _ = try await first.value
+        XCTAssertEqual(net.sent.map(\.path), ["/fav", "/unfav"])
+    }
+
+    func testALogMadeAsTheSessionEndsIsKept() async throws {
+        let box = outbox()
+        net.error = APIError.unauthorized
+        _ = try await box.send(film("1"))
+        let left = await box.waiting
+        XCTAssertEqual(left, 1)
     }
 
     func testALostReplyIsSentAgainWithTheSameId() async throws {

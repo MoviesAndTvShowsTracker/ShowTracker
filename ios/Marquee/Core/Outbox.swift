@@ -11,7 +11,7 @@ actor Outbox {
         folder: URL.applicationSupportDirectory.appending(path: "outbox"),
         post: { try await APIClient.shared.post($0, json: $1) },
         onWaiting: { Task { @MainActor in Feedback.done("Saved on your phone. It'll sync when you're back.") } },
-        onLost: { title in Task { @MainActor in Feedback.failed("Couldn't save \(title). Log it again.") } },
+        onLost: { _ in Task { @MainActor in Feedback.failed("Something hasn't saved yet. It's kept in Settings.") } },
         onSent: { Task { await LibraryStore.shared.refresh(force: true) } }
     )
 
@@ -28,6 +28,11 @@ actor Outbox {
     private var sending: UUID?
     private var flushing: Task<Void, Never>?
     private var again: Task<Void, Never>?
+    /// The last try found no signal, so new ones wait without trying first.
+    private var stuck = false
+    /// Answers for the ones a screen is waiting to hear about.
+    private var wanted: Set<UUID> = []
+    private var answers: [UUID: Result<Data, Error>] = [:]
     private var monitor: NWPathMonitor?
 
     init(folder: URL, post: @escaping Post, onWaiting: @escaping @Sendable () -> Void, onLost: @escaping @Sendable (String) -> Void, onSent: @escaping @Sendable () -> Void) {
@@ -41,7 +46,11 @@ actor Outbox {
     /// Call on sign-in, restore and sign-out. Takes effect at once.
     nonisolated func use(userId: String?) { account.withLock { $0 = userId } }
 
-    var waiting: Int { open(); return items.count }
+    /// On their way as soon as there's a signal.
+    var waiting: Int { open(); return items.count { $0.aside == nil } }
+
+    /// Set aside: the server broke on them or said no.
+    var unsaved: [OutboxItem] { open(); return items.filter { $0.aside != nil } }
 
     func isWaiting(_ subject: String) -> Bool { open(); return items.contains { $0.subject == subject && $0.id != sending } }
 
@@ -66,27 +75,46 @@ actor Outbox {
             save()
             return nil
         }
-        var item = item
-        if items.isEmpty {
-            let mine = loaded
-            do { return try await post(item.path, item.body) } catch {
-                guard Self.canWait(error), mine != nil, account.withLock({ $0 }) == mine else { throw error }
-                item.mayHaveArrived = !Self.neverLeft(error)
-            }
-            open()
-        }
-        let first = items.isEmpty
-        items.append(item.stamped)
+        guard loaded != nil else { return try await post(item.path, item.body) }
+        // On the phone first: the app can be closed before the server answers.
+        items.append(stuck ? item.stamped : item)
         save()
-        if first { onWaiting(); tryAgainSoon() } else { Task { await flush() } }
-        return nil
+        guard !stuck else {
+            Task { await flush() }
+            return nil
+        }
+        wanted.insert(item.id)
+        await flush()
+        wanted.remove(item.id)
+        return try answers.removeValue(forKey: item.id)?.get()
+    }
+
+    /// Tries everything again, the ones set aside too.
+    func retry() async {
+        open()
+        for at in items.indices {
+            items[at].aside = nil
+            items[at].breaks = 0
+        }
+        save()
+        await flush()
+    }
+
+    /// Lets one go, and anything after it about the same thing.
+    func discard(_ id: UUID) {
+        open()
+        guard let at = items.firstIndex(where: { $0.id == id }) else { return }
+        let subject = items[at].subject
+        items = items.enumerated().filter { $0.offset < at || $0.element.subject != subject }.map(\.element)
+        save()
     }
 
     /// Sends what's waiting, oldest first. Stops at the first sign there's still no signal.
     func flush() async {
         // One at a time. A try that began before the signal came back doesn't count as this one.
         while let flushing { await flushing.value }
-        guard waiting > 0 else { return }
+        open()
+        guard next(after: []) != nil else { return }
         let task = Task { await run() }
         flushing = task
         await task.value
@@ -96,50 +124,91 @@ actor Outbox {
     func settle() async throws {
         guard waiting > 0 else { return }
         await flush()
-        if waiting > 0 { throw APIError.transport(URLError(.notConnectedToInternet)) }
+        if stuck, waiting > 0 { throw APIError.transport(URLError(.notConnectedToInternet)) }
     }
 
     /// Forgets everything waiting for this account.
     func clear() {
         open()
         items = []
+        stuck = false
         save()
+    }
+
+    /// The oldest one that may go. One set aside holds back later changes to the same thing.
+    private func next(after tried: Set<UUID>) -> OutboxItem? {
+        var held: Set<String> = []
+        for item in items {
+            let ready = switch item.aside {
+            case nil: true
+            case .broke(let at): Date.now.timeIntervalSince(at) > Self.restBetweenBreaks
+            case .refused: false
+            }
+            if ready, !tried.contains(item.id), !held.contains(item.subject) { return item }
+            held.insert(item.subject)
+        }
+        return nil
     }
 
     private func run() async {
         defer { flushing = nil }
         open()
         var sent = false
+        var tried: Set<UUID> = []
+        var stopped = false
         let mine = loaded
-        while let item = items.first, account.withLock({ $0 }) == mine {
+        while account.withLock({ $0 }) == mine, let item = next(after: tried) {
+            tried.insert(item.id)
             sending = item.id
             defer { sending = nil }
-            do {
-                _ = try await post(item.path, item.body)
-                sent = true
-            } catch APIError.unauthorized {
-                break
-            } catch {
-                // Signed out, or emptied, while it was on its way.
-                guard account.withLock({ $0 }) == mine, let at = items.firstIndex(where: { $0.id == item.id }) else { break }
-                if Self.canWait(error), !Self.neverLeft(error) { items[at].mayHaveArrived = true }
-                if Self.isBroken(error), item.breaks < 4 {
-                    items[at].breaks += 1
-                    save()
-                    break
+            let result: Result<Data, Error>
+            do { result = .success(try await post(item.path, item.body)) } catch { result = .failure(error) }
+            // Signed out while it was on its way: the file belongs to someone else now.
+            guard account.withLock({ $0 }) == mine, loaded == mine else { return }
+            guard let at = items.firstIndex(where: { $0.id == item.id }) else { continue }
+            switch result {
+            case .success(let data):
+                if wanted.contains(item.id) { answers[item.id] = .success(data) } else { sent = true }
+                items.remove(at: at)
+            case .failure(let error):
+                items[at] = items[at].stamped
+                if case APIError.unauthorized = error {
+                    stopped = true
+                } else if Self.canWait(error) {
+                    if !Self.neverLeft(error) { items[at].mayHaveArrived = true }
+                    if Self.isBroken(error), item.breaks >= 4 {
+                        // Said the first time only.
+                        if item.breaks == 4 { onLost(item.title) }
+                        items[at].aside = .broke(.now)
+                    } else {
+                        stopped = true
+                    }
+                    if Self.isBroken(error) { items[at].breaks += 1 }
+                } else if wanted.contains(item.id) {
+                    // Its screen is still open, and says so there.
+                    answers[item.id] = .failure(error)
+                    items.remove(at: at)
+                } else {
+                    items[at].aside = .refused(error.localizedDescription)
+                    items[at].mayHaveArrived = false
+                    onLost(item.title)
                 }
-                save()
-                if Self.canWait(error), !Self.isBroken(error) { break }
-                onLost(item.title)
             }
-            // Signed out while it was on its way: its file belongs to someone else now.
-            guard loaded == mine else { return }
-            items.removeAll { $0.id == item.id }
             save()
+            if stopped { break }
         }
+        if stopped {
+            // From here they go later than they happened.
+            items = items.map(\.stamped)
+            save()
+            if !stuck { onWaiting() }
+        }
+        stuck = stopped
         if sent { onSent() }
-        if items.isEmpty { again?.cancel(); again = nil } else { tryAgainSoon() }
+        if items.contains(where: { if case .refused = $0.aside { false } else { true } }) { tryAgainSoon() } else { again?.cancel(); again = nil }
     }
+
+    private static let restBetweenBreaks: TimeInterval = 600
 
     /// A sleeping server doesn't change the signal, so look again now and then.
     private func tryAgainSoon() {
@@ -178,6 +247,9 @@ actor Outbox {
         guard now != loaded else { return }
         loaded = now
         items = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([OutboxItem].self, from: $0) } ?? []
+        // The app may have closed before these were stamped.
+        items = items.map(\.stamped)
+        stuck = items.contains { $0.aside == nil }
     }
 
     private var file: URL? { loaded.map { folder.appending(path: "\($0).json") } }

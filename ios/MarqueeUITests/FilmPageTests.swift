@@ -52,6 +52,39 @@ final class FilmPageTests: XCTestCase {
         sleep(2)
     }
 
+    /// Logged and then rated with no signal: both arrive later, as one watch.
+    @MainActor
+    func testRatingALogThatIsStillOnThePhone() throws {
+        open(api: "http://localhost:5001").terminate()
+        var app = open(api: "http://localhost:9")
+        app.buttons["Watched again"].tap()
+        XCTAssertTrue(app.buttons["Rate it"].firstMatch.waitForExistence(timeout: 30))
+        app.buttons["Rate it"].firstMatch.tap()
+        let note = app.descendants(matching: .any)["Note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        note.typeText("From a plane")
+        app.buttons["Save to diary"].tap()
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS 'From a plane'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        attach(app, "film-5-offline")
+        app.terminate()
+
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-previewMovieDetail=27205", "-apiBaseURL", "http://localhost:5001", "-marquee.appearance", "light"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["You've seen it twice"].waitForExistence(timeout: 20))
+        sleep(4)
+        XCTAssertTrue(app.staticTexts["You've seen it twice"].exists, "one watch arrived, not two")
+        XCTAssertTrue(row.exists)
+        attach(app, "film-6-synced")
+        row.tap()
+        app.buttons["Remove"].tap()
+        app.alerts.buttons["Remove"].tap()
+        XCTAssertTrue(app.staticTexts["You've seen it once"].waitForExistence(timeout: 10))
+        sleep(2)
+    }
+
     /// The film was opened before, so it's on the phone; this time the server refuses everything.
     /// Without a signal the log would wait and send later: see OfflineLogTests.
     @MainActor

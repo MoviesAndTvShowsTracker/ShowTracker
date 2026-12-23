@@ -1,6 +1,6 @@
 import Foundation
 
-/// Marks the next episode of a tracked show. Shared by Home and TVContinueView.
+/// Marks the next episode of a tracked show. Used by Home.
 ///
 /// The server owns "what comes next": it reads TMDB's catalog after every mark and returns the
 /// updated tracking. This client never guesses across seasons; it only names a later episode
@@ -9,6 +9,8 @@ enum EpisodeMarker {
     struct Result: Sendable {
         let body: MarkEpisodeBody
         let updated: TrackingRecord?
+        /// False when it was already in the diary, logged somewhere else.
+        var added = true
     }
 
     enum MarkError: LocalizedError {
@@ -25,43 +27,30 @@ enum EpisodeMarker {
         return EpisodePointer(season: current.season, episode: later.episode_number, name: later.name)
     }
 
-    static func markNext(
-        track: TrackingRecord,
-        catalogTotal: Int?,
-        runtime: Int?,
-        episodeName: String?,
-        watchedAt: Date? = nil,
-        note: String? = nil,
-        rating: Double? = nil
-    ) async throws -> Result {
-        guard let tvId = Int(track.tvId),
-              let next = ShowProgress.from(track: track, catalogTotal: catalogTotal).next
-        else { throw MarkError.noNextEpisode }
+    /// Saves at once. The server checks the episode is real and works out what's next.
+    static func markNext(track: TrackingRecord) async throws -> Result {
+        guard let tvId = Int(track.tvId), let next = ShowProgress.from(track: track).next else { throw MarkError.noNextEpisode }
+        let body = body(track: track, next: next, season: await savedSeason(tvId: tvId, season: next.season))
+        let answer = try await DiaryService.markEpisode(body)
+        return Result(body: body, updated: answer.tracking, added: answer.added)
+    }
 
-        let episodes = await seasonEpisodes(tvId: tvId, season: next.season)
-        // TMDB has no such season, or the season doesn't list it: refuse rather than log a phantom episode.
-        guard let episodes, let current = episodes.first(where: { $0.episode_number == next.episode }) else {
-            throw MarkError.noNextEpisode
-        }
-        let later = laterInSeason(after: next, seasonEpisodes: episodes)
-
-        var body = MarkEpisodeBody(
+    /// `season` is what we already know of that season, if anything.
+    static func body(track: TrackingRecord, next: EpisodePointer, season: [TVEpisode]?) -> MarkEpisodeBody {
+        let current = season?.first { $0.episode_number == next.episode }
+        let later = laterInSeason(after: next, seasonEpisodes: season)
+        return MarkEpisodeBody(
             tvId: track.tvId,
             seasonNumber: next.season,
             episodeNumber: next.episode,
-            runtimeMinutes: runtime ?? current.runtime,
-            episodeName: episodeName ?? current.name ?? next.name,
+            runtimeMinutes: current?.runtime,
+            episodeName: current?.name ?? next.name,
             tvTitle: track.tvTitle,
             tvPosterImage: track.posterPath,
             nextSeason: later?.season,
             nextEpisode: later?.episode,
             nextEpisodeName: later?.name
         )
-        body.watchedAt = watchedAt.map(ISODate.string)
-        body.note = note
-        body.rating = rating
-        let updated = try await DiaryService.markEpisode(body)
-        return Result(body: body, updated: updated)
     }
 
     static func undo(_ body: MarkEpisodeBody) async throws {
@@ -79,6 +68,12 @@ enum EpisodeMarker {
     private static let store = SeasonStore()
 
     private static func key(_ tvId: Int, _ season: Int) -> String { "\(tvId)-\(season)" }
+
+    /// What this phone already knows of a season, without asking anyone.
+    private static func savedSeason(tvId: Int, season: Int) async -> [TVEpisode]? {
+        if let hit = await store.get(key(tvId, season)) { return hit }
+        return ResponseCache.load([TVEpisode].self, key: "season.\(key(tvId, season))")
+    }
 
     /// That season's episodes, from memory when we've already fetched them. Nil if TMDB has no such season.
     static func seasonEpisodes(tvId: Int, season: Int) async -> [TVEpisode]? {

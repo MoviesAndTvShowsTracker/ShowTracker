@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 actor APIClient {
     static let shared = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(limit: 300))
@@ -28,6 +29,12 @@ actor APIClient {
     private let retryDelays: [Duration]
     /// Identical GETs in flight share one request.
     private var inFlight: [String: Task<Raw, Error>] = [:]
+
+    /// Whose diary the app has open. An answer that lands after that changed belongs to someone else.
+    private nonisolated let account = OSAllocatedUnfairLock<String?>(initialState: nil)
+    nonisolated var owner: String? { account.withLock { $0 } }
+    /// Call on sign-in, restore and sign-out. Takes effect at once.
+    nonisolated func use(userId: String?) { account.withLock { $0 = userId } }
 
     private var tokenProvider: (@Sendable () -> String?)?
     private var onUnauthorized: (@Sendable () -> Void)?
@@ -135,7 +142,9 @@ actor APIClient {
 
     private func performWithRetry(_ request: URLRequest) async throws -> Raw {
         var attempt = 0
+        let mine = owner
         while true {
+            guard owner == mine else { throw CancellationError() }
             do {
                 return try await perform(request)
             } catch where attempt < retryDelays.count && Self.isRetryable(error) {
@@ -180,6 +189,7 @@ actor APIClient {
     }
 
     private func perform(_ request: URLRequest, watching: SendProgress? = nil) async throws -> Raw {
+        let mine = owner
         let data: Data
         let response: URLResponse
         do {
@@ -187,6 +197,7 @@ actor APIClient {
         } catch {
             throw APIError.transport(error)
         }
+        guard owner == mine else { throw CancellationError() }
         guard let http = response as? HTTPURLResponse else { throw APIError.empty }
         if http.statusCode == 401 {
             // Only a 401 for the token we hold now ends the session; one for an older token

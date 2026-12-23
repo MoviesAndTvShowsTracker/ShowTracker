@@ -25,6 +25,15 @@ struct OutboxItem: Codable, Sendable, Identifiable {
     var mayHaveArrived = false
     /// Times the server itself broke on this one.
     var breaks = 0
+    /// Set aside so it doesn't hold up the rest. Never thrown away unless you say so.
+    var aside: Aside?
+
+    enum Aside: Codable, Equatable, Sendable {
+        /// The server keeps breaking on it. Tried again after a while.
+        case broke(Date)
+        /// The server said no. Only you can try it again.
+        case refused(String)
+    }
 
     init(path: String, body: some Encodable, subject: String, title: String?, kind: Kind, dated: Bool = false) {
         self.path = path

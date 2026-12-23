@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var importing = false
     @Environment(\.openURL) private var openURL
     @State private var unsent = 0
+    @State private var unsaved = 0
     @State private var alertsBlocked = false
 
     var body: some View {
@@ -29,6 +30,11 @@ struct SettingsView: View {
                     Toggle(isOn: $preferences.hapticsEnabled) { SettingsRow("Haptics", "hand.tap", leads: false).padding(.horizontal, -16) }
                         .padding(.horizontal, 16)
                         .background(theme.soft, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                if unsaved > 0 {
+                    SettingsGroup(title: "Needs a look") {
+                        NavigationLink { UnsavedView() } label: { SettingsRow("Not saved yet", "exclamationmark.arrow.circlepath", value: "\(unsaved)") }
+                    }
                 }
                 SettingsGroup(title: "Watching") {
                     NavigationLink { StreamingSettingsView() } label: {
@@ -86,6 +92,7 @@ struct SettingsView: View {
         }
         .tint(theme.seat)
         .background(theme.ground)
+        .onAppear { Task { unsaved = await Outbox.shared.unsaved.count } }
         .fullScreenCover(isPresented: $importing) { ImportView() }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
@@ -139,7 +146,7 @@ struct SettingsView: View {
 
     private func askToSignOut() async {
         await Outbox.shared.flush()
-        unsent = await Outbox.shared.waiting
+        unsent = await Outbox.shared.waiting + Outbox.shared.unsaved.count
         signingOut = true
     }
 

@@ -83,6 +83,30 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(model.items.map(\.track.nextEpisode), [6, 5])
     }
 
+    func testOneLoggedSomewhereElseHasNoUndo() async {
+        var undone = 0
+        let model = UpNextModel(
+            items: [item("1")],
+            mark: { .init(body: self.body($0.tvId), updated: self.advance($0), added: false) },
+            undo: { _ in undone += 1 }
+        )
+        await model.mark(model.items[0])
+        XCTAssertEqual(model.toast?.canUndo, false)
+        XCTAssertEqual(model.toast?.title, "Show 1, S1 E5 was already in your diary")
+        await model.undoLast()
+        XCTAssertEqual(undone, 0)
+        XCTAssertEqual(model.items[0].track.nextEpisode, 6)
+    }
+
+    func testALogNeverWaitsForTheEpisodeList() {
+        let track = item("1").track
+        let next = EpisodePointer(season: 1, episode: 5, name: "Five")
+        let body = EpisodeMarker.body(track: track, next: next, season: nil)
+        XCTAssertEqual([body.seasonNumber, body.episodeNumber], [1, 5])
+        XCTAssertNil(body.nextEpisode, "the server says what's next")
+        XCTAssertFalse(body.clientId.isEmpty)
+    }
+
     func testLoggingTonightsPickMovesTheSameShowInUpNext() async {
         let model = UpNextModel(
             items: [UpNextItem(track: item("1").track, nextAirDate: nil, nextRuntime: 50)],

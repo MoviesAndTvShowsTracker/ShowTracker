@@ -27,15 +27,18 @@ struct MarqueeApp: App {
                     if phase == .background { Task { await HomeSurfaces.catchUp(alerts: preferences.episodeAlertsEnabled) } }
                 }
                 .onChange(of: auth.isAuthenticated) { _, isAuth in
+                    TitleArt.shared.reset()
                     if isAuth {
                         Task { await Outbox.shared.flush() }
                         PushRegistration.syncIfAuthorized()
                     } else {
+                        LogSheetHost.shared.current = nil
                         AppRouter.shared.reset()
                         LibraryStore.shared.reset()
                         StarterModel.shared.reset()
                         ImportModel.shared.reset()
                         HomeSurfaces.clear()
+                        Task { await PosterColourStore.shared.clear() }
                     }
                 }
         }

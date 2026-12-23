@@ -78,6 +78,19 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.count, 1)
     }
 
+    func testAnAnswerForSomeoneWhoSignedOutIsDropped() async throws {
+        StubURLProtocol.handler = { _ in (200, Data(#"{"success":true}"#.utf8), 0.1) }
+        let api = client()
+        api.use(userId: "ann")
+        let load = Task { let _: SuccessMessage = try await api.get("/api/home") }
+        try await Task.sleep(for: .milliseconds(30))
+        api.use(userId: "bob")
+        do { try await load.value; XCTFail("that was Ann's Home") } catch is CancellationError {}
+        api.use(userId: "bob")
+        let mine: SuccessMessage = try await api.get("/api/home")
+        XCTAssertEqual(mine.success, true)
+    }
+
     func testClearingCachedResponsesEmptiesTheHTTPCache() async throws {
         let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0)
         let config = URLSessionConfiguration.ephemeral

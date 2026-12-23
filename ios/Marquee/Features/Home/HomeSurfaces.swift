@@ -4,7 +4,10 @@ import UIKit
 @MainActor
 enum HomeSurfaces {
     static func update(_ feed: HomeFeed, alerts: Bool) async {
+        let owner = APIClient.shared.owner
         await updateWidgets(feed)
+        // Signed out while the widget's picture loaded.
+        guard owner == APIClient.shared.owner else { return }
         await EpisodeAlertScheduler.refresh(feed.thisWeek, enabled: alerts)
     }
 
@@ -25,11 +28,24 @@ enum HomeSurfaces {
     /// On the way out: something was logged since Home last loaded, and the widgets don't know.
     static func catchUp(alerts: Bool) async {
         guard Freshness.shared.isStale("home", window: .infinity) else { return }
-        let task = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(task) }
-        guard let feed = try? await HomeService.load() else { return }
-        HomeService.store(feed)
-        await update(feed, alerts: alerts)
+        let work = Task {
+            guard let feed = try? await HomeService.load(), !Task.isCancelled else { return }
+            HomeService.store(feed)
+            await update(feed, alerts: alerts)
+        }
+        // iOS closes an app that's still busy when its time is up, so stop first.
+        var pass = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            guard pass != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(pass)
+            pass = .invalid
+        }
+        pass = UIApplication.shared.beginBackgroundTask {
+            work.cancel()
+            finish()
+        }
+        await work.value
+        finish()
     }
 
     static func clear() {

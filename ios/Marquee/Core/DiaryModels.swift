@@ -152,6 +152,8 @@ struct MarkEpisodeBody: Encodable, Sendable{
     var note: String? = nil
     /// Stars (0.5–5); the server stores them doubled.
     var rating: Double? = nil
+    /// This phone's own id for the log, so its undo only ever takes back this one.
+    var clientId = UUID().uuidString.lowercased()
 
     /// The same words for marking and unmarking, so one can cancel the other.
     var subject: String { "episodes:\(tvId):\(seasonNumber)-\(episodeNumber)" }
@@ -228,6 +230,8 @@ struct TrackingStopBody: Encodable, Sendable{
 struct TrackingShowResponse: Decodable, Sendable{
     let success: Bool?
     let tracking: TrackingRecord?
+    /// False when it was in the diary already.
+    var added: Bool? = nil
 }
 
 struct TrackingStartResponse: Decodable, Sendable {

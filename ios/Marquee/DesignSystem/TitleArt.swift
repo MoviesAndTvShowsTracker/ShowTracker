@@ -5,12 +5,15 @@ import SwiftUI
 final class TitleArt {
     static let shared = TitleArt()
 
-    private var paths: [String: String]
+    private lazy var paths = Self.saved()
     private static let cacheKey = "title.art.v1"
 
-    private init() {
-        paths = ResponseCache.load([String: String].self, key: Self.cacheKey) ?? [:]
-    }
+    private init() {}
+
+    private static func saved() -> [String: String] { ResponseCache.load([String: String].self, key: cacheKey) ?? [:] }
+
+    /// The list says what someone looked at, so the next account starts from its own.
+    func reset() { paths = Self.saved() }
 
     /// Nil when we haven't looked yet. Empty when there isn't one.
     func known(_ title: TitleRoute) -> String? { paths[key(title)] }
