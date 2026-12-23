@@ -6,7 +6,7 @@
  * :5003 is the API. Sign the app in as alex@example.com (password below) with
  *   -apiBaseURL http://localhost:5003
  * :5004 lets you be Sam: POST /do?path=/api/pair/accept {"code":"K7QM2X"}, and
- *   /reset?joined=1 starts the evening again. Nothing here touches a real database.
+ *   /reset?joined=1 starts the evening again and /empty leaves both diaries blank. Nothing here touches a real database.
  */
 process.env.RATE_LIMIT_DISABLED = '1'; // Starting again sends a new invite each time.
 const http = require('http');
@@ -65,7 +65,8 @@ const TOGETHER = ['95396', '136315', '95480', '250307'];
     const url = new URL(req.url, 'http://localhost');
     let body = '';
     for await (const part of req) body += part;
-    const answer = url.pathname === '/reset'
+    if (url.pathname === '/empty') mongo.clearAllBut(['User', 'users', 'MediaMetaCache']);
+    const answer = url.pathname === '/empty' ? {} : url.pathname === '/reset'
       ? await reset(url.searchParams.get('joined') === '1')
       : await ask(url.searchParams.get('who') || 'sam', url.searchParams.get('path'), body ? JSON.parse(body) : null);
     res.end(JSON.stringify(answer));

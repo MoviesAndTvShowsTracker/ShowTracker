@@ -78,7 +78,7 @@ struct PairView: View {
     }
 }
 
-/// More of what you're watching, to offer them.
+/// More of your shows, to offer them.
 private struct AddShowsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let store = PairStore.shared
@@ -89,15 +89,8 @@ private struct AddShowsSheet: View {
     var body: some View {
         let already = Set(store.pair.shows.map(\.tvId)), shows = PairShow.mine(LibraryStore.shared.entries).filter { !already.contains($0.tvId) }
         TogetherSheet {
-            SheetWords(title: "Share another show", detail: shows.isEmpty ? "You're sharing everything you're in the middle of." : "It starts once \(store.name) says yes too.", centred: false)
-            VStack(spacing: 0) {
-                ForEach(shows) { show in
-                    ShareRow(show: show, detail: "Only in your diary", on: Binding { chosen.contains(show.tvId) } set: { on in
-                        if on { chosen.insert(show.tvId) } else { chosen.remove(show.tvId) }
-                    })
-                }
-            }
-            .padding(.top, 14)
+            SheetWords(title: "Share another show", detail: shows.isEmpty ? "You're already sharing every show you've started." : "It starts once \(store.name) says yes too.", centred: false)
+            if !shows.isEmpty { ShowPicker(shows: shows, chosen: $chosen) { _ in "Only in your diary" } }
         } buttons: {
             ProblemLine(text: problem)
             if shows.isEmpty {

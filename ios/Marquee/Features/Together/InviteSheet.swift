@@ -38,36 +38,38 @@ struct InviteSheet: View {
     private var choosing: some View {
         TogetherSheet {
             if shows.isEmpty {
-                SheetWords(title: "Watch with someone", detail: "Start a show and you can share it here. If someone sent you a code, you can use it now.", centred: false)
+                SheetWords(title: "Watch with someone", detail: "Watch the first episode of something, then come back and invite them to it. If they sent you a code, use it now.", centred: false)
             } else {
                 SheetWords(title: "What will you share?", detail: "They'd see how far you are in these. The rest of your diary stays yours.", centred: false)
-                VStack(spacing: 0) {
-                    ForEach(shows) { show in
-                        ShareRow(show: show, detail: progress(show), on: Binding { chosen.contains(show.tvId) } set: { on in
-                            if on { chosen.insert(show.tvId) } else { chosen.remove(show.tvId) }
-                        })
-                    }
-                }
-                .padding(.top, 14)
+                ShowPicker(shows: shows, chosen: $chosen, detail: progress)
                 if needsName {
                     HouseTextField(title: "Your first name, so they know it's you", text: $name, content: .givenName).padding(.top, 20)
                 }
             }
         } buttons: {
             ProblemLine(text: problem)
-            if !shows.isEmpty {
-                BusyButton(title: chosen.isEmpty ? "Choose at least one" : "Invite someone to \(PairWords.shows(chosen.count))", busy: busy) {
+            if shows.isEmpty {
+                Button("Find a show") {
+                    dismiss()
+                    AppRouter.shared.open(.search)
+                }
+                .buttonStyle(HousePillStyle(wide: true))
+            } else {
+                BusyButton(title: chosen.isEmpty ? "Choose a show to invite someone" : "Invite someone to \(PairWords.shows(chosen.count))", busy: busy) {
                     await run { try await store.invite(shows.map(\.tvId).filter(chosen.contains), name: needsName ? name : nil) }
                 }
                 .disabled(chosen.isEmpty || unnamed)
             }
             TextButton(title: "I have a code") { (answering, problem) = (true, nil) }
         }
+        .task { await LibraryStore.shared.refresh() }
     }
 
     private func progress(_ show: PairShow) -> String {
-        let watched = LibraryStore.shared.entry(LibraryEntry.key(.tv, show.tvId))?.watched ?? 0
-        return watched == 0 ? "Not started" : watched == 1 ? "1 episode in" : "\(watched) episodes in"
+        let entry = LibraryStore.shared.entry(LibraryEntry.key(.tv, show.tvId)), watched = entry?.watched ?? 0
+        let far = watched == 0 ? "Not started" : watched == 1 ? "1 episode in" : "\(watched) episodes in"
+        guard let lists = entry?.lists, !lists.contains(.watching) else { return far }
+        return lists.contains(.paused) ? "On hold, \(far.lowercased())" : "Finished"
     }
 
     // MARK: - Waiting for a yes
