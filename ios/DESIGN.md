@@ -90,6 +90,14 @@ finished, `error` a failure. On the same frame as the change.
 Short, warm, plain. Sentence case. No exclamation marks, no capital-letter labels, no facts strung together with dots.
 "Paused. Find it in Library.", not "Status updated".
 
+## Pictures people share (`Features/Share`)
+
+A small cinema, 1080 by 1920: the still is the screen, with a curved bottom edge, and the lit seats under it are the rating or the
+episodes. Your nights use the seats from Stats; favourites use the fan. Logo and name at the bottom left, nothing else.
+Night, Day, or on the person's own photo, which gets a dark wash so words read over anything. That is the only gradient.
+Words are in the first person ("My 2026"). Never notes. A partner's name only when the switch is on, and it starts on only when
+they've seen everything in the picture.
+
 ## Never ship
 
 - A greeting headline, a wall of number tiles, a card inside a card

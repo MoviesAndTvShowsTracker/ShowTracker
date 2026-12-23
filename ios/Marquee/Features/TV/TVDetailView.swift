@@ -22,7 +22,6 @@ struct TVDetailView: View {
     private var entry: LibraryEntry? { LibraryStore.shared.entry(LibraryEntry.key(.tv, String(tvId))) }
     private let pair = PairStore.shared
     private var name: String { model.detail?.displayTitle ?? entry?.title ?? " " }
-    private var link: URL { URL(string: "https://www.themoviedb.org/tv/\(tvId)")! }
 
     private var state: TVHeaderState {
         TVShowPageLogic.headerState(
@@ -64,7 +63,7 @@ struct TVDetailView: View {
                     .disabled(model.detail == nil)
             }
         }
-        .undoBar($model.toast) { await model.undoLast() }
+        .undoBar($model.toast, action: { model.shareFinished() }) { await model.undoLast() }
         .sheet(item: $model.sheet) { sheet($0) }
         .alert(confirmTitle, isPresented: Binding { confirming != nil } set: { if !$0 { confirming = nil } }, presenting: confirming) { action in
             Button(action.title, role: .destructive) { Task { await model.perform(action) } }
@@ -156,7 +155,7 @@ struct TVDetailView: View {
         switch sheet {
         case .actions:
             ShowActionsSheet(
-                title: name, link: link,
+                title: name,
                 actions: TVShowPageLogic.actions(
                     state: state, season: model.season, seasonCount: model.strip.bars.count, seasonDone: model.isDone(model.season),
                     isFavourite: model.log.favourite, onWatchlist: model.log.onWatchlist
@@ -167,6 +166,7 @@ struct TVDetailView: View {
                 default: Task { await model.perform(action) }
                 }
             }
+        case .share: ShareSheet(picture: model.picture)
         case .who(let ep):
             WhoSheet(title: name, episode: "episode \(ep.episode_number)", name: pair.name) { both in
                 Task { if both { await model.markTogether(ep) } else { await model.logOnly(ep) } }

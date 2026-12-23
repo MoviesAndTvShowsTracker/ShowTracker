@@ -6,12 +6,13 @@ import Observation
 @Observable
 final class FilmModel {
     enum Sheet: Identifiable, Hashable {
-        case new(pickDay: Bool), edit(FilmPlay)
+        case new(pickDay: Bool), edit(FilmPlay), share
 
         var id: String {
             switch self {
             case .new: "new"
             case .edit(let play): play.id
+            case .share: "share"
             }
         }
     }

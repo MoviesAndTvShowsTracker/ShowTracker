@@ -44,7 +44,7 @@ final class TogetherTests: XCTestCase {
         XCTAssertTrue(door.waitForExistence(timeout: 20))
         door.tap()
         see("What will you share?")
-        XCTAssertFalse(app.buttons["Choose at least one"].isEnabled)
+        XCTAssertFalse(app.buttons["Choose a show to invite someone"].isEnabled)
         shot("i1-choose")
         for show in ["Severance", "The Bear"] { app.switches.matching(NSPredicate(format: "label CONTAINS %@", show)).firstMatch.switches.firstMatch.tap() }
         shot("i2-chosen")
@@ -59,6 +59,70 @@ final class TogetherTests: XCTestCase {
         shot("i4-joined")
         app.buttons["What fits you both"].tap()
         XCTAssertTrue(app.buttons["With Sam"].waitForExistence(timeout: 10))
+    }
+
+    /// Shows go on hold by themselves after three months. You can still ask someone to watch them with you.
+    func testInvitingWithEverythingOnHold() async throws {
+        try await open("home", joined: false)
+        for id in ["83867", "125988", "250307", "95480", "136315", "95396"] { try await sam("/do?who=alex&path=/api/tv/tracking/stop", ["tvId": id]) }
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["You"].waitForExistence(timeout: 20))
+        sleep(3)
+        app.tabBars.buttons["You"].tap()
+        app.buttons["watching-with"].tap()
+        XCTAssertTrue(app.buttons["I have a code"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("h1-first")
+        app.buttons["I have a code"].tap()
+        XCTAssertTrue(app.textFields["Code"].waitForExistence(timeout: 5))
+        app.buttons["Invite someone instead"].tap()
+        sleep(1)
+        shot("h2-back")
+        see("What will you share?")
+        app.switches.matching(NSPredicate(format: "label CONTAINS 'Severance'")).firstMatch.switches.firstMatch.tap()
+        app.buttons["Invite someone to 1 show"].tap()
+        see("One seat saved")
+    }
+
+    func testFindingAShowToShare() async throws {
+        try await open("home", joined: false)
+        for id in 1...12 { try await sam("/do?who=alex&path=/api/tv/episodes/mark", ["tvId": "\(1398 + id)", "tvTitle": "Another show \(id)", "seasonNumber": 1, "episodeNumber": 1]) }
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["You"].waitForExistence(timeout: 20))
+        sleep(3)
+        app.tabBars.buttons["You"].tap()
+        app.buttons["watching-with"].tap()
+        let field = app.textFields["Find a show"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("h4-many")
+        field.tap()
+        field.typeText("sever")
+        sleep(1)
+        shot("h5-found")
+        app.switches.matching(NSPredicate(format: "label CONTAINS 'Severance'")).firstMatch.switches.firstMatch.tap()
+        app.buttons["Invite someone to 1 show"].tap()
+        see("One seat saved")
+    }
+
+    /// Nothing in the diary: every button still leads somewhere.
+    func testInvitingWithNoShows() async throws {
+        try await open("you", joined: false)
+        app.terminate()
+        try await sam("/empty")
+        app.launch()
+        XCTAssertTrue(app.buttons["watching-with"].waitForExistence(timeout: 20))
+        app.buttons["watching-with"].tap()
+        XCTAssertTrue(app.buttons["Find a show"].waitForExistence(timeout: 10))
+        app.buttons["I have a code"].tap()
+        XCTAssertTrue(app.buttons["Invite someone instead"].waitForExistence(timeout: 5))
+        app.buttons["Invite someone instead"].tap()
+        XCTAssertTrue(app.buttons["Find a show"].waitForExistence(timeout: 5))
+        shot("h3-none")
+        app.buttons["Find a show"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Search"].isSelected)
     }
 
     func testTakingASeat() async throws {
@@ -111,6 +175,97 @@ final class TogetherTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 20))
         sleep(2)
         app.open(URL(string: "marquee://show/\(id)")!)
+    }
+
+    // MARK: Pictures to share
+
+    private func preview(_ part: String) {
+        let picture = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Preview.' AND label CONTAINS %@", part)).firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 10), "should picture: \(part)")
+    }
+
+    func testSharingAFilm() async throws {
+        try await open("home", joined: true)
+        try await sam("/do?who=alex&path=/api/watch/addToWatch", ["movieId": "976893", "movieTitle": "Perfect Days", "rating": 4.5])
+        XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 20))
+        sleep(2)
+        app.open(URL(string: "marquee://film/976893")!)
+        XCTAssertTrue(app.buttons["Watched again"].waitForExistence(timeout: 20))
+        app.buttons["Share"].firstMatch.tap()
+        preview("Watched on")
+        sleep(3)
+        shot("x1-film")
+        app.buttons["Share"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 10) || app.cells["Copy"].waitForExistence(timeout: 5), "the phone's own share menu")
+        sleep(1)
+        shot("x2-menu")
+        if app.buttons["header.closeButton"].exists { app.buttons["header.closeButton"].tap() } else { app.swipeDown(velocity: .fast) }
+        sleep(1)
+        app.buttons["On a photo"].tap()
+        sleep(1)
+        shot("x3-clear")
+        app.buttons["Copy as a sticker"].tap()
+        see("Copied.")
+        app.buttons["Choose a photo"].tap()
+        let photo = app.scrollViews.images.element(boundBy: 0)
+        XCTAssertTrue(photo.waitForExistence(timeout: 15))
+        sleep(2)
+        photo.tap()
+        XCTAssertTrue(app.buttons["Choose another photo"].waitForExistence(timeout: 15))
+        sleep(1)
+        shot("x4-photo")
+    }
+
+    func testFinishingASeasonOffersAPicture() async throws {
+        try await open("home", joined: true)
+        openShow("95480")
+        see("ahead", 20)
+        app.buttons["More"].tap()
+        app.buttons["Mark season 1 watched"].tap()
+        see("Season 1 finished")
+        shot("x5-toast")
+        app.buttons["Share"].firstMatch.tap()
+        preview("Season 1, all 6 episodes")
+        let show = app.switches["Show Sam"].firstMatch
+        (show.switches.firstMatch.exists ? show.switches.firstMatch : show).tap()
+        preview("Season 1 with Sam")
+        sleep(2)
+        shot("x6-two")
+        app.buttons["Day"].tap()
+        sleep(1)
+        shot("x7-day")
+        app.swipeDown(velocity: .fast)
+        app.buttons["More"].tap()
+        app.buttons["Share"].firstMatch.tap()
+        preview("Season 1")
+    }
+
+    func testSharingYourStats() async throws {
+        try await open("stats", joined: true)
+        let share = app.buttons["Share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 20))
+        share.tap()
+        preview("My ")
+        sleep(2)
+        shot("xs-stats")
+    }
+
+    func testSharingYourFavourites() async throws {
+        try await open("you", joined: true)
+        for (id, title) in [("976893", "Perfect Days"), ("666277", "Past Lives"), ("655", "Paris, Texas")] {
+            let film = try await sam("/do?who=alex&path=/api/tmdb/movie/\(id)")
+            try await sam("/do?who=alex&path=/api/favorite/addToFavorite", ["movieId": id, "movieTitle": title, "moviePosterImage": film["poster_path"] ?? ""])
+        }
+        app.terminate()
+        app.launch()
+        let share = app.buttons["Share your favourites"]
+        XCTAssertTrue(share.waitForExistence(timeout: 20))
+        sleep(3)
+        shot("x8-you")
+        share.tap()
+        preview("My favourites")
+        sleep(3)
+        shot("x9-favourites")
     }
 
     func testAShowYouShare() async throws {

@@ -56,7 +56,7 @@ struct ProfileModel {
     }
 
     /// Hearts, newest first, then your best rated of what you've seen.
-    private static func favourites(_ entries: [LibraryEntry]) -> (loved: [LibraryEntry], best: [LibraryEntry]) {
+    static func favourites(_ entries: [LibraryEntry]) -> (loved: [LibraryEntry], best: [LibraryEntry]) {
         let pictured = entries.filter { $0.posterPath?.isEmpty == false }
         let best = pictured.filter { !$0.lists.contains(.favourites) && ($0.rating ?? 0) >= 7 && $0.lists != [.watchlist] }
         return (pictured.filter { $0.lists.contains(.favourites) }, best.sorted { ($0.rating ?? 0) > ($1.rating ?? 0) })

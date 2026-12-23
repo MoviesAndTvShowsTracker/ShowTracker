@@ -47,11 +47,6 @@ final class StatsPageTests: XCTestCase {
         XCTAssertEqual(opening(#"{"ranges":{"year":{"totals":{"filmPlays":0}},"all":{"totals":{"filmPlays":9}}}}"#), .all)
     }
 
-    func testTheShareCardTakesFiveDifferentPosters() {
-        let page = page(.year, #"{"totals":{"filmPlays":9},"topShows":[{"tvId":1,"tvPosterImage":"/a.jpg"},{"tvId":2,"tvPosterImage":"/b.jpg"}],"films":[{"poster":"/low.jpg","rating":2},{"poster":"/top.jpg","rating":5},{"poster":"/top.jpg","rating":5},{"poster":"/mid.jpg","rating":4},{"poster":"/x.jpg","rating":3}]}"#)
-        XCTAssertEqual(ShareCard.posterPaths(page), ["/a.jpg", "/b.jpg", "/top.jpg", "/mid.jpg", "/x.jpg"])
-    }
-
     func testUnderThreeLogsIsNotEnoughToShow() {
         func enough(_ films: Int) -> Bool { StatsPage.enough(try! JSONDecoder().decode(DashboardStats.self, from: Data(#"{"overview":{"filmPlayCount":\#(films),"episodePlayCount":0}}"#.utf8))) }
         XCTAssertFalse(enough(2))

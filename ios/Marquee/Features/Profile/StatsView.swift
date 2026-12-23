@@ -41,7 +41,7 @@ struct StatsView: View {
             }
         }
         .sheet(isPresented: $sharing) {
-            if let stats { ShareCardSheet(headline: stats.tasteHeadline ?? "Your diary so far", page: shared(stats)) }
+            if let stats { ShareSheet(picture: .stats(shared(stats), HouseNights(stats.house))) }
         }
         .task { if stats == nil || Freshness.shared.isStale("stats") { await load() } else { loading = false } }
         // Left open overnight, it comes back to today.
