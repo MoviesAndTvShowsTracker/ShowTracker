@@ -71,12 +71,12 @@ export function Shell() {
 }
 
 /** The top of pages for people who aren't signed in. */
-export function OpenTop({ to = '/login', action = 'Sign in', room = 'stage' }) {
+export function OpenTop({ to = '/login', action = 'Sign in', room = 'stage', state }) {
   return (
     <header className={`top open ${room}`} style={{ background: 'none' }}>
       <To to="/" className="brand"><Mark />Marquee</To>
       <span />
-      <To to={to} className="pill soft small" style={{ justifySelf: 'end' }}>{action}</To>
+      <To to={to} state={state} className="pill soft small" style={{ justifySelf: 'end' }}>{action}</To>
     </header>
   );
 }

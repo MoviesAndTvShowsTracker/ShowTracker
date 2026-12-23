@@ -15,17 +15,18 @@ export function Still({ kind, id, path, poster, name, size = 'w780', eager }) {
 
 /** Slide to the time you have; it says what fits. `both` logs it for two. */
 export default function Tonight({ all, minutes, onMinutes, onLog, demo, both, them }) {
-  const { best, also, count, quickest } = pick(minutes, all);
   const [done, setDone] = useState(null);
+  const now = pick(minutes, all), { best, also, count, quickest } = done || now;
   const wait = useRef();
   useEffect(() => () => clearTimeout(wait.current), []);
   const link = (c) => (demo ? {} : titleLink(c.kind, c.id, { title: c.title, poster: c.poster, backdrop: c.backdrop || peek(`art:${c.kind}${c.id}`) }));
   const Card = demo ? 'div' : To;
   const log = () => {
     if (done) return;
-    // A moment to see it land before the next one takes its place.
-    setDone(best.key);
-    wait.current = setTimeout(() => { setDone(null); onLog(best); }, 420);
+    // Saved at once; the card stays a moment so you see it land.
+    setDone(now);
+    wait.current = setTimeout(() => setDone(null), 420);
+    onLog(best);
   };
   return (
     <div>
@@ -48,7 +49,7 @@ export default function Tonight({ all, minutes, onMinutes, onLog, demo, both, th
               </div>
               {both
                 ? <button type="button" className="pill" onClick={log} aria-label={`We watched ${best.title}`}><SeatPair you them={Boolean(done)} width={14} />We watched it</button>
-                : <Check big on={done === best.key} label={`Mark ${best.title} watched`} onClick={log} />}
+                : <Check big on={Boolean(done)} label={`Mark ${best.title} watched`} onClick={log} />}
             </div>
           </div>
           <div className="also">

@@ -65,15 +65,18 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const session = storedUser();
     if (!session) return;
+    // Signed out, or someone else signed in, while it was on its way: not the answer any more.
+    const current = () => { const now = storedUser(); return now?.id === session.id && now.token === session.token; };
     api
       .get(`/users/getUser/${session.id}`)
       .then((r) => {
+        if (!current()) return undefined;
         if (!r.data.success || !r.data.found) return clearSession();
-        const fresh = userFromApi(session.id, localStorage.getItem('token'), r.data.found);
+        const fresh = userFromApi(session.id, session.token, r.data.found);
         persistUser(fresh);
         return setUser(fresh);
       })
-      .catch((err) => { if (err.response?.status === 404) clearSession(); });
+      .catch((err) => { if (err.response?.status === 404 && current()) clearSession(); });
   }, [clearSession]);
 
   /** After changing your name, or your password (which ends the old session). */

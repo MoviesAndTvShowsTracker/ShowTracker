@@ -6,7 +6,7 @@ import { dayKey, format, longDay, monthKey, plainDay } from '../lib/dates';
 import { byTitle, monthDays, moveMonth } from '../lib/month';
 import { episodeLine, plain, plural } from '../lib/words';
 import LogSheet from '../house/LogSheet';
-import { Bone, Empty, Failed, Loading, Picture, Poster, Segments, Stale, tell, titleLink, To, useTitle } from '../house/parts';
+import { Bone, ConfirmRemove, Empty, Failed, Loading, Picture, Poster, Segments, Stale, To, losesWords, tell, titleLink, useTitle } from '../house/parts';
 import { Seats } from '../house/Seats';
 
 const what = (log) => (log.kind === 'film' ? 'Film' : episodeLine({ season: log.seasonNumber, episode: log.episodeNumber, name: log.episodeName }));
@@ -76,7 +76,7 @@ const Quiet = ({ today }) => (today ? <Empty title="Nothing yet tonight." to="/h
 
 /** One title in a day. A binge is one line until you open it. */
 function Logs({ logs, reload }) {
-  const [first] = logs, [open, setOpen] = useState(false), [editing, setEditing] = useState(null);
+  const [first] = logs, [open, setOpen] = useState(false), [editing, setEditing] = useState(null), [removing, setRemoving] = useState(null);
   const save = async (log, { stars, note, watchedAt }) => {
     const change = { note, watchedAt, rating: stars || null };
     if (log.kind === 'film') await film.editPlay({ playId: log.id, ...change });
@@ -94,7 +94,7 @@ function Logs({ logs, reload }) {
       <span className="row" style={{ gap: 18 }}>
         {/* A rewatch has its day but no note of its own. */}
         {!(log.isRewatch && log.kind === 'episode') && <button type="button" className="link c" onClick={() => setEditing(log)}>{log.rating || log.note ? 'Edit' : 'Rate and note'}</button>}
-        <button type="button" className="link c" onClick={() => remove(log)}>Remove</button>
+        <button type="button" className="link c" onClick={() => (losesWords(log) ? setRemoving(log) : remove(log))}>Remove</button>
       </span>
     </>
   );
@@ -110,6 +110,7 @@ function Logs({ logs, reload }) {
           </>
         )}
       </div>
+      {removing && <ConfirmRemove log={removing} onYes={() => remove(removing)} onClose={() => setRemoving(null)} />}
       {editing && <LogSheet title={editing.title} detail={what(editing)} poster={editing.posterPath} log={{ stars: (editing.rating || 0) / 2, note: editing.note, watchedAt: editing.watchedAt }} onSave={(d) => save(editing, d)} onClose={() => setEditing(null)} />}
     </article>
   );

@@ -114,6 +114,11 @@ export function Confirm({ title, detail, yes, no = 'Never mind', onYes, onClose 
     </Sheet>
   );
 }
+/** Only asked when there's a rating or a note to lose. */
+export const losesWords = (log) => Boolean(log?.rating || log?.note);
+export const ConfirmRemove = ({ log, ...rest }) => (
+  <Confirm title="Remove this from your diary?" detail={!log.note ? 'Your rating goes with it.' : log.rating ? 'Your rating and your note go with it.' : 'Your note goes with it.'} yes="Remove" no="Keep it" {...rest} />
+);
 function ConfirmButtons({ yes, no, onYes }) {
   const close = useCloseSheet();
   return (

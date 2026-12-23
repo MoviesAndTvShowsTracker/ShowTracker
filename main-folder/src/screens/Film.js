@@ -7,7 +7,7 @@ import { v4 } from '../lib/id';
 import { daysBetween, friendlyDay, plainDay } from '../lib/dates';
 import { countWord, haveTime } from '../lib/words';
 import LogSheet from '../house/LogSheet';
-import { Bone, Failed, Loading, Stale, tell, useTitle } from '../house/parts';
+import { Bone, ConfirmRemove, Failed, Loading, Stale, losesWords, tell, useTitle } from '../house/parts';
 import { Seats } from '../house/Seats';
 import { askTitle, Facts, MoreLike, People, Story, TitleScreen, Trailer } from './About';
 import Share from './Share';
@@ -141,12 +141,13 @@ export default function Film() {
       </div>
       {sheet === 'new' && <LogSheet isNew title={title} detail={year} poster={detail.poster_path} onSave={log} onClose={() => setSheet(null)} />}
       {sheet === 'share' && <Share of={{ kind: 'film', detail, watched: last }} onClose={() => setSheet(null)} />}
+      {sheet?.remove && <ConfirmRemove log={sheet.remove} onYes={() => remove(sheet.remove)} onClose={() => setSheet(null)} />}
       {sheet?.play && (
         <LogSheet
           key={idOf(sheet.play)} title={title} detail={sheet.play.watchedAt ? `Watched ${friendlyDay(sheet.play.watchedAt).replace(/^[TY]/, (c) => c.toLowerCase())}` : 'Before Marquee'} poster={detail.poster_path}
           log={{ stars: (sheet.play.rating || 0) / 2, note: sheet.play.note, watchedAt: sheet.play.watchedAt }}
           onSave={async ({ stars: s, ...rest }) => { await api.editPlay({ playId: idOf(sheet.play), ...rest, rating: s || null }); await reload(); }}
-          more={[['Take it out of your diary', () => remove(sheet.play)]]} onClose={() => setSheet(null)}
+          more={[['Take it out of your diary', () => (losesWords(sheet.play) ? setSheet({ remove: sheet.play }) : remove(sheet.play))]]} onClose={() => setSheet(null)}
         />
       )}
     </div>

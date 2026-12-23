@@ -7,7 +7,7 @@ const post = (path, body) => api.post(path, body).then((r) => r.data);
 
 /** A change to the diary, and what it puts out of date. */
 const change = (path, body) => post(path, body).then((data) => {
-  outdate('home', 'library', 'stats', 'diary', 'notes', 'pair');
+  outdate('home', 'library', 'stats', 'diary', 'notes', 'pair', 'mine');
   return data;
 });
 

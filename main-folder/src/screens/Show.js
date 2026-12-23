@@ -9,7 +9,7 @@ import { sharedShow } from '../lib/pair';
 import { aired, factsLine, keyOf, progressLine, realSeasons, showState, watchedIn } from '../lib/show';
 import { EpisodeList, SeasonStrip } from '../house/Episodes';
 import LogSheet from '../house/LogSheet';
-import { Bone, CloseButton, Confirm, Failed, Loading, Sheet, Stale, useCloseSheet, useTitle } from '../house/parts';
+import { Bone, CloseButton, Confirm, ConfirmRemove, Failed, Loading, Sheet, Stale, losesWords, useCloseSheet, useTitle } from '../house/parts';
 import { Seats } from '../house/Seats';
 import { Panel, setSharing, Who } from '../house/Together';
 import { Facts, MoreLike, People, Story, TitleScreen, Trailer } from './About';
@@ -85,7 +85,8 @@ export default function Show() {
       {sheet?.ask === 'rewatch' && <Confirm title="Stop this rewatch?" detail="What you've ticked this time round goes. Your first run stays." yes="Stop the rewatch" no="Keep it" onYes={() => model.startRewatch(false)} onClose={() => setSheet(null)} />}
       {(sheet === 'share' || sharing) && <Share of={{ kind: 'season', model, season: sharing || state.season }} onClose={() => { setSheet(null); model.set({ sharing: null }); }} />}
       {ask && <Who name={pair.name} title={`${title}, episode ${ask.episode_number}`} onAnswer={(both) => model.add([ask], { both })} onClose={() => model.set({ ask: null })} />}
-      {open && <EpisodeSheet key={keyOf(open)} {...{ model, log, title }} ep={open} poster={detail.poster_path} onClose={() => model.set({ open: null })} />}
+      {open && <EpisodeSheet key={keyOf(open)} {...{ model, log, title }} ep={open} poster={detail.poster_path} onClose={() => model.set({ open: null })} onAsk={(words) => setSheet({ words })} />}
+      {sheet?.words && <ConfirmRemove log={sheet.words} onYes={sheet.words.yes} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -146,8 +147,9 @@ function MoreList({ all }) {
   return <div className="does">{all.map(([Icon, name, act]) => <button key={name} type="button" onClick={() => close(act)}><Icon aria-hidden="true" />{name}</button>)}</div>;
 }
 
-function EpisodeSheet({ model, log, title, ep, poster, onClose }) {
+function EpisodeSheet({ model, log, title, ep, poster, onClose, onAsk }) {
   const key = keyOf(ep), seen = log.watched.has(key) || Boolean(log.watchedAt[key]) || log.plays[key] > 0, stars = (log.ratings[key] || 0) / 2, plays = log.plays[key] || 1;
+  const again = log.rewatching || plays > 1, words = { rating: log.ratings[key], note: log.notes[key] }, remove = () => model.remove([ep], `Episode ${ep.episode_number} taken back`);
   if (!aired(ep)) {
     return <Sheet label={ep.name} onClose={onClose}><div className="between"><div className="grow"><h2 className="heading">{ep.name}</h2><p className="m">{ep.air_date ? `Airs ${plainDay(ep.air_date)}` : 'No date yet'}</p></div><CloseButton /></div>{ep.overview && <p style={{ marginTop: 14 }}>{ep.overview}</p>}</Sheet>;
   }
@@ -155,7 +157,7 @@ function EpisodeSheet({ model, log, title, ep, poster, onClose }) {
     <LogSheet
       title={`${ep.episode_number}. ${ep.name || `Episode ${ep.episode_number}`}`} detail={`${title}, season ${ep.season_number}`} poster={poster} isNew={!seen}
       log={{ stars, note: log.notes[key], watchedAt: log.watchedAt[key] }} onSave={(draft) => model.write(ep, draft)} onClose={onClose}
-      more={seen ? [['Watched it again', () => model.watchAgain(ep)], [plays > 1 ? 'Take back the last watch' : 'Take it out of your diary', () => model.remove([ep], `Episode ${ep.episode_number} taken back`)]] : []}
+      more={seen ? [['Watched it again', () => model.watchAgain(ep)], ...(!log.rewatching || log.watched.has(key) ? [[again ? 'Take back the last watch' : 'Take it out of your diary', () => (!again && losesWords(words) ? onAsk({ ...words, yes: remove }) : remove())]] : [])] : []}
     />
   );
 }

@@ -107,4 +107,39 @@ describe('logging a show', () => {
     expect(calls).toEqual([]);
     expect(said[0].text).toMatch(/earlier seasons/);
   });
+
+  describe('watching it all again', () => {
+    const everything = [1, 2].flatMap((s) => [1, 2, 3].map((e) => ({ seasonNumber: s, episodeNumber: e })));
+    async function again(ticked, server = {}) {
+      const bodies = [];
+      const mine = async () => ({ episodes: everything, tracking: { status: 'rewatching', nextSeason: undefined }, rewatch: { activeSession: { sessionNumber: 1, episodes: ticked } } });
+      const opened = await open({ mine, save: async (body) => { bodies.push(body); return {}; }, takeOut: async (body) => { bodies.push(body); return {}; }, ...server });
+      return { ...opened, bodies };
+    }
+    const two = everything.slice(0, 2);
+
+    test('the end of a season leads into the next one', async () => {
+      const { model, bodies } = await again(two);
+      await model.add([episodes(1)[2]]);
+      expect(bodies[0]).toMatchObject({ nextSeason: 2, nextEpisode: 1 });
+    });
+
+    test('taking one back makes it next again', async () => {
+      const { model, bodies } = await again(two);
+      await model.takeBack([episodes(1)[1]]);
+      expect(bodies[0]).toMatchObject({ nextSeason: 1, nextEpisode: 2 });
+    });
+
+    test('a rewatch that lost its place finds it again', async () => {
+      const { model } = await again(everything.slice(0, 3));
+      expect(model.next).toEqual({ season: 2, episode: 1 });
+    });
+
+    test('a note on an episode from the first run changes that one, and never logs it afresh', async () => {
+      const calls = [];
+      const { model } = await again(two, { mark: async () => calls.push('mark'), update: async () => calls.push('update') });
+      await model.write(episodes(2)[0], { stars: 4, note: 'Still good.' });
+      expect(calls).toEqual(['update']);
+    });
+  });
 });

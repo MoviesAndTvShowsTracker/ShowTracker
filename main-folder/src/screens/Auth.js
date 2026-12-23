@@ -14,10 +14,12 @@ const AGAIN = 'That didn\'t go through. Check your connection and try again.';
 
 /** The form on one side, the room on the other: a seat lights for each thing you've filled in. */
 function Door({ title, lit = 0, to, action, children }) {
+  // Where you were headed goes along, whichever way in you take.
+  const { state } = useLocation();
   useTitle(title);
   return (
     <>
-      <OpenTop to={to} action={action} room="" />
+      <OpenTop to={to} action={action} state={state} room="" />
       <main id="main" className="door">
         <div className="in">{children}</div>
         <div className="view stage"><Room lit={lit} /></div>
@@ -82,7 +84,7 @@ export function SignIn() {
         <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <p className="oops" role="alert">{error}</p>}
         <button type="submit" className="pill" disabled={busy}>{busy ? 'Signing in' : 'Sign in'}</button>
-        <div className="between"><To to="/forgot-password" className="link">Forgot your password?</To><To to="/signup" state={state} className="link">Start a diary</To></div>
+        <div className="between"><To to="/forgot-password" state={state} className="link">Forgot your password?</To><To to="/signup" state={state} className="link">Start a diary</To></div>
       </form>
     </Door>
   );

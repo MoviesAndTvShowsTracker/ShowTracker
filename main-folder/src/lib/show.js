@@ -31,19 +31,22 @@ export const watchedCount = (log) => [...log.watched].filter((k) => !k.startsWit
 export const watchedIn = (log, season) => [...log.watched].filter((k) => k.startsWith(`${season}-`)).length;
 export const realSeasons = (seasons) => seasons.filter((s) => s.number > 0 && s.count > 0).sort((a, b) => a.number - b.number);
 
-/** What's next: the server's answer, until you've ticked it; then the first one after it we know of. */
+/** What's next: the server's answer, until you've ticked it; then the first one after it we know of. A rewatch goes by its ticks. */
 export function nextEpisode(log, seasons, loaded) {
   if (log.tracking?.status === 'completed') return null;
   const real = realSeasons(seasons), t = log.tracking;
-  const told = t?.nextSeason && t.nextEpisode ? { season: t.nextSeason, episode: t.nextEpisode } : null;
-  if (!told && watchedCount(log) > 0) return null;
-  let here = told || { season: real[0]?.number || 1, episode: 1 };
-  const last = real[real.length - 1]?.number || 1;
+  const told = !log.rewatching && t?.nextSeason && t.nextEpisode ? { season: t.nextSeason, episode: t.nextEpisode } : null;
+  if (!told && !log.rewatching && watchedCount(log) > 0) return null;
+  // Some shows keep counting from one season to the next.
+  const start = (season) => ({ season, episode: loaded[season]?.[0]?.episode_number || 1 });
+  let here = told || start(real[0]?.number || 1);
   while (log.watched.has(`${here.season}-${here.episode}`)) {
     const known = loaded[here.season], at = here.episode;
-    if (known && !known.some((e) => e.episode_number > at)) {
-      here = { season: here.season + 1, episode: 1 };
-      if (here.season > last) return null;
+    const { season } = here, count = real.find((s) => s.number === season)?.count;
+    if (known ? !known.some((e) => e.episode_number > at) : count && at >= count) {
+      const later = real.find((s) => s.number > season);
+      if (!later) return null;
+      here = start(later.number);
     } else {
       here = { season: here.season, episode: here.episode + 1 };
     }

@@ -8,7 +8,7 @@ import { myServices, saveServices } from '../lib/discover';
 import { dayKey, timeZone } from '../lib/dates';
 import { number, plural } from '../lib/words';
 import { useGo } from '../house/motion';
-import { CloseButton, Confirm, Segments, Sheet, tell, To, useCloseSheet, useTitle } from '../house/parts';
+import { Bone, CloseButton, Confirm, Failed, Loading, Segments, Sheet, tell, To, useCloseSheet, useTitle } from '../house/parts';
 import Room from '../house/Room';
 import { Field, isEmail } from './Auth';
 import { forgetSearches, Services } from './Search';
@@ -19,7 +19,7 @@ const Group = ({ title, children }) => <section><h2 className="section">{title}<
 
 export default function Settings() {
   useTitle('Settings');
-  const { user, logout, clearSession } = useAuth(), { choice, setChoice } = useTheme(), { data: profile } = useProfile(user.id), go = useGo();
+  const { user, logout, clearSession } = useAuth(), { choice, setChoice } = useTheme(), { data: profile, error: lost, reload } = useProfile(user.id), go = useGo();
   const [open, setOpen] = useState(null), [services, setServices] = useState(myServices);
   const close = () => setOpen(null), name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
   const remove = async () => {
@@ -48,7 +48,7 @@ export default function Settings() {
       <p className="m c" style={{ margin: '22px 0' }}>Titles, pictures and episode dates come from TMDB. Marquee uses the TMDB API but is not endorsed or certified by TMDB. Where to watch comes from JustWatch, through TMDB. Set in <a className="link" href="/fonts/OFL.txt">Figtree</a>.</p>
       <div className="between"><button type="button" className="pill soft" onClick={() => setOpen('out')}>Sign out</button><button type="button" className="link c" onClick={() => setOpen('delete')}>Delete account</button></div>
 
-      {open === 'details' && <Sheet label="Your details" onClose={close}><Head title="Your details" /><Details profile={profile} /></Sheet>}
+      {open === 'details' && <Sheet label="Your details" onClose={close}><Head title="Your details" />{profile ? <Details profile={profile} /> : lost ? <Failed retry={reload} /> : <Loading><Bone h={280} /></Loading>}</Sheet>}
       {open === 'password' && <Sheet label="Password" onClose={close}><Head title="Password" /><Password /></Sheet>}
       {open === 'export' && <Sheet label="Export everything" onClose={close}><Head title="Export everything" /><Export /></Sheet>}
       {open === 'out' && <Confirm title="Sign out?" detail="Your diary stays safe in your account." yes="Sign out" no="Stay" onYes={() => { logout(); go('/'); }} onClose={close} />}
@@ -88,7 +88,7 @@ function Details({ profile }) {
       <Field label="Email" type="email" autoComplete="email" value={form.email} onChange={set('email')} />
       {moving && <><Field label="Your password, to change your email" type="password" autoComplete="current-password" value={form.password} onChange={set('password')} /><p className="m c">Signed up with Apple or Google? Use Forgot your password on the sign-in page to make one first.</p></>}
       {error}
-      <button type="submit" className="pill" disabled={busy || !profile || !isEmail(email)}>{busy ? 'Saving' : 'Save'}</button>
+      <button type="submit" className="pill" disabled={busy || !isEmail(email)}>{busy ? 'Saving' : 'Save'}</button>
     </form>
   );
 }

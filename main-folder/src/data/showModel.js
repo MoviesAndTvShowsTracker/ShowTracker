@@ -12,6 +12,8 @@ const live = {
   season: showApi.season,
   save: (body, rewatching) => (rewatching ? showApi.rewatch('mark-batch', body) : showApi.markBatch(body)),
   takeOut: (body, rewatching) => (rewatching ? showApi.rewatch('unmark-batch', body) : showApi.unmarkBatch(body)),
+  mark: showApi.mark,
+  update: showApi.update,
   together: (body) => pairApi.send('watched', body),
   apart: (body) => pairApi.send('unwatched', body),
 };
@@ -227,7 +229,7 @@ export class ShowModel {
   rate(stars) { return this.run(() => showApi.rate(this.id, stars || null), 'Rating saved'); }
   watchAgain(ep) { return this.run(() => showApi.rewatch('log', { ...this.single(ep) }), `Episode ${ep.episode_number} logged again`); }
   /** Takes away the latest watch. The first one goes last, with its rating and note. */
-  remove(episodes, done) { return this.run(() => showApi.rewatch('undo-play-batch', this.batch(episodes, false)), done); }
+  remove(episodes, done) { return this.state.log.rewatching ? this.takeBack(episodes) : this.run(() => showApi.rewatch('undo-play-batch', this.batch(episodes, false)), done); }
   async unmarkSeason(number) {
     const all = await this.catalog([number]);
     if (!all) return this.say("Couldn't load that season. Try again.");
@@ -243,8 +245,9 @@ export class ShowModel {
   /** Saves the day, note and rating of one episode, logging it first when it's new. */
   async write(ep, { stars, note, watchedAt }) {
     const where = { tvId: this.id, seasonNumber: ep.season_number, episodeNumber: ep.episode_number };
-    const isNew = !this.state.log.watched.has(keyOf(ep));
-    await (isNew ? showApi.mark({ ...this.single(ep), note, rating: stars || undefined, watchedAt }) : showApi.update({ ...where, note, rating: stars || null, watchedAt }));
+    // In a rewatch the note belongs to the first run, and logging afresh would end the rewatch.
+    const isNew = !this.state.log.rewatching && !this.state.log.watched.has(keyOf(ep));
+    await (isNew ? this.server.mark({ ...this.single(ep), note, rating: stars || undefined, watchedAt }) : this.server.update({ ...where, note, rating: stars || null, watchedAt }));
     this.setLog(readLog(await this.server.mine(this.id)));
   }
 
@@ -271,9 +274,12 @@ export class ShowModel {
 
   idBody() { const { detail } = this.state; return { tvId: this.id, tvTitle: detail?.name, tvPosterImage: detail?.poster_path }; }
   after(ep) { return this.state.episodes[ep.season_number]?.find((e) => e.episode_number > ep.episode_number && !this.state.log.watched.has(keyOf(e))); }
-  /** The server works out what's next from TMDB; ours is only a fallback. */
+  /** The server works out what's next from TMDB, so ours is only a fallback. Except in a rewatch, where it keeps what we say. */
   about(last) {
-    const later = last && this.after(last);
+    const { next } = this, { log, episodes } = this.state;
+    const later = log.rewatching
+      ? next && { season_number: next.season, episode_number: next.episode, name: episodes[next.season]?.find((e) => e.episode_number === next.episode)?.name }
+      : last && this.after(last);
     return {
       ...this.idBody(), tvBackdropImage: this.state.detail?.backdrop_path, totalEpisodes: this.total, airedEpisodeCount: this.total,
       ...(later && { nextSeason: later.season_number, nextEpisode: later.episode_number, nextEpisodeName: later.name }),

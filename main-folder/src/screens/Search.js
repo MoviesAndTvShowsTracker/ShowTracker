@@ -38,6 +38,11 @@ export default function Search() {
   // Going back to an earlier search fills the box in too.
   useEffect(() => { if (q !== wrote.current.trim()) { wrote.current = q; setText(q); } }, [q]);
 
+  const submit = (e) => {
+    e.preventDefault();
+    // What's on screen still answers the last words, so catch up before opening anything.
+    if (text !== wrote.current) { wrote.current = text; set({ q: text.trim() }); } else document.querySelector('.res')?.click();
+  };
   const arrow = (e) => {
     if (e.key === 'Escape' && text) { e.preventDefault(); setText(''); return; }
     const way = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -50,7 +55,7 @@ export default function Search() {
   return (
     <div className="page wrap" onKeyDown={arrow} role="presentation">
       <h1 className="hidden">Search</h1>
-      <form role="search" onSubmit={(e) => { e.preventDefault(); document.querySelector('.res')?.click(); }}>
+      <form role="search" onSubmit={submit}>
         <input ref={input} className="q" type="search" autoComplete="off" enterKeyHint="search" aria-label="Search" placeholder="Films, shows and people" value={text} onChange={(e) => setText(e.target.value)} />
       </form>
       <div className="chips" style={{ margin: '14px 0 26px' }}>{TYPES.map(([key, name]) => <Chip key={key} on={key === type} onClick={() => set({ type: key })}>{name}</Chip>)}</div>
