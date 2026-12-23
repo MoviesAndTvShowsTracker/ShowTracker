@@ -34,6 +34,14 @@ final class HouseNightsTests: XCTestCase {
         HouseNights(Self.house(today: today, logged: logged, names: names, months: months), Self.calendar)!
     }
 
+    /// Cairo's clocks change at midnight, so stepping day by day lands on 01:00 from then on.
+    func testTodayIsNeverTheFuture() {
+        var cairo = Self.calendar
+        cairo.timeZone = TimeZone(identifier: "Africa/Cairo")!
+        let house = HouseNights(Self.house(today: "2026-12-23"), cairo)!
+        XCTAssertEqual(house.nights(in: .year).filter(\.future).count, 8)
+    }
+
     func testAYearHasASeatForEveryNight() {
         let house = nights("2026-12-23", ["2026-12-20": 95, "2025-12-20": 60])
         let year = house.nights(in: .year)
@@ -110,5 +118,29 @@ final class HouseNightsTests: XCTestCase {
     func testNoHouseNoSeats() {
         XCTAssertNil(HouseNights(nil, Self.calendar))
         XCTAssertNil(HouseNights(StatsHouse(today: nil, days: nil, names: nil, months: nil, then: nil, genres: nil, everyone: nil), Self.calendar))
+    }
+
+    func testASeatThatIsGoneHasNoWords() {
+        let house = nights("2026-12-23", ["2026-12-20": 95], months: ("2026-12", [95]))
+        XCTAssertEqual(house.reading(seat: 353)?.big, StatsPage.length(95))
+        XCTAssertEqual(house.reading(seat: 365 + 11)?.line, "in December 2026.")
+        XCTAssertNil(house.reading(seat: 365 + 12))
+        XCTAssertNil(house.seat(-1))
+    }
+
+    /// The server's first answer of the day can still be yesterday's.
+    func testYesterdaysAnswerIsNotToday() {
+        func stats(_ house: String) throws -> DashboardStats { try JSONDecoder().decode(DashboardStats.self, from: Data("{\(house)}".utf8)) }
+        let noon = Self.date("2026-12-23").addingTimeInterval(43200)
+        XCTAssertTrue(try stats(#""house":{"today":"2026-12-23"}"#).isToday(noon, Self.calendar))
+        XCTAssertFalse(try stats(#""house":{"today":"2026-12-22"}"#).isToday(noon, Self.calendar))
+        XCTAssertTrue(try stats("").isToday(noon, Self.calendar), "an older server doesn't say")
+    }
+
+    func testABigPhotoIsKeptSmall() throws {
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 900)).jpegData(withCompressionQuality: 0.5) { $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 900)) }
+        let small = try XCTUnwrap(ProfileAvatarStore.shrink(big))
+        XCTAssertEqual(max(small.size.width, small.size.height), 512)
+        XCTAssertNil(ProfileAvatarStore.shrink(Data("not a photo".utf8)))
     }
 }

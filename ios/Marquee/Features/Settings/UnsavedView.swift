@@ -89,7 +89,7 @@ private extension OutboxItem {
     var name: String { title.prefix(1).uppercased() + title.dropFirst() }
 
     var trouble: String {
-        let day = at.formatted(.dateTime.day().month(.wide))
+        let day = at.formatted(.house.day().month(.wide))
         return if case .refused(let why) = aside { "\(day). \(why)" } else { "\(day). The server had a problem." }
     }
 }

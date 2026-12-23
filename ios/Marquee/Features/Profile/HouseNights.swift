@@ -68,7 +68,7 @@ struct HouseNights {
         while date < end {
             let c = calendar.dateComponents([.year, .month, .day], from: date)
             nights.append(Night(key: String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0), date: date,
-                                minutes: mins.indices.contains(place) ? mins[place] : 0, future: date > today))
+                                minutes: mins.indices.contains(place) ? mins[place] : 0, future: calendar.startOfDay(for: date) > today))
             guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
             date = next
             place += 1
@@ -110,7 +110,19 @@ struct HouseNights {
         minutes <= 0 ? nil : min(4, minutes * 5 / max(top, 1))
     }
 
+    /// The seat at a place in `SeatPlan.frames`. Nil when a fresh, shorter diary no longer has it.
+    func seat(_ place: Int) -> (minutes: Int, future: Bool)? {
+        if nights.indices.contains(place) { return (nights[place].minutes, nights[place].future) }
+        let month = place - nights.count
+        return months.indices.contains(month) ? (months[month].minutes, months[month].future) : nil
+    }
+
     // MARK: - Words
+
+    func reading(seat place: Int) -> (big: String, line: String)? {
+        guard seat(place) != nil else { return nil }
+        return place < nights.count ? reading(nights[place]) : reading(months[place - nights.count])
+    }
 
     func line(_ range: StatsRangeKey, _ order: SeatOrder) -> String {
         if range == .all {
@@ -132,7 +144,7 @@ struct HouseNights {
         }
         let when = switch range {
         case .week: "this week"
-        case .month: "in \(today.formatted(.dateTime.month(.wide)))"
+        case .month: "in \(today.formatted(.house.month(.wide)))"
         default: "in \(String(year))"
         }
         if lit.isEmpty { return "\(when). A seat for each night." }
@@ -157,7 +169,7 @@ struct HouseNights {
         return (StatsPage.time(month.minutes), "in \(name) \(String(month.year)).")
     }
 
-    static func day(_ date: Date) -> String { date.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
+    static func day(_ date: Date) -> String { date.formatted(.house.weekday(.wide).day().month(.wide)) }
 
     static func date(_ key: String, _ calendar: Calendar) -> Date? {
         let parts = key.prefix(10).split(separator: "-").compactMap { Int($0) }

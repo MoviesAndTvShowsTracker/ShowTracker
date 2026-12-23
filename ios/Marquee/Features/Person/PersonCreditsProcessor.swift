@@ -47,7 +47,7 @@ enum PersonCreditsProcessor {
         if let died, died.count >= 4 { return "\(role), \(born.prefix(4)) to \(died.prefix(4))" }
         guard let day = HomeFeedLogic.day(born, .house) else { return "\(role), born \(born.prefix(4))" }
         let city = place?.split(separator: ",").first.map(String.init)
-        return "\(role), born \(day.formatted(.dateTime.day().month(.wide).year().locale(locale)))" + (city.map { " in \($0)" } ?? "")
+        return "\(role), born \(day.formatted(.house.day().month(.wide).year().locale(locale)))" + (city.map { " in \($0)" } ?? "")
     }
 
     /// Talk-show / archival “Self”, “Self - Guest”, “Himself”, etc.

@@ -29,6 +29,7 @@ First-day screens use `RoomColours`: apricot by day, velvet by night. No second 
 
 `display` 46, `title` 32, `heading` 23, `section` 19, `row` 17, `body` 17, `caption` 15, `small` 13. Nothing smaller.
 Every role follows the phone's text size and Bold Text. At accessibility sizes, rows stack instead of cutting words off.
+Dates in words use `.house`, not `.dateTime`, so they agree with the rest on any phone's calendar.
 Numbers that change in place use `.monospacedDigit()`. System fonts are for SF Symbols only.
 
 ## Shape

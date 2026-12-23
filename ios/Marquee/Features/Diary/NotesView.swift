@@ -134,6 +134,6 @@ private struct NoteRow: View {
 
     private func day(_ date: Date) -> String {
         let thisYear = Calendar.house.isDate(date, equalTo: .now, toGranularity: .year)
-        return date.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
+        return date.formatted(thisYear ? .house.day().month(.wide) : .house.day().month(.wide).year())
     }
 }

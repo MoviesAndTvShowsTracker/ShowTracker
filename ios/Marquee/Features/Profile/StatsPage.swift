@@ -66,8 +66,8 @@ struct StatsPage {
     private static func since(_ key: StatsRangeKey, start: String?, firstYear: String?) -> String {
         let date = start.flatMap(StatsDates.date)
         return switch key {
-        case .week: date.map { "since \($0.formatted(.dateTime.weekday(.wide)))" } ?? "this week"
-        case .month: date.map { "in \($0.formatted(.dateTime.month(.wide)))" } ?? "this month"
+        case .week: date.map { "since \($0.formatted(.house.weekday(.wide)))" } ?? "this week"
+        case .month: date.map { "in \($0.formatted(.house.month(.wide)))" } ?? "this month"
         case .year: start.map { "in \($0.prefix(4))" } ?? "this year"
         case .all: firstYear.map { "since \($0)" } ?? "in all"
         }

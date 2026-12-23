@@ -63,8 +63,7 @@ struct SeatPlan {
     func seat(at point: CGPoint, _ house: HouseNights) -> Int? {
         var best: Int?, closest = 26.0
         for (index, frame) in frames.enumerated() where frame.alpha > 0.5 {
-            let minutes = index < house.nights.count ? house.nights[index].minutes : house.months[index - house.nights.count].minutes
-            guard minutes > 0 else { continue }
+            guard let seat = house.seat(index), seat.minutes > 0 else { continue }
             let away = hypot(max(0, abs(frame.x - point.x) - frame.width / 2), max(0, abs(frame.y - point.y) - frame.height / 2))
             if away < closest { (closest, best) = (away, index) }
         }

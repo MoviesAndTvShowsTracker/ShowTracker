@@ -74,6 +74,14 @@ struct StatsHouse: Codable, Sendable {
     let everyone: [String: Double]?
 }
 
+extension DashboardStats {
+    /// False while the server is still working out the new day. An older server doesn't say, so its answer is taken as it is.
+    func isToday(_ now: Date = .now, _ calendar: Calendar = .house) -> Bool {
+        guard let day = house?.today else { return true }
+        return day == HomeFeedLogic.key(now, calendar)
+    }
+}
+
 struct StatsOtherYear: Codable, Sendable {
     let date: String?
     let kind: String?

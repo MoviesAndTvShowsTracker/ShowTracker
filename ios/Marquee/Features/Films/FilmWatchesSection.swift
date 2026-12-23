@@ -58,6 +58,6 @@ struct FilmWatches: View {
         guard let date else { return "Before Marquee" }
         if Calendar.house.isDateInToday(date) { return "Today" }
         if Calendar.house.isDateInYesterday(date) { return "Yesterday" }
-        return date.formatted(.dateTime.day().month(.wide).year())
+        return date.formatted(.house.day().month(.wide).year())
     }
 }

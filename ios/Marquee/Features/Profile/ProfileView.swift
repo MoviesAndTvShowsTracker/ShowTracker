@@ -5,6 +5,7 @@ struct ProfileView: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.scenePhase) private var phase
     @State private var importing = false
     @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
     @State private var colours: [String: UInt32] = [:]
@@ -17,6 +18,9 @@ struct ProfileView: View {
     @State private var pastStage = false
 
     private var entries: [LibraryEntry] { UITestingFixtures.emptyDiary ? [] : LibraryStore.shared.entries }
+
+    /// A diary that couldn't be fetched isn't an empty one.
+    private var reallyEmpty: Bool { entries.isEmpty && (LibraryStore.shared.isLoaded || UITestingFixtures.emptyDiary) }
 
     /// Nothing to show yet: still loading, or it failed.
     private var bare: Bool { entries.isEmpty && stats == nil && (loading || failed) }
@@ -62,6 +66,8 @@ struct ProfileView: View {
         .navigationDestination(isPresented: $showBadges) { BadgesView(stats: stats) }
         .task { if stats == nil || Freshness.shared.isStale("you") { await load() } else { loading = false } }
         .task(id: entries.count) { await mixColours() }
+        // Left open overnight, it comes back to today.
+        .onChange(of: phase) { if phase == .active, Freshness.shared.isStale("you") { Task { await load() } } }
         .refreshable { await load() }
     }
 
@@ -76,7 +82,7 @@ struct ProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, 18)
-                if let detail = entries.isEmpty ? "Log a film or an episode and this page fills up." : model.detail {
+                if let detail = reallyEmpty ? "Log a film or an episode and this page fills up." : model.detail {
                     Text(detail).houseText(.body).foregroundStyle(MarqueeTheme.stage(scheme).muted).padding(.top, 4)
                 }
                 if failed { StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20).padding(.top, 10) }
@@ -104,7 +110,7 @@ struct ProfileView: View {
 
     @ViewBuilder
     private func page(_ model: ProfileModel) -> some View {
-        if entries.isEmpty {
+        if reallyEmpty {
             VStack(spacing: 10) {
                 Button("Find something to watch") { AppRouter.shared.open(.search) }
                     .buttonStyle(HousePillStyle(wide: true))
@@ -189,7 +195,7 @@ struct ProfileView: View {
             let fresh = try await DiaryService.dashboardStats()
             stats = fresh
             failed = false
-            Freshness.shared.markLoaded("you")
+            if fresh.isToday() { Freshness.shared.markLoaded("you") }
         } catch {
             if !Task.isCancelled { failed = true }
         }
@@ -253,7 +259,7 @@ private struct SettingsMark: View {
 private struct NameLabel: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(AuthStore.self) private var auth
-    @State private var photo = ProfileAvatarStore.load()
+    @State private var photo: UIImage?
     let since: Int?
 
     var body: some View {

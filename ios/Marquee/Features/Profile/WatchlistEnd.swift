@@ -13,7 +13,7 @@ struct WatchlistEnd {
         end = Calendar.house.date(byAdding: .day, value: days, to: now) ?? now
         let sameYear = Calendar.house.isDate(end, equalTo: now, toGranularity: .year)
         // The date stays on one line.
-        let date = end.formatted(sameYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year()).replacing(" ", with: "\u{00A0}")
+        let date = end.formatted(sameYear ? .house.day().month(.wide) : .house.day().month(.wide).year()).replacing(" ", with: "\u{00A0}")
         title = "Your watchlist ends on \(date)"
         line = "\(films.formatted()) \(films == 1 ? "film" : "films"), \(CountWord.of(perWeek)) a week."
     }

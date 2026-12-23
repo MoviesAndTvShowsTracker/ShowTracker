@@ -6,13 +6,14 @@ struct TheRoomView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     let room: TheRoom
-    @State private var chosen: Int?
+    /// By title, so a new rating doesn't move you to another film.
+    @State private var chosen: String?
     @State private var landed = false
 
     private static let height: CGFloat = 214
 
     var body: some View {
-        let at = min(chosen ?? room.boldest, room.seats.count - 1)
+        let at = room.seats.firstIndex { $0.id == chosen } ?? room.boldest
         VStack(alignment: .leading, spacing: 4) {
             Text(room.title).houseText(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
             Text(room.line).houseText(.body).foregroundStyle(theme.muted)
@@ -38,7 +39,7 @@ struct TheRoomView: View {
                 theme.line.frame(width: 2).position(x: space.size.width / 2, y: Self.height / 2)
                 ForEach(Array(room.seats.enumerated()), id: \.element.id) { index, seat in
                     let on = index == at, spot = spot(seat, column, space.size.width)
-                    CachedAsyncImage(url: AppConfig.posterURL(path: seat.entry.posterPath, size: on ? "w185" : "w92"))
+                    CachedAsyncImage(url: AppConfig.posterURL(path: seat.entry.posterPath, size: "w185"))
                         .frame(width: column - 2, height: (column - 2) * 1.5)
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                         .scaleEffect(on ? 1.9 : 1, anchor: .bottom)
@@ -65,7 +66,7 @@ struct TheRoomView: View {
         .accessibilityAdjustableAction { move in
             let order = room.seats.indices.sorted { (room.seats[$0].column, room.seats[$0].row) < (room.seats[$1].column, room.seats[$1].row) }
             let place = order.firstIndex(of: at) ?? 0
-            chosen = order[min(order.count - 1, max(0, place + (move == .increment ? 1 : -1)))]
+            chosen = room.seats[order[min(order.count - 1, max(0, place + (move == .increment ? 1 : -1)))]].id
         }
     }
 
@@ -77,9 +78,9 @@ struct TheRoomView: View {
 
     private func choose(_ point: CGPoint, _ column: CGFloat, _ width: CGFloat) {
         func away(_ index: Int) -> CGFloat { let spot = spot(room.seats[index], column, width); return hypot(spot.x - point.x, spot.y - point.y) }
-        guard let near = room.seats.indices.min(by: { away($0) < away($1) }), near != chosen else { return }
+        guard let near = room.seats.indices.min(by: { away($0) < away($1) }), room.seats[near].id != chosen else { return }
         Haptics.tick()
-        chosen = near
+        chosen = room.seats[near].id
     }
 
     private func detail(_ seat: TheRoom.Seat) -> some View {

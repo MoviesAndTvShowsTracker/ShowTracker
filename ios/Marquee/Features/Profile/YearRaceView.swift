@@ -25,7 +25,7 @@ struct YearRaceView: View {
 
     private var chart: some View {
         GeometryReader { space in
-            let size = CGSize(width: space.size.width, height: space.size.height - 26), at = day ?? race.today
+            let size = CGSize(width: space.size.width, height: space.size.height - 26), at = min(day ?? race.today, race.today)
             ZStack(alignment: .topLeading) {
                 Line(values: race.last, most: race.most * 1.06)
                     .stroke(theme.muted.opacity(0.5), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
@@ -58,7 +58,8 @@ struct YearRaceView: View {
         .accessibilityLabel("Hours so far, this year and last")
         .accessibilityValue(race.words(day ?? race.today).line)
         .accessibilityAdjustableAction { move in
-            day = min(race.today, max(0, (day ?? race.today) + (move == .increment ? 7 : -7)))
+            let new = max(0, min(day ?? race.today, race.today) + (move == .increment ? 7 : -7))
+            day = new >= race.today ? nil : new
         }
     }
 

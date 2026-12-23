@@ -177,7 +177,7 @@ struct EpisodeRow: View {
     static func airDate(_ raw: String?) -> String {
         guard let raw, let day = HomeFeedLogic.day(raw, .house) else { return "Soon" }
         let thisYear = Calendar.house.isDate(day, equalTo: .now, toGranularity: .year)
-        return day.formatted(thisYear ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+        return day.formatted(thisYear ? .house.day().month(.abbreviated) : .house.day().month(.abbreviated).year())
     }
 }
 

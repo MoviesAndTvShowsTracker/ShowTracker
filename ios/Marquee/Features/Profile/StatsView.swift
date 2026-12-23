@@ -5,6 +5,7 @@ struct StatsView: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.scenePhase) private var phase
     @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
     @State private var range: StatsRangeKey?
     @State private var loading = true
@@ -43,6 +44,8 @@ struct StatsView: View {
             if let stats { ShareCardSheet(headline: stats.tasteHeadline ?? "Your diary so far", page: shared(stats)) }
         }
         .task { if stats == nil || Freshness.shared.isStale("stats") { await load() } else { loading = false } }
+        // Left open overnight, it comes back to today.
+        .onChange(of: phase) { if phase == .active, Freshness.shared.isStale("stats") { Task { await load() } } }
         .refreshable { await load(refresh: true) }
     }
 
@@ -142,9 +145,10 @@ struct StatsView: View {
         defer { loading = false }
         if UITestingFixtures.emptyDiary { return }
         do {
-            stats = try await DiaryService.dashboardStats(refresh: refresh)
+            let fresh = try await DiaryService.dashboardStats(refresh: refresh)
+            stats = fresh
             failed = false
-            Freshness.shared.markLoaded("stats")
+            if fresh.isToday() { Freshness.shared.markLoaded("stats") }
         } catch {
             if !Task.isCancelled { failed = true }
         }

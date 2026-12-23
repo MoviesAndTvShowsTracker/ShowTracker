@@ -92,7 +92,7 @@ private struct CalendarView: View {
     private func header(_ page: MonthModel) -> some View {
         HStack(spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(page.start.formatted(.dateTime.month(.wide))).houseText(.title).foregroundStyle(theme.ink)
+                Text(page.start.formatted(.house.month(.wide))).houseText(.title).foregroundStyle(theme.ink)
                 if month / 12 != now / 12 {
                     Text(String(month / 12)).houseText(.section).foregroundStyle(theme.muted)
                 }
@@ -185,7 +185,7 @@ private struct CalendarView: View {
     @ViewBuilder
     private func rows(_ page: MonthModel, _ day: Int) -> some View {
         let rows = page.rows(on: day)
-        Text(month == now && day == today ? "Today" : page.date(day, .house).formatted(.dateTime.weekday(.wide).day()))
+        Text(month == now && day == today ? "Today" : page.date(day, .house).formatted(.house.weekday(.wide).day()))
             .houseText(.heading)
             .foregroundStyle(theme.ink)
             .accessibilityAddTraits(.isHeader)

@@ -15,3 +15,15 @@ extension Calendar {
         return calendar
     }
 }
+
+extension FormatStyle where Self == Date.FormatStyle {
+    /// Dates in words, in the same years as `Calendar.house`. Use it in place of `.dateTime`.
+    static var house: Date.FormatStyle { .house(.house) }
+
+    static func house(_ calendar: Calendar) -> Date.FormatStyle {
+        var style = Date.FormatStyle()
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return style
+    }
+}

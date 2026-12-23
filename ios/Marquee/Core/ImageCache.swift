@@ -130,7 +130,7 @@ final class ImageCache: @unchecked Sendable {
 
     // MARK: - Decoding
 
-    private static func decode(_ data: Data, maxPixel: CGFloat?) -> UIImage? {
+    static func decode(_ data: Data, maxPixel: CGFloat?) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             return nil
         }

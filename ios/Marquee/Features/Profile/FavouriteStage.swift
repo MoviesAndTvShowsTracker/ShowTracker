@@ -14,7 +14,9 @@ struct FavouriteStage: View {
     /// 1 while the ribbon is held: the stripes swell round the finger.
     @State private var swell = Glide(0)
     @State private var moving = false
-    @State private var middle: String?
+    /// The card it's turning to, so fresh data keeps hold of that one and not one it's passing.
+    @State private var aimed: String?
+    @State private var dealing = false
     @State private var grabbed: (x: CGFloat, place: Double) = (0, 0)
     /// The deck deals itself once, the first time you see it.
     private static var dealt = false
@@ -33,19 +35,20 @@ struct FavouriteStage: View {
                 name(near).zIndex(1)
                 ribbon(at, swell.value(at: now)).zIndex(1)
             }
-            .onChange(of: near) { old, new in
-                middle = hand.indices.contains(new) ? hand[new].id : nil
-                if moving { Haptics.tick() }
-            }
+            .onChange(of: near) { if moving, !dealing { Haptics.tick() } }
             .onChange(of: time.date) {
                 let now = time.date.timeIntervalSinceReferenceDate
                 if moving, place.isResting(at: now), swell.isResting(at: now) { moving = false }
             }
         }
         .environment(\.layoutDirection, .leftToRight)
+        .onChange(of: place.target) { aimed = hand.indices.contains(nearest(place.target)) ? hand[nearest(place.target)].id : nil }
         .onAppear(perform: deal)
         // Colours arrive, or a favourite is added: keep holding the same card.
-        .onChange(of: hand.map(\.id)) { place.hold(Double(index(of: middle) ?? index(of: newest) ?? 0)) }
+        .onChange(of: hand.map(\.id)) {
+            let new = Double(index(of: aimed) ?? index(of: newest) ?? 0)
+            if moving { place.move(to: new, at: now) } else { place.hold(new) }
+        }
     }
 
     // MARK: - The hand
@@ -138,9 +141,10 @@ struct FavouriteStage: View {
     private func index(of id: String?) -> Int? { hand.firstIndex { $0.id == id } }
 
     private func deal() {
-        let start = index(of: middle) ?? index(of: newest) ?? 0
+        let start = index(of: aimed) ?? index(of: newest) ?? 0
         guard !Self.dealt, !reduceMotion, hand.count > 4 else { return place.hold(Double(start)) }
         Self.dealt = true
+        dealing = true
         place.hold(Double(start > hand.count / 2 ? 0 : last))
         place.move(to: Double(start), at: now, spring: Spring(response: 1, dampingRatio: 0.86))
         moving = true
@@ -148,6 +152,7 @@ struct FavouriteStage: View {
 
     private func aim(_ index: Int, velocity: Double? = nil) {
         let index = min(last, max(0, index))
+        dealing = false
         if reduceMotion { return place.hold(Double(index)) }
         place.move(to: Double(index), at: now, velocity: velocity)
         moving = true
@@ -155,6 +160,7 @@ struct FavouriteStage: View {
 
     private func turnHand(_ touch: SidewaysPan.Touch) {
         moving = true
+        dealing = false
         if touch.began { grabbed = (touch.x, place.value(at: now)) }
         let here = grabbed.place - (touch.x - grabbed.x) / Self.turn
         guard touch.ended else { return place.hold(min(Double(last) + 0.4, max(-0.4, here))) }
@@ -166,7 +172,7 @@ struct FavouriteStage: View {
         let under = x / max(1, width) * Double(hand.count) - 0.5
         aim(nearest(under))
         if !reduceMotion, !ended { place.move(to: min(Double(last), max(0, under)), at: now) }
-        swell.move(to: ended ? 0 : 1, at: now)
+        if !reduceMotion { swell.move(to: ended ? 0 : 1, at: now) }
         moving = true
     }
 }

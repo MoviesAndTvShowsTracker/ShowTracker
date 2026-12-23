@@ -45,6 +45,7 @@ struct SeatHouse: View {
         .onChange(of: order) { settle(animated: true) }
         // Fresh numbers: same seats, new light.
         .onChange(of: house.nights) { settle(animated: false) }
+        .onChange(of: house.months) { settle(animated: false) }
     }
 
     private func read(_ point: CGPoint, ended: Bool) {
@@ -100,12 +101,9 @@ struct SeatHouse: View {
         let top = house.top, topMonth = house.months.map(\.minutes).max() ?? 0
         for index in plan.frames.indices {
             let frame = frame(index, now)
-            guard frame.alpha > 0.02, index != touched else { continue }
-            let night = index < house.nights.count
-            let minutes = night ? house.nights[index].minutes : house.months[index - house.nights.count].minutes
-            let future = night ? house.nights[index].future : house.months[index - house.nights.count].future
-            let level = HouseNights.level(minutes, top: night ? top : topMonth)
-            context.opacity = min(1, frame.alpha) * (future ? 0.45 : 1)
+            guard frame.alpha > 0.02, index != touched, let seat = house.seat(index) else { continue }
+            let level = HouseNights.level(seat.minutes, top: index < house.nights.count ? top : topMonth)
+            context.opacity = min(1, frame.alpha) * (seat.future ? 0.45 : 1)
             context.fill(Self.seat(frame.rect), with: .color(level.map { ramp[$0] } ?? empty))
         }
         context.opacity = 1

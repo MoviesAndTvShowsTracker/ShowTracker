@@ -13,7 +13,7 @@ struct EditProfileView: View {
     @State private var busy = false
     @State private var filled = false
     @State private var picked: PhotosPickerItem?
-    @State private var photo = ProfileAvatarStore.load()
+    @State private var photo: UIImage?
 
     var body: some View {
         let moving = ProfileEdit.needsPassword(original: oldEmail, edited: email)
@@ -35,20 +35,32 @@ struct EditProfileView: View {
         .onAppear {
             guard !filled else { return }
             filled = true
+            photo = ProfileAvatarStore.load()
             firstName = auth.profile?.firstName ?? auth.session?.firstName ?? ""
             lastName = auth.profile?.lastName ?? ""
             email = auth.profile?.email ?? auth.session?.email ?? ""
             oldEmail = email
         }
-        .onChange(of: picked) {
-            Task {
-                guard let data = try? await picked?.loadTransferable(type: Data.self), let chosen = UIImage(data: data) else { return }
-                photo = chosen
-                ProfileAvatarStore.save(chosen)
-            }
-        }
+        // Picking another photo drops the one still on its way.
+        .task(id: picked) { await usePicked() }
         .onChange(of: password) { problem = nil }
         .onChange(of: email) { problem = nil }
+    }
+
+    private func usePicked() async {
+        guard let picked else { return }
+        do {
+            guard let data = try await picked.loadTransferable(type: Data.self),
+                  let small = await Task.detached(operation: { ProfileAvatarStore.shrink(data) }).value
+            else { throw CocoaError(.fileReadCorruptFile) }
+            guard !Task.isCancelled else { return }
+            try ProfileAvatarStore.save(small)
+            photo = small
+        } catch {
+            guard !Task.isCancelled else { return }
+            Haptics.error()
+            Feedback.failed("Couldn't use that photo. Try another one.")
+        }
     }
 
     private func save(_ moving: Bool) async {

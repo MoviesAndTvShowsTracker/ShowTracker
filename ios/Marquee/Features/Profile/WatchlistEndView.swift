@@ -70,7 +70,7 @@ struct WatchlistEndView: View {
         var ticks = [(at: 0.0, name: "Now")]
         while let next = calendar.date(byAdding: .month, value: step, to: date), next < end {
             let at = next.timeIntervalSince(now) / whole
-            if at > 0.14, at < 0.97 { ticks.append((at, next.formatted(step >= 12 ? .dateTime.year() : .dateTime.month(.abbreviated)))) }
+            if at > 0.14, at < 0.97 { ticks.append((at, next.formatted(step >= 12 ? .house.year() : .house.month(.abbreviated)))) }
             date = next
         }
         return ticks

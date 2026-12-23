@@ -57,9 +57,7 @@ struct StatsHero: View {
     }
 
     private func words(_ order: SeatOrder) -> (big: String, line: String) {
-        if let house, let touched {
-            return touched < house.nights.count ? house.reading(house.nights[touched]) : house.reading(house.months[touched - house.nights.count])
-        }
+        if let touched, let words = house?.reading(seat: touched) { return words }
         return (page.quiet ? "Nothing yet" : StatsPage.time(page.minutes), house?.line(range, order) ?? page.since)
     }
 
@@ -88,10 +86,7 @@ private struct SeatVoice: ViewModifier {
             .accessibilityElement()
             .accessibilityIdentifier("seats")
             .accessibilityLabel(range == .all ? "A seat for every month" : "A seat for every night")
-            .accessibilityValue(touched.map { seat in
-                let words = seat < house.nights.count ? house.reading(house.nights[seat]) : house.reading(house.months[seat - house.nights.count])
-                return "\(words.big), \(words.line)"
-            } ?? "\(lit.count) lit")
+            .accessibilityValue(touched.flatMap(house.reading(seat:)).map { "\($0.big), \($0.line)" } ?? "\(lit.count) lit")
             .accessibilityAdjustableAction { move in
                 guard let last = lit.last else { return }
                 let at = touched.flatMap { lit.firstIndex(of: $0) }

@@ -20,6 +20,13 @@ final class SeatPlanTests: XCTestCase {
 
     private func shown(_ plan: SeatPlan) -> [SeatPlan.Frame] { plan.frames.filter { $0.alpha > 0 } }
 
+    /// Deleting a stray old log takes whole years off the front while the old picture is still up.
+    func testAnOldPictureOfALongerDiaryIsSafe() {
+        let before = full, plan = SeatPlan(before, .all, .calendar, size)
+        let after = HouseNights(HouseNightsTests.house(today: "2026-12-23", months: ("2026-01", Array(repeating: 90, count: 12))), Self.calendar)!
+        for x in stride(from: 0.0, to: 390, by: 20) { for y in stride(from: 0.0, to: 318, by: 20) { _ = plan.seat(at: CGPoint(x: x, y: y), after) } }
+    }
+
     func testEverySeatFitsInEveryArrangement() {
         let house = full
         for size in [size, CGSize(width: 320, height: 318), CGSize(width: 350, height: 150), CGSize(width: 900, height: 318)] {

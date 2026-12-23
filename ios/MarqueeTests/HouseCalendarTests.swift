@@ -15,4 +15,13 @@ final class HouseCalendarTests: XCTestCase {
         XCTAssertEqual(house.firstWeekday, 2)
         XCTAssertEqual(house.timeZone, thai.timeZone)
     }
+
+    func testDatesInWordsUseTheSameYears() {
+        for phone in [Calendar.Identifier.buddhist, .islamicUmmAlQura] {
+            var calendar = Calendar(identifier: phone)
+            calendar.timeZone = TimeZone(identifier: "Asia/Bangkok")!
+            let style = Date.FormatStyle.house(.house(like: calendar)).locale(Locale(identifier: "en_US@calendar=\(phone == .buddhist ? "buddhist" : "islamic-umalqura")"))
+            XCTAssertEqual(ISODate.parse("2026-12-23T12:00:00Z")!.formatted(style.day().month(.wide).year()), "December 23, 2026")
+        }
+    }
 }

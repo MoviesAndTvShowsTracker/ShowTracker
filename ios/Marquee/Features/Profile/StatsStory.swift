@@ -38,7 +38,7 @@ struct YearRace {
         let gap = Int(abs(now - then).rounded())
         let title = gap == 0 ? "Neck and neck with last year" : "\(gap.formatted()) \(gap == 1 ? "hour" : "hours") \(now > then ? "ahead of" : "behind") last year"
         let date = Calendar.house.date(byAdding: .day, value: day, to: newYear) ?? newYear
-        let when = day == today ? "Today" : date.formatted(.dateTime.day().month(.wide))
+        let when = day == today ? "Today" : date.formatted(.house.day().month(.wide))
         let line = "\(when): \(StatsPage.whole(Int(now * 60))), against \(Int(then.rounded()).formatted()) by then last year."
         return (title, leftOut && day == today ? line + " Days logged all at once are left out." : line)
     }
@@ -176,7 +176,7 @@ struct BackToBack {
         let days = minutes / 1440, end = now.addingTimeInterval(Double(minutes) * 60)
         big = days >= 2 ? "\(days.formatted()) days" : StatsPage.whole(minutes)
         let sameYear = Calendar.house.isDate(end, equalTo: now, toGranularity: .year)
-        let day = sameYear ? HouseNights.day(end) : end.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+        let day = sameYear ? HouseNights.day(end) : end.formatted(.house.weekday(.wide).day().month(.wide).year())
         line = "That's everything you've ever watched, back to back. Press play now and you'd stand up on \(day)."
     }
 }

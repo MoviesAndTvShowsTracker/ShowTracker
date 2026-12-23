@@ -197,7 +197,7 @@ private struct PosterRow: View {
 
     private func caption(_ item: MediaItem) -> String {
         guard dated, let day = (item.release_date ?? item.first_air_date).flatMap({ HomeFeedLogic.day($0, .house) }) else { return item.year ?? "" }
-        return day.formatted(.dateTime.day().month(.wide))
+        return day.formatted(.house.day().month(.wide))
     }
 }
 

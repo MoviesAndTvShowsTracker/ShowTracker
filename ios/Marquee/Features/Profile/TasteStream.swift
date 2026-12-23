@@ -11,7 +11,7 @@ struct TasteStream: View {
     private static let height: CGFloat = 170
 
     var body: some View {
-        let chosen = genre ?? taste.first
+        let chosen = genre.flatMap { taste.genres.contains($0) ? $0 : nil } ?? taste.first
         VStack(alignment: .leading, spacing: 16) {
             Text(taste.title(chosen))
                 .houseText(.heading)

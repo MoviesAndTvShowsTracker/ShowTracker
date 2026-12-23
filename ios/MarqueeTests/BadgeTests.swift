@@ -64,20 +64,20 @@ final class BadgeTests: XCTestCase {
 final class PersonalFilesTests: XCTestCase {
     /// The next person to sign in on this phone must not meet the last one.
     @MainActor
-    func testSigningOutLeavesNothingPersonalBehind() {
+    func testSigningOutLeavesNothingPersonalBehind() throws {
         let defaults = UserDefaults(suiteName: "personal-test")!
         defaults.set(["dune"], forKey: "recentSearches")
         defaults.set(Data([1]), forKey: "search.recentlyViewed")
         defaults.set(["film-1"], forKey: "badges.seen")
         let kept = ProfileAvatarStore.load()
-        ProfileAvatarStore.save(UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { $0.fill(CGRect(x: 0, y: 0, width: 2, height: 2)) })
+        try ProfileAvatarStore.save(UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { $0.fill(CGRect(x: 0, y: 0, width: 2, height: 2)) })
         XCTAssertNotNil(ProfileAvatarStore.load())
         AuthStore.clearPersonal(defaults)
         XCTAssertNil(ProfileAvatarStore.load())
         XCTAssertNil(defaults.object(forKey: "recentSearches"))
         XCTAssertNil(defaults.object(forKey: "search.recentlyViewed"))
         XCTAssertNil(defaults.object(forKey: "badges.seen"))
-        if let kept { ProfileAvatarStore.save(kept) }
+        if let kept { try ProfileAvatarStore.save(kept) }
     }
 
     @MainActor

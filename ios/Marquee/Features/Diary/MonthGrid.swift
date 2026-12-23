@@ -55,7 +55,7 @@ struct MonthGrid: View {
         }
         .buttonStyle(PressablePosterStyle())
         .disabled(day.isFuture)
-        .accessibilityLabel(month.start.formatted(.dateTime.month(.wide)) + " \(day.number)")
+        .accessibilityLabel(month.start.formatted(.house.month(.wide)) + " \(day.number)")
         .accessibilityValue(day.count == 0 ? "" : day.count == 1 ? "1 logged" : "\(day.count) logged")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
