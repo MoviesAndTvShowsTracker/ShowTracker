@@ -115,7 +115,7 @@ struct ProviderRailSection: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 Text(option.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isOn ? MarqueeColor.saltGrey : theme.ink)
+                    .foregroundStyle(isOn ? theme.ground : theme.ink)
             }
             .padding(.leading, 6)
             .padding(.trailing, 14)

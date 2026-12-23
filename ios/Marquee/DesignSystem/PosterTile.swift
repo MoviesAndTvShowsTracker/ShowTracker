@@ -181,6 +181,7 @@ struct CastBubble: View {
 }
 
 struct PosterRail: View {
+    @Environment(\.marqueeTheme) private var theme
     let title: String
     let items: [MediaItem]
     var onSelect: (MediaItem) -> Void
@@ -189,7 +190,7 @@ struct PosterRail: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(MarqueeColor.deepOlive)
+                .foregroundStyle(theme.ink)
                 .padding(.horizontal, 20)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -214,6 +215,7 @@ struct PosterRail: View {
 }
 
 struct StarRatingView: View {
+    @Environment(\.marqueeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var rating: Double
     var maxStars: Int = 5
@@ -236,7 +238,7 @@ struct StarRatingView: View {
                 ZStack {
                     Image(systemName: starSymbol(for: full))
                         .font(size)
-                        .foregroundStyle(MarqueeColor.hibiscus)
+                        .foregroundStyle(theme.seat)
                         .contentTransition(.symbolEffect(.replace.downUp))
                         .symbolEffect(.bounce.up, options: .speed(1.4), value: reduceMotion ? 0 : taps[star, default: 0])
                     if editable {

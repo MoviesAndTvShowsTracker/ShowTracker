@@ -80,7 +80,7 @@ struct BadgeMedal: View {
             }
             Image(systemName: badge.symbol)
                 .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(badge.earned ? MarqueeColor.saltGrey : theme.inkMuted.opacity(0.6))
+                .foregroundStyle(badge.earned ? theme.ground : theme.inkMuted.opacity(0.6))
         }
         .frame(width: size, height: size)
         .overlay(Circle().stroke(theme.surfaceElevated, lineWidth: size < 48 ? 2 : 0))

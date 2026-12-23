@@ -174,7 +174,7 @@ struct StreamingFilterBar: View {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 14))
                                     .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, theme.olive)
+                                    .foregroundStyle(theme.ground, theme.olive)
                                     .offset(x: 4, y: -4)
                             }
                             Spacer(minLength: 0)

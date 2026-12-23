@@ -62,6 +62,12 @@ targets:
       path: Marquee/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
+        UIAppFonts:
+          - Figtree-Regular.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
+          - Figtree-ExtraBold.ttf
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchMark
@@ -80,6 +86,7 @@ targets:
     platform: iOS
     sources:
       - path: MarqueeWidgets
+      - path: Marquee/Resources/Fonts
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jimil.marquee.widgets
@@ -97,6 +104,12 @@ targets:
       path: MarqueeWidgets/Info.plist
       properties:
         CFBundleDisplayName: Marquee Widgets
+        UIAppFonts:
+          - Figtree-Regular.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
+          - Figtree-ExtraBold.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   MarqueeTests:

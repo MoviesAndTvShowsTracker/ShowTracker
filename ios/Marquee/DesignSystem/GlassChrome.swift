@@ -15,6 +15,7 @@ enum GlassChrome {
 }
 
 struct GlassFAB: View {
+    @Environment(\.marqueeTheme) private var theme
     let systemName: String
     let action: () -> Void
 
@@ -22,7 +23,7 @@ struct GlassFAB: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(MarqueeColor.deepOlive)
+                .foregroundStyle(theme.ink)
                 .frame(width: 56, height: 56)
         }
         .modifier(GlassFABModifier())

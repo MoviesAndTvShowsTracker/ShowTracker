@@ -198,7 +198,7 @@ struct SettingsView: View {
                 } else {
                     Text(String(displayName.prefix(1)).uppercased())
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(MarqueeColor.saltGrey)
+                        .foregroundStyle(theme.ground)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.olive)
                 }

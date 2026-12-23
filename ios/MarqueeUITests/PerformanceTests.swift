@@ -8,8 +8,10 @@ final class PerformanceTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        // Ignored by Release builds, which use the signed-in account instead.
+        #if DEBUG
         app.launchArguments += ["-uiTesting"]
+        #endif
+        // Release builds measure the signed-in account, so the lists are as long as real ones.
     }
 
     func testLaunch() {

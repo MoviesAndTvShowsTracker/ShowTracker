@@ -56,15 +56,15 @@ struct CachedAsyncImage: View {
                     .aspectRatio(contentMode: contentMode)
             } else if failed || url == nil {
                 Rectangle()
-                    .fill(MarqueeColor.deepOlive.opacity(0.12))
+                    .fill(Color.primary.opacity(0.12))
                     .overlay {
                         Image(systemName: "film")
-                            .foregroundStyle(MarqueeColor.deepOlive.opacity(0.35))
+                            .foregroundStyle(Color.primary.opacity(0.35))
                     }
             } else {
                 Rectangle()
-                    .fill(MarqueeColor.deepOlive.opacity(0.08))
-                    .overlay { ProgressView().tint(MarqueeColor.oliveLeaf) }
+                    .fill(Color.primary.opacity(0.08))
+                    .overlay { ProgressView().tint(.secondary) }
             }
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)

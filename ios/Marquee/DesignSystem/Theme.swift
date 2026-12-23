@@ -1,21 +1,13 @@
 import SwiftUI
 
+/// House: remove in Task 36. Fixed day values for old screens that paint their own dark panels.
 enum MarqueeColor {
-    /// Soft parchment ground
-    static let saltGrey = Color(hex: 0xE5E5DE)
-    /// Brand green — use on surfaces, chips, kickers (must be visible, not only body text)
-    static let deepOlive = Color(hex: 0x3D3B2E)
-    /// Brighter olive for progress / completed / links (still in the olive family)
-    static let oliveLeaf = Color(hex: 0x5C6B4A)
-    static let hibiscus = Color(hex: 0xFF4F8B)
-    static let surfaceElevatedLight = Color(hex: 0xF3F3EE)
-    /// Dark canvas — matches DESIGN.md (true near-black olive, not murky brown)
-    static let surfaceDark = Color(hex: 0x1C1B16)
-    static let surfaceElevatedDark = Color(hex: 0x2A281F)
-    static let inkDark = Color(hex: 0xF3F2EA)
+    static let saltGrey = Color.white
+    static let deepOlive = Color(hex: 0x24141A)
+    static let oliveLeaf = Color(hex: 0x66525A)
+    static let hibiscus = Color(hex: 0x6B1230)
     static let onAccent = Color.white
-    /// Dark-mode "your numbers" panel: Olive Leaf pushed deep, so it still reads as brand green.
-    static let olivePanelDark = Color(hex: 0x2C3322)
+    static let olivePanelDark = Color(hex: 0x3B1320)
 }
 
 extension Color {
@@ -30,56 +22,67 @@ extension Color {
     }
 }
 
+/// House colours (spec section 5): a cinema with the lights up by day and down at night.
 struct MarqueeTheme {
-    let surface: Color
-    let surfaceElevated: Color
+    let ground: Color
+    /// Controls and grouped rows.
+    let soft: Color
+    /// Hairlines only.
+    let line: Color
     let ink: Color
-    let inkMuted: Color
-    let accent: Color
-    /// Hibiscus for text and icons on light surfaces — 4.9:1 on Salt Grey.
-    /// Bright `accent` stays for fills (buttons, progress, highlights).
-    let accentInk: Color
-    let onAccent: Color
-    /// Visible brand green for kickers, chips, progress, library
-    let olive: Color
-    let oliveSoft: Color
-    let border: Color
-    /// Loading bones — must read clearly on `surface` (oliveSoft is too faint for this).
-    let skeleton: Color
+    let muted: Color
+    /// Main button and selected control.
+    let fill: Color
+    let onFill: Color
+    /// Lit seats, progress and the dial. Shapes only: too light for text by day.
+    let seat: Color
+    let seatOff: Color
+    /// One highlighted card per screen.
+    let tint: Color
+
+    static let day = MarqueeTheme(
+        ground: Color(hex: 0xFFFFFF),
+        soft: Color(hex: 0xF7EFF0),
+        line: Color(hex: 0xF0E5E7),
+        ink: Color(hex: 0x24141A),
+        muted: Color(hex: 0x66525A),
+        fill: Color(hex: 0x6B1230),
+        onFill: Color(hex: 0xFFFFFF),
+        seat: Color(hex: 0xD8412F),
+        seatOff: Color(hex: 0xF5DFDC),
+        tint: Color(hex: 0xFFE3D9)
+    )
+
+    static let night = MarqueeTheme(
+        ground: Color(hex: 0x22080F),
+        soft: Color(hex: 0x3B1320),
+        line: Color(hex: 0x451A28),
+        ink: Color(hex: 0xFFEEE7),
+        muted: Color(hex: 0xD3AAA9),
+        fill: Color(hex: 0xFFB8A0),
+        onFill: Color(hex: 0x3D0A1B),
+        seat: Color(hex: 0xFF5C43),
+        seatOff: Color(hex: 0x54202E),
+        tint: Color(hex: 0x571527)
+    )
 
     static func resolve(colorScheme: ColorScheme) -> MarqueeTheme {
-        switch colorScheme {
-        case .dark:
-            return MarqueeTheme(
-                surface: MarqueeColor.surfaceDark,
-                surfaceElevated: MarqueeColor.surfaceElevatedDark,
-                ink: MarqueeColor.inkDark,
-                inkMuted: MarqueeColor.inkDark.opacity(0.72),
-                accent: MarqueeColor.hibiscus,
-                accentInk: MarqueeColor.hibiscus,
-                onAccent: MarqueeColor.onAccent,
-                olive: Color(hex: 0xA3B389),
-                oliveSoft: MarqueeColor.oliveLeaf.opacity(0.28),
-                border: MarqueeColor.inkDark.opacity(0.16),
-                skeleton: MarqueeColor.inkDark.opacity(0.14)
-            )
-        default:
-            return MarqueeTheme(
-                surface: MarqueeColor.saltGrey,
-                surfaceElevated: MarqueeColor.surfaceElevatedLight,
-                ink: MarqueeColor.deepOlive,
-                // 0.75 → 4.6:1 on Salt Grey (0.55 measured 2.8:1, below AA).
-                inkMuted: MarqueeColor.deepOlive.opacity(0.75),
-                accent: MarqueeColor.hibiscus,
-                accentInk: Color(hex: 0xB8205A),
-                onAccent: MarqueeColor.onAccent,
-                olive: MarqueeColor.deepOlive,
-                oliveSoft: MarqueeColor.deepOlive.opacity(0.10),
-                border: MarqueeColor.deepOlive.opacity(0.12),
-                skeleton: Color(hex: 0xCDCBC0)
-            )
-        }
+        colorScheme == .dark ? night : day
     }
+}
+
+// House: remove in Task 36. Old names, so screens not rebuilt yet still compile.
+extension MarqueeTheme {
+    var surface: Color { ground }
+    var surfaceElevated: Color { soft }
+    var inkMuted: Color { muted }
+    var accent: Color { fill }
+    var accentInk: Color { fill }
+    var onAccent: Color { onFill }
+    var olive: Color { ink }
+    var oliveSoft: Color { soft }
+    var border: Color { line }
+    var skeleton: Color { soft }
 }
 
 private struct MarqueeThemeKey: EnvironmentKey {
@@ -97,9 +100,11 @@ struct MarqueeThemeModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
+        let theme = MarqueeTheme.resolve(colorScheme: colorScheme)
         content
-            .environment(\.marqueeTheme, MarqueeTheme.resolve(colorScheme: colorScheme))
-            .tint(MarqueeColor.hibiscus)
+            .environment(\.marqueeTheme, theme)
+            .font(.house(.body))
+            .tint(theme.fill)
     }
 }
 
@@ -109,20 +114,32 @@ extension View {
     }
 }
 
-/// Type tokens. SF Pro only (DESIGN.md); uppercase labels share one tracking.
+/// House: remove in Task 36.
 enum MarqueeType {
     static let labelTracking: CGFloat = 1.0
 }
 
+/// The five movements (spec section 8). Only `seat` bounces: that is the signature.
 enum MarqueeMotion {
-    static let micro = Animation.spring(response: 0.22, dampingFraction: 0.86)
-    static let standard = Animation.spring(response: 0.32, dampingFraction: 0.84)
-    static let press = Animation.spring(response: 0.18, dampingFraction: 0.78)
-    /// Splash lifts off; content settles in.
-    static let handoff = Animation.spring(response: 0.72, dampingFraction: 0.92)
-    static let reveal = Animation.spring(response: 0.78, dampingFraction: 0.9)
-    /// Splash zooms through into the app.
-    static let zoom = Animation.spring(response: 0.86, dampingFraction: 0.92)
+    /// Touch-down.
+    static let press = Animation.spring(response: 0.18, dampingFraction: 0.9)
+    /// A seat lights, a check lands.
+    static let seat = Animation.spring(response: 0.23, dampingFraction: 0.5)
+    /// Sheets, image swaps, bars, menus.
+    static let settle = Animation.spring(response: 0.36, dampingFraction: 1)
+    /// Library tiles changing places.
+    static let glide = Animation.spring(response: 0.42, dampingFraction: 1)
+    /// Light spreading across the auditorium.
+    static let lights = Animation.easeInOut(duration: 0.35)
+    /// What movement becomes under Reduce Motion.
+    static let reduced = Animation.easeInOut(duration: 0.15)
+
+    // House: remove in Task 36.
+    static let micro = press
+    static let standard = settle
+    static let handoff = settle
+    static let reveal = settle
+    static let zoom = settle
 }
 
 struct PressablePosterStyle: ButtonStyle {
