@@ -19,9 +19,11 @@ struct CreditPersonRef: Identifiable, Hashable {
     /// People credited with any of these jobs, each once, in the order they're billed.
     static func unique(_ crew: [CrewMember], jobs: Set<String>, limit: Int) -> [CreditPersonRef] {
         var seen = Set<Int>()
-        return Array(crew.lazy.compactMap { member in
-            guard jobs.contains(member.job ?? ""), let name = member.name, !name.isEmpty, seen.insert(member.id).inserted else { return nil }
-            return CreditPersonRef(id: member.id, name: name)
-        }.prefix(limit))
+        var people: [CreditPersonRef] = []
+        for member in crew where people.count < limit {
+            guard jobs.contains(member.job ?? ""), let name = member.name, !name.isEmpty, seen.insert(member.id).inserted else { continue }
+            people.append(CreditPersonRef(id: member.id, name: name))
+        }
+        return people
     }
 }

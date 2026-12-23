@@ -58,6 +58,7 @@
 		2A7E93E2D3C33893FE603207 /* RecentlyViewed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 757FA837C63276A508DBD2DF /* RecentlyViewed.swift */; };
 		2AA4660602635C68BBBFB559 /* HomeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7F8E9A68E84CC5B790DD19 /* HomeService.swift */; };
 		2AFE88D290AB129ECEBEC1A3 /* EpisodePlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE164A2813EF0DFB0835389B /* EpisodePlays.swift */; };
+		2BC6B73B60E0205FD12FE743 /* CreditPersonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B92D74B9F4D11EAF598EF58 /* CreditPersonTests.swift */; };
 		2BE0F10EE20AACE2CFB9F178 /* FavouriteFan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 348C00BBD8037DA8D3F5AB05 /* FavouriteFan.swift */; };
 		2BECD1FCEE2169C4F9ACB516 /* ImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB186DEA352DEF21D14EAB08 /* ImportModel.swift */; };
 		2D754DAFF63339981485786A /* FilmDiaryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 113B89AFD896C96C6EA84E51 /* FilmDiaryIndex.swift */; };
@@ -408,6 +409,7 @@
 		3A3A4E7699420E1367D6EC9E /* MarqueeWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarqueeWidgetsBundle.swift; sourceTree = "<group>"; };
 		3ACA3B7672CD10C7D1843B45 /* PressableRowStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressableRowStyle.swift; sourceTree = "<group>"; };
 		3AD6B492AC5D75F58E0CED08 /* DiaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryView.swift; sourceTree = "<group>"; };
+		3B92D74B9F4D11EAF598EF58 /* CreditPersonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreditPersonTests.swift; sourceTree = "<group>"; };
 		3BD71E8DE2107CEBB6A30EDA /* PicturePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicturePage.swift; sourceTree = "<group>"; };
 		3C78CA1B689D3E87EE19E97F /* LogDetailsDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogDetailsDraft.swift; sourceTree = "<group>"; };
 		3DE10F55C4868B51D155A15E /* ProfileModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileModel.swift; sourceTree = "<group>"; };
@@ -772,6 +774,7 @@
 				676FA5093C24790194EEECFC /* AuditoriumTests.swift */,
 				D6D73C61505C65DE863D1D43 /* AuthCheckTests.swift */,
 				026B6A2B10F8C39899406C12 /* BadgeTests.swift */,
+				3B92D74B9F4D11EAF598EF58 /* CreditPersonTests.swift */,
 				7C346BAFBD0CA524C5D55ED8 /* DeepLinkTests.swift */,
 				B1F40FF2DCB9BF4B18AAC7F9 /* DiaryExportTests.swift */,
 				A2A26AF46A912A9C5A4EAAF3 /* DiaryIndexTests.swift */,
@@ -1553,6 +1556,7 @@
 				503B265EF77252A4FBD12C39 /* AuditoriumTests.swift in Sources */,
 				D275D40C16930F4F0370B521 /* AuthCheckTests.swift in Sources */,
 				14EAB0ABBF8E8D59BB19D27C /* BadgeTests.swift in Sources */,
+				2BC6B73B60E0205FD12FE743 /* CreditPersonTests.swift in Sources */,
 				DABD8A52434493C4DB03C2C4 /* DeepLinkTests.swift in Sources */,
 				519E14D1CC4D9DAD0E7465CE /* DiaryExportTests.swift in Sources */,
 				413C7E5CEBB003E44E9B1994 /* DiaryIndexTests.swift in Sources */,
