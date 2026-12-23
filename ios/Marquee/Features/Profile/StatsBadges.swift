@@ -23,7 +23,27 @@ struct DiaryBadge: Identifiable {
 
     /// "21 of 30 days. 9 to go."
     var left: String {
-        let unit = switch id {
+        let (done, all) = counted
+        return "\(soFar) \((all - done).formatted()) to go."
+    }
+
+    /// "21 of 30 days."
+    var soFar: String { "\(counted.done.formatted()) of \(counted.all.formatted()) \(unit)." }
+
+    /// "9 days from your next badge"
+    var away: String {
+        let (done, all) = counted, gap = all - done
+        let unit = id == "binge" ? "titles" : unit
+        return "\(gap.formatted()) \(gap == 1 ? String(unit.dropLast()) : unit) from your next badge"
+    }
+
+    private var counted: (done: Int, all: Int) {
+        let size = isHours ? 60 : 1
+        return (max(0, current) / size, target / size)
+    }
+
+    private var unit: String {
+        switch id {
         case _ where isHours: "hours"
         case "show-critic", "critic": "ratings"
         case "binge": "in a day"
@@ -32,9 +52,6 @@ struct DiaryBadge: Identifiable {
         case _ where id.hasPrefix("streak-"): "days"
         default: "films"
         }
-        let size = isHours ? 60 : 1
-        let done = max(0, current) / size, all = target / size
-        return "\(done.formatted()) of \(all.formatted()) \(unit). \((all - done).formatted()) to go."
     }
 }
 

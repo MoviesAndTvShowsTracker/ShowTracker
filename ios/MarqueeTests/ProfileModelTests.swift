@@ -11,49 +11,57 @@ final class ProfileModelTests: XCTestCase {
         try! JSONDecoder().decode(DashboardStats.self, from: Data(json.utf8))
     }
 
-    private func fan(_ entries: [LibraryEntry]) -> [String] {
-        ProfileModel(stats: nil, entries: entries, colours: [:]).fan.map(\.title)
+    private func hand(_ entries: [LibraryEntry], _ colours: [String: UInt32] = [:]) -> [String] {
+        ProfileModel(stats: nil, entries: entries, colours: colours).hand.map(\.entry.title)
     }
 
-    func testTheFanHoldsYourFiveNewestFavourites() {
-        let entries = [entry("best", rating: 10)] + (1...7).map { entry("f\($0)", favourite: true) }
-        XCTAssertEqual(fan(entries), ["f1", "f2", "f3", "f4", "f5"])
-    }
-
-    func testAShortFanIsToppedUpWithYourBestRated() {
+    func testTheHandHoldsYourFavouritesThenYourBestRated() {
         let rated = [entry("seven", rating: 7), entry("ten", rating: 10), entry("four", rating: 4), entry("nine", rating: 9)]
-        XCTAssertEqual(fan([entry("loved", favourite: true, rating: 8)] + rated), ["loved", "ten", "nine", "seven"])
-        XCTAssertEqual(fan(rated), ["ten", "nine", "seven"])
-        XCTAssertEqual(fan((1...4).map { entry("f\($0)", favourite: true) }), ["f1", "f2", "f3", "f4"])
-        XCTAssertEqual(fan([]), [])
+        XCTAssertEqual(hand([entry("loved", favourite: true, rating: 8)] + rated), ["loved", "ten", "nine", "seven"])
+        XCTAssertEqual(hand((1...60).map { entry("f\($0)", favourite: true) }).count, 44)
+        XCTAssertEqual(hand([]), [])
     }
 
-    func testTheFanSkipsWhatHasNoPosterOrIsntSeen() {
-        XCTAssertEqual(fan([entry("bare", favourite: true, poster: ""), entry("later", rating: 10, lists: [.watchlist])]), [])
+    func testTheHandSkipsWhatHasNoPosterOrIsntSeen() {
+        XCTAssertEqual(hand([entry("bare", favourite: true, poster: ""), entry("later", rating: 10, lists: [.watchlist])]), [])
     }
 
-    func testTheRibbonRunsInColourOrder() {
-        let entries = ["blue", "red", "green", "unknown"].map { entry($0, favourite: true) }
+    func testTheHandRunsInColourOrderWithUnknownsLast() {
+        let entries = ["blue", "unknown", "red", "green"].map { entry($0, favourite: true) }
         let colours: [String: UInt32] = ["/blue.jpg": 0x2040D0, "/red.jpg": 0xD02020, "/green.jpg": 0x20A040]
+        XCTAssertEqual(hand(entries, colours), ["red", "green", "blue", "unknown"])
         let model = ProfileModel(stats: nil, entries: entries, colours: colours)
-        XCTAssertEqual(model.ribbon, [0xD02020, 0x20A040, 0x2040D0])
-        XCTAssertEqual(model.ribbon, model.ribbon.sorted { PosterColour.sortKey($0) < PosterColour.sortKey($1) })
+        XCTAssertEqual(model.hand.map(\.colour), [0xD02020, 0x20A040, 0x2040D0, nil])
+        XCTAssertEqual(model.newest, "movieblue")
     }
 
     func testThisYearInHours() {
-        let model = ProfileModel(stats: stats(#"{"year":{"totalMins":19080,"tvMins":13560,"filmMins":5520},"activity":{"streak":12},"library":{"finished":84}}"#), entries: [], colours: [:])
-        XCTAssertEqual(model.hours, 318)
-        XCTAssertEqual(model.tvShare, 0.71, accuracy: 0.005)
-        XCTAssertEqual(model.streak, 12)
-        XCTAssertEqual(model.finished, 84)
+        let model = ProfileModel(stats: stats(#"{"year":{"totalMins":19080},"overview":{"totalMins":99999}}"#), entries: [], colours: [:])
+        XCTAssertEqual(model.door, "318 hours in the house this year")
+        XCTAssertEqual(ProfileModel(stats: stats(#"{"year":{"totalMins":70}}"#), entries: [], colours: [:]).door, "1 hour in the house this year")
+        XCTAssertEqual(ProfileModel(stats: stats(#"{"year":{"totalMins":0},"overview":{"totalMins":6000}}"#), entries: [], colours: [:]).door, "100 hours in the house so far")
+    }
+
+    func testYourName() {
+        func name(_ first: String?, _ last: String?) -> String? {
+            ProfileModel.name(UserProfile(_id: .string("1"), firstName: first, lastName: last), nil)
+        }
+        XCTAssertEqual(name("Alex", "Morgan"), "Alex Morgan")
+        XCTAssertEqual(name(" Alex ", ""), "Alex")
+        XCTAssertNil(name("", nil))
+        XCTAssertEqual(ProfileModel.name(nil, AuthSession(token: "", userId: "", email: "", firstName: "Alex")), "Alex")
+    }
+
+    func testWatchingSinceYourFirstLog() {
+        XCTAssertEqual(ProfileModel(stats: stats(#"{"house":{"months":{"start":"2017-03","mins":[1]}}}"#), entries: [], colours: [:]).since, 2017)
+        XCTAssertNil(ProfileModel(stats: stats("{}"), entries: [], colours: [:]).since)
     }
 
     func testANewDiaryHasAHeadlineAndNoZeros() {
-        let model = ProfileModel(stats: stats(#"{"year":{"totalMins":0},"activity":{"streak":0},"library":{"finished":0},"tasteHeadline":"You’re just getting started"}"#), entries: [], colours: [:])
+        let model = ProfileModel(stats: stats(#"{"year":{"totalMins":0},"tasteHeadline":"You’re just getting started"}"#), entries: [], colours: [:])
         XCTAssertEqual(model.headline, "You’re just getting started")
         XCTAssertNil(model.detail)
-        XCTAssertFalse(model.hasHours)
-        XCTAssertTrue(model.counts.isEmpty)
+        XCTAssertNil(model.door)
         XCTAssertFalse(ProfileModel(stats: nil, entries: [], colours: [:]).headline.isEmpty)
     }
 

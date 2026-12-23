@@ -35,6 +35,15 @@ final class BadgeTests: XCTestCase {
         XCTAssertEqual(left("tv-24h"), "23 of 24 hours. 1 to go.")
     }
 
+    func testHowFarTheNextBadgeIs() {
+        let all = badges(#"{"overview":{"episodeCount":99,"filmCount":21,"tvMins":1380},"activity":{"longestStreak":21},"funFacts":{"biggestBinge":{"count":3}}}"#)
+        func away(_ id: String) -> String? { all.first { $0.id == id }?.away }
+        XCTAssertEqual(away("ep-100"), "1 episode from your next badge")
+        XCTAssertEqual(away("streak-30"), "9 days from your next badge")
+        XCTAssertEqual(away("tv-24h"), "1 hour from your next badge")
+        XCTAssertEqual(away("binge"), "2 titles from your next badge")
+    }
+
     func testTheNumberOnTheSeatIsShort() {
         let marks = Dictionary(uniqueKeysWithValues: BadgeCatalog.badges(from: nil).map { ($0.id, $0.mark) })
         XCTAssertEqual(marks["ep-1000"], "1k")

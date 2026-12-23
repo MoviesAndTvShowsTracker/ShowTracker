@@ -1,20 +1,24 @@
 import SwiftUI
 
-/// Your hours, a week at a time or all at once.
+/// Your nights as seats, then what they say about you.
 struct StatsView: View {
     @Environment(\.marqueeTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
     @State private var range: StatsRangeKey?
     @State private var loading = true
     @State private var failed = false
     @State private var sharing = false
+    /// The velvet has scrolled away, so the bar goes back to the page's colours.
+    @State private var pastHero = false
 
     var body: some View {
+        let ready = stats.flatMap { StatsPage.enough($0) ? $0 : nil }
         ScrollView {
-            if let stats, StatsPage.enough(stats) {
-                let key = range ?? StatsPage.opening(stats)
-                page(StatsPage(key, stats), key)
+            if let ready {
+                let key = range ?? StatsPage.opening(ready)
+                content(ready, StatsPage(key, ready), key)
             } else if stats == nil, loading {
                 waiting
             } else if stats == nil, failed {
@@ -25,83 +29,79 @@ struct StatsView: View {
         }
         .background(theme.ground)
         .navigationTitle("Stats")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        // A coloured bar is what turns the clock white too.
+        .toolbarBackground(ready != nil && !pastHero ? MarqueeTheme.velvet.ground : theme.ground, for: .navigationBar)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .toolbarColorScheme(ready != nil && !pastHero ? .dark : scheme, for: .navigationBar)
         .toolbar {
-            if let stats, StatsPage.enough(stats) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Share", systemImage: "square.and.arrow.up") { sharing = true }
-                        .disabled(StatsPage(range ?? StatsPage.opening(stats), stats).quiet)
-                }
+            if ready != nil {
+                ToolbarItem(placement: .topBarTrailing) { Button("Share", systemImage: "square.and.arrow.up") { sharing = true } }
             }
         }
         .sheet(isPresented: $sharing) {
-            if let stats { ShareCardSheet(headline: stats.tasteHeadline ?? "Your diary so far", page: StatsPage(range ?? StatsPage.opening(stats), stats)) }
+            if let stats { ShareCardSheet(headline: stats.tasteHeadline ?? "Your diary so far", page: shared(stats)) }
         }
         .task { if stats == nil || Freshness.shared.isStale("stats") { await load() } else { loading = false } }
         .refreshable { await load(refresh: true) }
     }
 
-    private func page(_ page: StatsPage, _ key: StatsRangeKey) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HouseSegments(selection: Binding { key } set: { range = $0 }, options: StatsRangeKey.allCases.map { ($0, $0.title) })
-            if failed { StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20).padding(.top, 10) }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(page.quiet ? "Nothing yet" : StatsPage.time(page.minutes))
-                    .houseText(.display)
-                    .foregroundStyle(theme.ink)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(page.since).houseText(.body).foregroundStyle(theme.muted)
-            }
-            .contentTransition(.numericText())
-            .accessibilityElement(children: .combine)
-            .padding(.top, 22)
-            if !page.quiet, page.bars.count > 1 {
-                SeatBars(items: page.bars.map { .init(label: $0.label, spoken: $0.name, value: StatsPage.short($0.mins), amount: $0.mins) }, start: page.tallest)
-                    .id(key)
-                    .padding(.top, 18)
-            }
-            ratings(page)
-            if !page.genres.isEmpty {
-                title("What you watch")
-                GenreBars(genres: page.genres)
-            }
-            if !page.takes.isEmpty {
-                title("You against everyone")
-                ForEach(page.takes) { take in TakeRow(take: take) }
-            }
+    /// What you're looking at, or everything when that has nothing in it.
+    private func shared(_ stats: DashboardStats) -> StatsPage {
+        let page = StatsPage(range ?? StatsPage.opening(stats), stats)
+        return page.quiet ? StatsPage(.all, stats) : page
+    }
+
+    private func content(_ stats: DashboardStats, _ page: StatsPage, _ key: StatsRangeKey) -> some View {
+        let entries = LibraryStore.shared.entries, taste = TasteYears(stats.house?.genres)
+        return VStack(alignment: .leading, spacing: 0) {
+            StatsHero(page: page, house: HouseNights(stats.house), range: Binding { key } set: { range = $0 }, failed: failed)
+                // Pulling down shows more velvet, not a white gap.
+                .background(alignment: .bottom) { MarqueeTheme.velvet.ground.frame(height: 2000) }
+                .environment(\.marqueeTheme, .velvet)
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { pastHero = $0 }
             if !page.shows.isEmpty {
-                title("Most watched")
-                shows(page.shows)
+                VStack(alignment: .leading, spacing: 16) {
+                    title("Most watched")
+                    shows(page.shows)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 32)
             }
+            if let race = YearRace(stats.house) { YearRaceView(race: race) }
+            if let room = TheRoom(entries, everyone: stats.house?.everyone) { TheRoomView(room: room) }
+            if let taste {
+                TasteStream(taste: taste)
+            } else if !page.genres.isEmpty {
+                VStack(alignment: .leading, spacing: 16) {
+                    title("What you watch")
+                    GenreBars(genres: page.genres)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 32)
+            }
+            if let out = WalkOuts(entries) { WalkOutsView(out: out) }
+            if let all = BackToBack(minutes: stats.overview?.totalMins ?? 0) { last(all) }
+        }
+    }
+
+    private func last(_ all: BackToBack) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(all.big).houseText(.display).foregroundStyle(MarqueeTheme.velvet.ink).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+            Text(all.line).houseText(.body).foregroundStyle(MarqueeTheme.velvet.muted).fixedSize(horizontal: false, vertical: true)
+            Button("Share your stats") { sharing = true }.buttonStyle(HousePillStyle(wide: true)).padding(.top, 14)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .padding(.top, 36)
         .padding(.bottom, 40)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The velvet runs on under the tab bar and past the end.
+        .background(alignment: .top) { MarqueeTheme.velvet.ground.frame(height: 2000) }
+        .environment(\.marqueeTheme, .velvet)
     }
 
     private func title(_ words: String) -> some View {
-        Text(words).houseText(.section).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader).padding(.top, 32).padding(.bottom, 14)
-    }
-
-    @ViewBuilder
-    private func ratings(_ page: StatsPage) -> some View {
-        if let average = page.average {
-            title("How you rate").padding(.bottom, -10)
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                SeatRow(rating: (average * 2).rounded() / 2, size: 15)
-                Text("\(average.formatted(.number.precision(.fractionLength(1)))) on average, all time").houseText(.caption).foregroundStyle(theme.muted)
-            }
-            .accessibilityElement(children: .combine)
-            SeatBars(items: page.ratings.enumerated().map { index, count in
-                let seats = Double(index + 1) / 2
-                return .init(label: index % 2 == 1 ? "\((index + 1) / 2)" : " ", spoken: SeatScale.spoken(seats),
-                             value: count.formatted(), amount: count)
-            }, start: page.ratings.indices.max { page.ratings[$0] < page.ratings[$1] }, height: 92)
-            .padding(.top, 8)
-        }
+        Text(words).houseText(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
     }
 
     private func shows(_ shows: [StatsTopShow]) -> some View {
@@ -116,8 +116,8 @@ struct StatsView: View {
                             .overlay { CachedAsyncImage(url: AppConfig.posterURL(path: show.tvPosterImage), title: show.tvTitle ?? "") }
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .padding(.bottom, 6)
-                        Text(show.tvTitle ?? "").houseText(.caption).foregroundStyle(theme.ink).lineLimit(1)
-                        Text("\(plays.formatted()) \(plays == 1 ? "episode" : "episodes")").houseText(.small).foregroundStyle(theme.muted).lineLimit(1)
+                        Text(show.tvTitle ?? "").houseText(.caption).foregroundStyle(theme.ink).lineLimit(textSize.isAccessibilitySize ? 4 : 1)
+                        Text("\(plays.formatted()) \(plays == 1 ? "episode" : "episodes")").houseText(.small).foregroundStyle(theme.muted).lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -147,39 +147,6 @@ struct StatsView: View {
             Freshness.shared.markLoaded("stats")
         } catch {
             if !Task.isCancelled { failed = true }
-        }
-    }
-}
-
-/// A title where you and everyone else disagree.
-private struct TakeRow: View {
-    @Environment(\.marqueeTheme) private var theme
-    @Environment(\.dynamicTypeSize) private var textSize
-    let take: StatsHotTake
-
-    var body: some View {
-        let mine = take.userRating ?? 0, others = take.communityRating ?? 0
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
-        MediaNavLink(id: Int(take.mediaId ?? "") ?? 0, kind: take.kind == "tv" ? .tv : .movie) {
-            layout {
-                CachedAsyncImage(url: AppConfig.posterURL(path: take.poster), title: take.title ?? "")
-                    .frame(width: 44, height: 66)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(take.title ?? "").houseText(.row).foregroundStyle(theme.ink).lineLimit(2)
-                    Text("Everyone: \(others.formatted(.number.precision(.fractionLength(1)))). You: \(mine.formatted())")
-                        .houseText(.caption).foregroundStyle(theme.muted)
-                }
-                .multilineTextAlignment(.leading)
-                if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
-                SeatRow(rating: mine)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 10)
-            .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(take.title ?? ""). Everyone gives it \(others.formatted(.number.precision(.fractionLength(1)))) out of 5. You gave it \(mine.formatted()).")
         }
     }
 }

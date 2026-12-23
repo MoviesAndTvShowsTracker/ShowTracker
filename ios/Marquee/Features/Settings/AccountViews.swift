@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct EditProfileView: View {
@@ -11,12 +12,18 @@ struct EditProfileView: View {
     @State private var problem: String?
     @State private var busy = false
     @State private var filled = false
+    @State private var picked: PhotosPickerItem?
+    @State private var photo = ProfileAvatarStore.load()
 
     var body: some View {
         let moving = ProfileEdit.needsPassword(original: oldEmail, edited: email)
-        AccountForm(title: "Name and email", button: "Save", busy: busy, ready: email.contains("@") && (!moving || !password.isEmpty)) {
+        AccountForm(title: "Your details", button: "Save", busy: busy, ready: email.contains("@") && (!moving || !password.isEmpty)) {
             await save(moving)
         } fields: {
+            PhotosPicker(selection: $picked, matching: .images) {
+                PhotoLabel(photo: photo, name: firstName)
+            }
+            .buttonStyle(PressableRowStyle())
             HouseTextField(title: "First name", text: $firstName, content: .givenName)
             HouseTextField(title: "Last name", text: $lastName, content: .familyName)
             HouseTextField(title: "Email", text: $email, problem: moving ? nil : problem, content: .emailAddress, keyboard: .emailAddress)
@@ -32,6 +39,13 @@ struct EditProfileView: View {
             lastName = auth.profile?.lastName ?? ""
             email = auth.profile?.email ?? auth.session?.email ?? ""
             oldEmail = email
+        }
+        .onChange(of: picked) {
+            Task {
+                guard let data = try? await picked?.loadTransferable(type: Data.self), let chosen = UIImage(data: data) else { return }
+                photo = chosen
+                ProfileAvatarStore.save(chosen)
+            }
         }
         .onChange(of: password) { problem = nil }
         .onChange(of: email) { problem = nil }
@@ -50,6 +64,20 @@ struct EditProfileView: View {
             Haptics.error()
             problem = error.localizedDescription
         }
+    }
+}
+
+private struct PhotoLabel: View {
+    @Environment(\.marqueeTheme) private var theme
+    let photo: UIImage?
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Avatar(photo: photo, name: name, size: 84)
+            Text(photo == nil ? "Add a photo" : "Change your photo").houseText(.row).foregroundStyle(theme.ink)
+        }
+        .contentShape(Rectangle())
     }
 }
 

@@ -1,10 +1,9 @@
-import PhotosUI
 import SwiftUI
 
 /// You: how you watch, what you love, and the way to the rest.
 struct ProfileView: View {
     @Environment(\.marqueeTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var importing = false
     @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
@@ -14,36 +13,42 @@ struct ProfileView: View {
     @State private var showStats = UITestingFixtures.startTab == "stats"
     @State private var showBadges = UITestingFixtures.startTab == "badges"
 
+    /// The stage has scrolled away, so the clock sits on the page's own colour.
+    @State private var pastStage = false
+
     private var entries: [LibraryEntry] { UITestingFixtures.emptyDiary ? [] : LibraryStore.shared.entries }
 
+    /// Nothing to show yet: still loading, or it failed.
+    private var bare: Bool { entries.isEmpty && stats == nil && (loading || failed) }
+
     var body: some View {
-        let model = ProfileModel(stats: stats, entries: entries, colours: colours)
+        let model = ProfileModel(stats: stats, entries: entries, colours: colours), stage = MarqueeTheme.stage(scheme)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    AvatarButton()
-                    Spacer()
-                    NavigationLink { SettingsView() } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(theme.ink)
-                            .frame(width: 44, height: 44)
-                            .background(theme.soft, in: Circle())
+                if bare {
+                    VStack(alignment: .leading, spacing: 0) {
+                        top(model)
+                        if loading { waiting } else {
+                            ErrorStateView(message: "Check your connection and try again.") { Task { await load() } }.padding(.horizontal, -20)
+                        }
                     }
-                    .buttonStyle(PressablePosterStyle())
-                    .accessibilityLabel("Settings")
-                }
-                .padding(.top, 8)
-                if entries.isEmpty, stats == nil, loading {
-                    waiting
-                } else if entries.isEmpty, stats == nil, failed {
-                    ErrorStateView(message: "Check your connection and try again.") { Task { await load() } }.padding(.horizontal, -20)
+                    .padding(.horizontal, 20)
                 } else {
+                    stageSection(model)
+                        // Pulling down shows more stage, not a white gap.
+                        .background(alignment: .bottom) { stage.ground.frame(height: 2000) }
+                        .environment(\.marqueeTheme, stage)
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { pastStage = $0 }
                     page(model)
                 }
             }
-            .padding(.horizontal, 20)
             .padding(.bottom, 40)
+        }
+        .overlay(alignment: .top) {
+            // Keeps the clock readable over whatever scrolls under it.
+            Color.clear.frame(height: 0)
+                .background(pastStage || bare ? theme.ground : stage.ground, ignoresSafeAreaEdges: .top)
+                .animation(MarqueeMotion.reduced, value: pastStage)
         }
         .scrollsToTop(on: .you)
         .background(theme.ground)
@@ -60,69 +65,98 @@ struct ProfileView: View {
         .refreshable { await load() }
     }
 
-    @ViewBuilder
-    private func page(_ model: ProfileModel) -> some View {
-        Text(model.headline)
-            .houseText(.title)
-            .foregroundStyle(theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, 16)
-        if let detail = entries.isEmpty ? "Log a film or an episode and this page fills up." : model.detail {
-            Text(detail).houseText(.body).foregroundStyle(theme.muted).padding(.top, 4)
-        }
-        if failed { StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20).padding(.top, 10) }
-
-        if entries.isEmpty {
-            Button("Find something to watch") { AppRouter.shared.open(.search) }
-                .buttonStyle(HousePillStyle(wide: true))
-                .padding(.top, 24)
-            Button("Have your TV Time file?") { importing = true }
-                .buttonStyle(HousePillStyle(kind: .soft, wide: true))
-                .padding(.top, 10)
-                .padding(.bottom, 14)
-                .fullScreenCover(isPresented: $importing) { ImportView() }
-        }
-        if !model.fan.isEmpty { FavouriteFan(entries: model.fan) }
-        if model.ribbon.count >= 5 {
-            Text("Your favourites, by colour")
-                .houseText(.section)
-                .foregroundStyle(theme.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, 18)
-                .padding(.bottom, 12)
-            ColourRibbon(colours: model.ribbon).transition(.opacity)
-        }
-        if model.hasHours {
-            NavigationLink { StatsView() } label: { YearCard(model: model) }
-                .buttonStyle(PressablePosterStyle())
-                .padding(.top, 20)
-        }
-        if !model.counts.isEmpty {
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                ForEach(model.counts, id: \.label) { count in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(count.value.formatted()).houseText(.title).foregroundStyle(theme.ink).monospacedDigit()
-                        Text(count.label).houseText(.caption).foregroundStyle(theme.muted)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.tint, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .accessibilityElement(children: .combine)
+    /// Who you are, how you watch, and what you love.
+    private func stageSection(_ model: ProfileModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                top(model)
+                Text(model.headline)
+                    .houseText(.title)
+                    .foregroundStyle(MarqueeTheme.stage(scheme).ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 18)
+                if let detail = entries.isEmpty ? "Log a film or an episode and this page fills up." : model.detail {
+                    Text(detail).houseText(.body).foregroundStyle(MarqueeTheme.stage(scheme).muted).padding(.top, 4)
                 }
+                if failed { StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20).padding(.top, 10) }
             }
-            .padding(.top, 10)
+            .padding(.horizontal, 20)
+            if model.hand.isEmpty {
+                Color.clear.frame(height: 28)
+            } else {
+                FavouriteStage(hand: model.hand, newest: model.newest)
+            }
         }
-        links.padding(.top, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func top(_ model: ProfileModel) -> some View {
+        HStack(spacing: 12) {
+            NavigationLink { EditProfileView() } label: { NameLabel(since: model.since) }.buttonStyle(PressableRowStyle())
+            Spacer(minLength: 0)
+            NavigationLink { SettingsView() } label: { SettingsMark() }
+                .buttonStyle(PressablePosterStyle())
+                .accessibilityLabel("Settings")
+        }
+        .padding(.top, 8)
     }
 
     @ViewBuilder
+    private func page(_ model: ProfileModel) -> some View {
+        if entries.isEmpty {
+            VStack(spacing: 10) {
+                Button("Find something to watch") { AppRouter.shared.open(.search) }
+                    .buttonStyle(HousePillStyle(wide: true))
+                Button("Have your TV Time file?") { importing = true }
+                    .buttonStyle(HousePillStyle(kind: .soft, wide: true))
+                    .fullScreenCover(isPresented: $importing) { ImportView() }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 28)
+        }
+        let then = OtherYears.items(stats?.house?.then)
+        if !then.isEmpty { OtherYearsView(items: then) }
+        let later = WatchlistEnd.films(in: entries)
+        if later.count >= 3 { WatchlistEndView(films: later).environment(\.marqueeTheme, .velvet) }
+        VStack(alignment: .leading, spacing: 32) {
+            if let door = model.door {
+                NavigationLink { StatsView() } label: { StatsDoor(title: door, house: HouseNights(stats?.house)) }
+                    .buttonStyle(PressableRowStyle())
+                    .accessibilityIdentifier("stats-door")
+            }
+            badges
+            if !entries.isEmpty { links }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 32)
+    }
+
+    private var badges: some View {
+        let all = BadgeCatalog.badges(from: stats), next = BadgeCatalog.next(all), earned = all.filter(\.earned)
+        // The last few you earned, then the one you're filling.
+        let row = Array((earned.suffix(next == nil ? 4 : 3) + [next].compactMap { $0 } + all.filter { !$0.earned && $0.id != next?.id }).prefix(textSize.isAccessibilitySize ? 3 : 4))
+        return NavigationLink { BadgesView(stats: stats) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                DoorTitle(next?.away ?? (earned.count == all.count ? "Every badge earned" : "Your first badge is one log away"))
+                Text(next.map { "\($0.title). \($0.soFar)" } ?? "\(earned.count) of \(all.count) earned")
+                    .houseText(.body).foregroundStyle(theme.muted).padding(.top, 4)
+                HStack(spacing: 0) {
+                    ForEach(row) { BadgeSeat(value: $0.mark, progress: $0.progress).frame(maxWidth: .infinity) }
+                }
+                .padding(.top, 18)
+            }
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(PressableRowStyle())
+        .accessibilityHint("Opens your badges")
+    }
+
     private var links: some View {
-        let badges = BadgeCatalog.badges(from: stats)
-        PageRow(title: "Badges", detail: "\(badges.filter(\.earned).count) of \(badges.count) earned") { BadgesView(stats: stats) }
-        if !entries.isEmpty {
+        VStack(spacing: 0) {
+            theme.line.frame(height: 1)
             PageRow(title: "Notes", detail: "Everything you've written") {
                 AppRouter.shared.diaryNotes = true
                 AppRouter.shared.open(.diary)
@@ -170,39 +204,98 @@ struct ProfileView: View {
     }
 }
 
-/// Your photo, or your initial on a seat. Tap to change it.
-private struct AvatarButton: View {
+/// A heading that leads somewhere.
+struct DoorTitle: View {
     @Environment(\.marqueeTheme) private var theme
-    @Environment(AuthStore.self) private var auth
-    @State private var picked: PhotosPickerItem?
-    @State private var image = ProfileAvatarStore.load()
+    let words: String
+    init(_ words: String) { self.words = words }
 
     var body: some View {
-        let name = auth.profile?.firstName ?? auth.session?.firstName ?? ""
-        PhotosPicker(selection: $picked, matching: .images) {
-            Group {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Text(name.isEmpty ? "Y" : name.prefix(1).uppercased())
-                        .font(.custom("Figtree-ExtraBold", fixedSize: 24))
-                        .foregroundStyle(theme.onFill)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(theme.seat)
-                }
-            }
-            .frame(width: 52, height: 52)
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 18, bottomTrailingRadius: 18, topTrailingRadius: 22, style: .continuous))
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(words).houseText(.heading).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward").font(.body.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true)
         }
-        .buttonStyle(PressablePosterStyle())
-        .accessibilityLabel("Change your photo")
-        .onChange(of: picked) {
-            Task {
-                guard let data = try? await picked?.loadTransferable(type: Data.self), let chosen = UIImage(data: data) else { return }
-                image = chosen
-                ProfileAvatarStore.save(chosen)
+        .multilineTextAlignment(.leading)
+    }
+}
+
+/// This year's seats, small. The way into Stats.
+private struct StatsDoor: View {
+    let title: String
+    let house: HouseNights?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DoorTitle(title)
+            if let house { SeatHouse(house: house, range: .year, order: .calendar, touched: .constant(nil), velvet: false).frame(height: 196).padding(.horizontal, -6) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityHint("Opens your stats")
+    }
+}
+
+private struct SettingsMark: View {
+    @Environment(\.marqueeTheme) private var theme
+
+    var body: some View {
+        Image(systemName: "gearshape.fill")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(theme.ink)
+            .frame(width: 44, height: 44)
+            .background(theme.soft, in: Circle())
+    }
+}
+
+/// Your photo and name, and how long you've been at it. Tap to change them.
+private struct NameLabel: View {
+    @Environment(\.marqueeTheme) private var theme
+    @Environment(AuthStore.self) private var auth
+    @State private var photo = ProfileAvatarStore.load()
+    let since: Int?
+
+    var body: some View {
+        let name = ProfileModel.name(auth.profile, auth.session)
+        HStack(spacing: 12) {
+            Avatar(photo: photo, name: name ?? "", size: 52)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name ?? "Add your name").houseText(.section).foregroundStyle(theme.ink)
+                if let since { Text("Watching since \(String(since))").houseText(.caption).foregroundStyle(theme.muted) }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Change your name or photo")
+        .onAppear { photo = ProfileAvatarStore.load() }
+    }
+}
+
+/// Your photo, or your initial on a seat.
+struct Avatar: View {
+    @Environment(\.marqueeTheme) private var theme
+    let photo: UIImage?
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else {
+                Text(name.isEmpty ? "Y" : name.prefix(1).uppercased())
+                    .font(.custom("Figtree-ExtraBold", fixedSize: size * 0.46))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.seat)
             }
         }
+        .frame(width: size, height: size)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: size * 0.42, bottomLeadingRadius: size * 0.34, bottomTrailingRadius: size * 0.34, topTrailingRadius: size * 0.42, style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 

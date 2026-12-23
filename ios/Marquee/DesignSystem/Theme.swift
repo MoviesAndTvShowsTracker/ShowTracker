@@ -56,6 +56,31 @@ struct MarqueeTheme {
         tint: Color(hex: 0x571527)
     )
 
+    /// The dark red room itself, the same day and night. For a whole section, never a card.
+    static let velvet = MarqueeTheme(
+        ground: Color(hex: 0x6B1230),
+        soft: Color(hex: 0x832D42),
+        line: Color(hex: 0x8D3A4E),
+        ink: Color(hex: 0xFFFFFF),
+        muted: Color(hex: 0xF3C3B8),
+        fill: Color(hex: 0xFFB8A0),
+        onFill: Color(hex: 0x3D0A1B),
+        seat: Color(hex: 0xFF5C43),
+        seatOff: Color(hex: 0x832D42),
+        tint: Color(hex: 0x7D2341)
+    )
+
+    /// The lit stage at the top of You.
+    static func stage(_ scheme: ColorScheme) -> MarqueeTheme {
+        let base = resolve(colorScheme: scheme)
+        return MarqueeTheme(
+            ground: Color(hex: scheme == .dark ? 0x571527 : 0xFFB8A0),
+            soft: Color(hex: scheme == .dark ? 0x6A2A3C : 0xF0A590),
+            line: base.line, ink: Color(hex: scheme == .dark ? 0xFFEEE7 : 0x3D0A1B), muted: Color(hex: scheme == .dark ? 0xE3BDB8 : 0x5E2632),
+            fill: base.fill, onFill: base.onFill, seat: base.seat, seatOff: base.seatOff, tint: base.tint
+        )
+    }
+
     static func resolve(colorScheme: ColorScheme) -> MarqueeTheme {
         colorScheme == .dark ? night : day
     }

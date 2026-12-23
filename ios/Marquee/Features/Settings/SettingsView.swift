@@ -60,7 +60,7 @@ struct SettingsView: View {
                     } label: { SettingsRow("Clear searches and saved pictures", "clock.arrow.circlepath", leads: false) }
                 }
                 SettingsGroup(title: "Account") {
-                    NavigationLink { EditProfileView() } label: { SettingsRow("Name and email", "person") }
+                    NavigationLink { EditProfileView() } label: { SettingsRow("Name, photo and email", "person") }
                     NavigationLink { ChangePasswordView() } label: { SettingsRow("Password", "lock") }
                 }
                 SettingsGroup(title: "Marquee") {

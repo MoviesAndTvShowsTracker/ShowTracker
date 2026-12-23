@@ -16,7 +16,7 @@ final class SettingsTests: XCTestCase {
     func testEveryPageOpensAndComesBack() {
         shot("set-1")
         for (row, page) in [("Your streaming services", "Services"), ("Export everything", "Export"),
-                            ("Name and email", "Name and email"), ("Password", "Password"), ("Credits", "Credits")] {
+                            ("Name, photo and email", "Your details"), ("Password", "Password"), ("Credits", "Credits")] {
             let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
             for _ in 0..<4 where !button.isHittable || button.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
             if row == "Credits" { shot("set-2") }

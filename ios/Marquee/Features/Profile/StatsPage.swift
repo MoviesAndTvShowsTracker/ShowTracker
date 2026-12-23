@@ -2,13 +2,6 @@ import Foundation
 
 /// One range of your stats, ready to draw.
 struct StatsPage {
-    struct Bar: Equatable {
-        let label: String
-        /// The label said in full: "January", "the 1st to 7th".
-        let name: String
-        let mins: Int
-    }
-
     struct Genre: Equatable {
         let name: String
         let percent: Int
@@ -18,39 +11,19 @@ struct StatsPage {
     let minutes: Int
     let quiet: Bool
     let since: String
-    let bars: [Bar]
     let genres: [Genre]
-    let takes: [StatsHotTake]
     let shows: [StatsTopShow]
     let films: [StatsRangeFilm]
-    /// How many of each half seat, from 0.5 to 5. All time.
-    let ratings: [Int]
-
-    var tallest: Int? { bars.indices.filter { bars[$0].mins > 0 }.max { bars[$0].mins < bars[$1].mins } }
-
-    var average: Double? {
-        let count = ratings.reduce(0, +)
-        return count == 0 ? nil : Double(zip(ratings, 1...).map { $0 * $1 }.reduce(0, +)) / Double(count) / 2
-    }
 
     init(_ key: StatsRangeKey, _ stats: DashboardStats) {
         let range = stats.ranges?[key]
-        let buckets = range?.trend?.buckets ?? []
         self.key = key
         minutes = range?.totals?.totalMins ?? 0
         quiet = range?.isQuiet ?? true
-        since = Self.since(key, start: range?.start, firstYear: buckets.first?.key?.prefix(4).description)
-        bars = Self.bars(buckets, unit: range?.trend?.unit, grouped: key == .month)
+        since = Self.since(key, start: range?.start, firstYear: range?.trend?.buckets?.first?.key?.prefix(4).description)
         genres = Self.genres(range)
-        takes = Array((range?.hotTakes ?? []).prefix(3))
         shows = Array((range?.topShows ?? []).prefix(3))
         films = range?.films ?? []
-        var counts = [Int](repeating: 0, count: 10)
-        for bucket in (stats.films?.ratingDistribution ?? []) + (stats.tv?.ratingDistribution ?? []) {
-            let seat = Int(((bucket.stars ?? 0) * 2).rounded())
-            if (1...10).contains(seat) { counts[seat - 1] += bucket.count ?? 0 }
-        }
-        ratings = counts
     }
 
     /// Year, or everything when this year has nothing yet.
@@ -72,6 +45,18 @@ struct StatsPage {
 
     static func short(_ minutes: Int) -> String { minutes < 60 ? "\(minutes) min" : "\(amount(minutes)) h" }
 
+    /// "94 hours", for a headline.
+    static func whole(_ minutes: Int) -> String {
+        let hours = Int((Double(minutes) / 60).rounded())
+        return "\(hours.formatted()) \(hours == 1 ? "hour" : "hours")"
+    }
+
+    /// One night: "2 h 5 min".
+    static func length(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        return hours == 0 ? "\(rest) min" : rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+
     /// Whole hours from ten up, one decimal below.
     private static func amount(_ minutes: Int) -> String {
         let hours = Double(minutes) / 60
@@ -89,26 +74,6 @@ struct StatsPage {
     }
 
     // MARK: - Numbers
-
-    private static func bars(_ buckets: [StatsRangeBucket], unit: String?, grouped: Bool) -> [Bar] {
-        if grouped {
-            // Thirty-one bars are too thin to tap, so a month reads as weeks.
-            return stride(from: 0, to: buckets.count, by: 7).map { first in
-                let days = buckets[first..<min(first + 7, buckets.count)]
-                let label = days.count == 1 ? "\(first + 1)" : "\(first + 1)–\(first + days.count)"
-                return Bar(label: label, name: label, mins: days.reduce(0) { $0 + $1.totalMins })
-            }
-        }
-        // shortcut: only the last 16 years fit, scroll the chart if anyone's diary is longer.
-        return buckets.suffix(unit == "year" ? 16 : 31).map { bucket in
-            let key = bucket.key ?? "", label = bucket.label ?? ""
-            return switch unit {
-            case "month": Bar(label: String(label.prefix(1)), name: StatsDates.date(fromKey: key + "-01")?.formatted(.dateTime.month(.wide)) ?? label, mins: bucket.totalMins)
-            case "year": Bar(label: label, name: key, mins: bucket.totalMins)
-            default: Bar(label: String(label.prefix(1)), name: StatsDates.date(fromKey: key)?.formatted(.dateTime.weekday(.wide)) ?? label, mins: bucket.totalMins)
-            }
-        }
-    }
 
     /// The server splits TV and films; put them back together by how long you spent on each.
     private static func genres(_ range: StatsRange?) -> [Genre] {

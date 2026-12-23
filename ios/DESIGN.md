@@ -20,6 +20,9 @@ Native SwiftUI, iOS 26 and later. The web app has its own look.
 | `seatOff` | `#F5DFDC` | `#54202E` | Unlit seats, empty progress |
 | `tint` | `#FFE3D9` | `#571527` | One highlighted card per screen |
 
+**Rooms.** You opens on `.stage(scheme)`: apricot by day, velvet by night. The top of Stats, the end of the watchlist and
+the last line of Stats use `.velvet` at any hour. A room is a whole section, edge to edge, with its own ink. Never a card.
+
 First-day screens use `RoomColours`: apricot by day, velvet by night. No second accent, decorative gradients, glows or tinted posters.
 
 ## Type (`.houseText(role)`, Figtree)
@@ -48,6 +51,17 @@ Numbers that change in place use `.monospacedDigit()`. System fonts are for SF S
 
 The new state is saved and tappable before the animation starts. Everything can be interrupted. Nothing loops, and nothing
 moves that the person didn't cause, except launch and the import.
+
+**Things you push.** `Glide` holds one moving number: it follows the finger, keeps the speed you let go with, and can be
+caught mid-flight. The favourites and their colour ribbon use it. `SidewaysPan` is the only sideways drag:
+it waits until the finger has clearly gone sideways, so the page still scrolls. Don't write another.
+
+## Pictures made of numbers
+
+- One seat is one night or one month. Brighter means longer. The same seats move when you sort them; they never fade out and back.
+- The heading says the finding ("40 hours ahead of last year"), the picture proves it, and touching it changes the heading.
+- Draw many seats in one `Canvas`, never as hundreds of views. Give VoiceOver one adjustable element.
+- A section with too little behind it isn't shown. A day over 18 hours or 30 logs is an import: it counts in totals, never as a record.
 
 ## Touch (`Haptics`)
 

@@ -24,28 +24,10 @@ final class StatsPageTests: XCTestCase {
         XCTAssertEqual(StatsPage.short(40), "40 min")
     }
 
-    func testAMonthOfDaysBecomesWeeks() {
-        let days = (1...30).map { bucket(String(format: "2026-11-%02d", $0), "\($0)", 60) }.joined(separator: ",")
-        let page = page(.month, #"{"start":"2026-11-01","totals":{"totalMins":1800,"episodePlays":30},"trend":{"unit":"day","buckets":[\#(days)]}}"#)
-        XCTAssertEqual(page.bars.map(\.label), ["1–7", "8–14", "15–21", "22–28", "29–30"])
-        XCTAssertEqual(page.bars.map(\.mins), [420, 420, 420, 420, 120])
-        XCTAssertEqual(page.since, "in November")
-    }
-
-    func testTheTallestBarIsChosenFirst() {
-        let page = page(.year, #"{"start":"2026-01-01","totals":{"totalMins":300,"filmPlays":3},"trend":{"unit":"month","buckets":[\#(bucket("2026-01", "Jan", 60)),\#(bucket("2026-02", "Feb", 180)),\#(bucket("2026-03", "Mar", 60))]}}"#)
-        XCTAssertEqual(page.tallest, 1)
-        XCTAssertEqual(page.since, "in 2026")
-        XCTAssertEqual(page.bars.map(\.label), ["J", "F", "M"])
-        XCTAssertEqual(page.bars.map(\.name), ["January", "February", "March"])
-    }
-
-    func testAllTimeCountsFromYourFirstYearAndKeepsTheLastSixteen() {
+    func testAllTimeCountsFromYourFirstYear() {
         let years = (1990...2026).map { bucket("\($0)", "’\($0 % 100)", 60) }.joined(separator: ",")
         let page = page(.all, #"{"totals":{"totalMins":2220,"filmPlays":3},"trend":{"unit":"year","buckets":[\#(years)]}}"#)
         XCTAssertEqual(page.since, "since 1990")
-        XCTAssertEqual(page.bars.count, 16)
-        XCTAssertEqual(page.bars.last?.name, "2026")
     }
 
     func testGenresAreWeighedByHours() {
@@ -54,18 +36,9 @@ final class StatsPageTests: XCTestCase {
         XCTAssertEqual(page.genres.map(\.percent), [50, 30, 20])
     }
 
-    func testRatingsAddFilmsAndShowsTogether() {
-        let page = page(.year, #"{"totals":{"filmPlays":3}}"#, rest: #","films":{"ratingDistribution":[{"stars":4,"count":2},{"stars":5,"count":1}]},"tv":{"ratingDistribution":[{"stars":5,"count":1}]}"#)
-        XCTAssertEqual(page.ratings.count, 10)
-        XCTAssertEqual(page.ratings[7], 2)
-        XCTAssertEqual(page.ratings[9], 2)
-        XCTAssertEqual(page.average, 4.5)
-    }
-
     func testAQuietRangeSaysSo() {
         let page = page(.week, #"{"totals":{"totalMins":0,"episodePlays":0,"filmPlays":0},"trend":{"buckets":[]}}"#)
         XCTAssertTrue(page.quiet)
-        XCTAssertNil(page.average)
     }
 
     func testItOpensOnYearUnlessThatIsQuiet() {
