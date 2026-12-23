@@ -52,6 +52,7 @@ struct HomeView: View {
             .padding(.vertical, 16)
             .padding(.bottom, 28)
         }
+        .scrollsToTop(on: .home)
         .marqueeCanvas()
         .marqueeLandingChrome()
         .overlay(alignment: .bottom) {

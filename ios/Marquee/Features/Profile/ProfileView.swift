@@ -60,6 +60,7 @@ struct ProfileView: View {
             }
             .padding(.vertical, 16)
         }
+        .scrollsToTop(on: .you)
         .marqueeCanvas()
         .navigationTitle("You")
         .toolbar {

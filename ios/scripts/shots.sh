@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 DEV=${DEV:-booted}
 OUT=${OUT:-/tmp/marquee-shots}
 DD=${DD:-$HOME/Library/Developer/Xcode/DerivedData/Marquee-shots}
-SCREENS=${SCREENS:-home films tv search you stats}
+SCREENS=${SCREENS:-home library diary search you stats}
 APP=com.jimil.marquee
 
 xcodebuild -project Marquee.xcodeproj -scheme Marquee -configuration Debug \

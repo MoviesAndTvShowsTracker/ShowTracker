@@ -11,15 +11,19 @@ struct MarqueeApp: App {
             RootView()
                 .environment(auth)
                 .environment(preferences)
+                .environment(AppRouter.shared)
                 .marqueeTheme()
                 .preferredColorScheme(preferences.appearance.colorScheme)
                 .onAppear { GoogleAuth.configure() }
                 .onOpenURL { url in
-                    _ = GoogleAuth.handle(url)
+                    if GoogleAuth.handle(url) { return }
+                    if let link = DeepLink(url: url) { AppRouter.shared.open(link) }
                 }
                 .onChange(of: auth.isAuthenticated) { _, isAuth in
                     if isAuth {
                         PushRegistration.syncIfAuthorized()
+                    } else {
+                        AppRouter.shared.reset()
                     }
                 }
         }

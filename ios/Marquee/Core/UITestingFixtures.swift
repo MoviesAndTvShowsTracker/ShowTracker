@@ -27,7 +27,7 @@ enum UITestingFixtures {
 
     /// `-previewViaSearch` wraps the preview detail under a searchable nav stack
     /// so chrome inherits the same safe-area quirks as Search → movie/TV.
-    /// `-startTab=films|tv|search|you|stats` opens that screen (DEBUG screenshots).
+    /// `-startTab=home|library|diary|search|you|stats` opens that screen (DEBUG screenshots).
     /// `-emptyDiary` shows Home and You as a brand-new user sees them (DEBUG screenshots).
     static var emptyDiary: Bool {
         #if DEBUG

@@ -1,22 +1,16 @@
 import SwiftUI
 
-enum AppTab: Hashable {
-    case home, films, tv, search, you
-}
-
 struct MainTabView: View {
     @Environment(\.marqueeTheme) private var theme
-    @State private var tab: AppTab = {
-        switch UITestingFixtures.startTab {
-        case "films": .films
-        case "tv": .tv
-        case "search": .search
-        case "you", "stats": .you
-        default: .home
-        }
-    }()
-    @State private var searchFocusToken = 0
+    @Environment(AppRouter.self) private var router
     @Namespace private var posterNamespace
+
+    init() {
+        // The system tab bar has no SwiftUI way to set its label font.
+        if let font = UIFont(name: HouseText.small.fontName(bold: false), size: 11) {
+            UITabBarItem.appearance().setTitleTextAttributes([.font: font], for: .normal)
+        }
+    }
 
     var body: some View {
         #if DEBUG || PERF
@@ -27,24 +21,28 @@ struct MainTabView: View {
     }
 
     private var tabs: some View {
-        TabView(selection: tabBinding) {
+        TabView(selection: selection) {
             Tab("Home", systemImage: "house.fill", value: .home) {
-                NavigationStack { HomeView() }
+                stack(.home) { HomeView() }
             }
-            Tab("Films", systemImage: "film.fill", value: .films) {
-                NavigationStack { FilmsLandingView() }
+            Tab("Library", systemImage: "square.grid.2x2.fill", value: .library) {
+                stack(.library) {
+                    TVLibraryView(initialTab: router.libraryList == .paused ? .stopped : .watching)
+                        .id(router.libraryList)
+                }
             }
-            Tab("TV", systemImage: "tv.fill", value: .tv) {
-                NavigationStack { TVLandingView() }
+            Tab("Diary", systemImage: "calendar", value: .diary) {
+                stack(.diary) { DiaryActivityView() }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
-                NavigationStack { SearchView(focusToken: $searchFocusToken) }
+                stack(.search) { SearchView(focusToken: router.toTop[.search, default: 0]) }
             }
             Tab("You", systemImage: "person.fill", value: .you) {
-                NavigationStack { ProfileView() }
+                stack(.you) { ProfileView() }
             }
         }
-        .tint(theme.accent)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tint(theme.fill)
         .environment(\.marqueePosterNamespace, posterNamespace)
         .onAppear {
             Haptics.prepare()
@@ -53,21 +51,28 @@ struct MainTabView: View {
         }
         // Poster badges and long-press menus everywhere read these; keep them current.
         // Cheap when nothing changed (304 / skipped while fresh).
-        .task(id: tab) {
+        .task(id: router.tab) {
             async let films: Void = FilmDiaryIndex.shared.refresh()
             async let shows: Void = TVDiaryIndex.shared.refresh()
             _ = await (films, shows)
         }
     }
 
-    private var tabBinding: Binding<AppTab> {
+    private func stack(_ tab: AppTab, @ViewBuilder root: () -> some View) -> some View {
+        let path = Binding(
+            get: { router.paths[tab] ?? NavigationPath() },
+            set: { router.paths[tab] = $0 }
+        )
+        return NavigationStack(path: path) {
+            root().titleDestinations()
+        }
+    }
+
+    private var selection: Binding<AppTab> {
         Binding(
-            get: { tab },
+            get: { router.tab },
             set: { newValue in
-                if newValue == tab, newValue == .search {
-                    searchFocusToken += 1
-                }
-                tab = newValue
+                if newValue == router.tab { router.reselect(newValue) } else { router.tab = newValue }
             }
         )
     }

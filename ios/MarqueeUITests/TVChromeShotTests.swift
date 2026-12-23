@@ -10,8 +10,8 @@ final class TVChromeShotTests: XCTestCase {
             app.buttons["Start your diary"].tap()
         }
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
-        let tv = app.tabBars.buttons["TV"]
-        if tv.waitForExistence(timeout: 4) { tv.tap() } else { app.buttons["TV"].firstMatch.tap() }
+        app.tabBars.buttons["Search"].tap()
+        app.buttons["Browse TV"].tap()
         sleep(2)
         shot("tv-top")
         app.swipeUp()

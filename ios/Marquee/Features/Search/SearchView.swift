@@ -3,7 +3,7 @@ import SwiftUI
 struct SearchView: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding var focusToken: Int
+    let focusToken: Int
 
     @State private var query = ""
     @State private var scope: TMDBService.SearchType = .multi
@@ -157,7 +157,7 @@ struct SearchView: View {
 
     private func browseTile(_ title: String, systemImage: String, kind: MediaKind) -> some View {
         NavigationLink {
-            MediaBrowseView(kind: kind)
+            if kind == .movie { FilmsLandingView() } else { TVLandingView() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)

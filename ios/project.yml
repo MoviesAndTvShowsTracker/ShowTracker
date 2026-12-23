@@ -82,6 +82,10 @@ targets:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes:
               - com.googleusercontent.apps.375100697427-dk86bn82i5edmfd1m82u1uc05o2dq3h5
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: com.jimil.marquee
+            CFBundleURLSchemes:
+              - marquee
   MarqueeWidgets:
     type: app-extension
     platform: iOS

@@ -30,6 +30,16 @@
 				<string>com.googleusercontent.apps.375100697427-dk86bn82i5edmfd1m82u1uc05o2dq3h5</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.jimil.marquee</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>marquee</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>

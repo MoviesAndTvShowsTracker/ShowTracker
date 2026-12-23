@@ -19,7 +19,8 @@ final class ScreenWalkthroughTests: XCTestCase {
         sleep(2)
         shot("03-home")
 
-        tapTab(app, "Films")
+        tapTab(app, "Search")
+        app.buttons["Browse films"].tap()
         sleep(2)
         shot("04-films")
         tapFirstPoster(app)
@@ -30,8 +31,9 @@ final class ScreenWalkthroughTests: XCTestCase {
         shot("05b-film-detail-scrolled")
         openPersonFilmography(app, prefix: "05c")
         swipeBack(app)
+        swipeBack(app)
 
-        tapTab(app, "TV")
+        app.buttons["Browse TV"].tap()
         sleep(2)
         shot("06-tv")
 
@@ -42,6 +44,14 @@ final class ScreenWalkthroughTests: XCTestCase {
         sleep(1)
         shot("08-tv-detail-scrolled")
         swipeBack(app)
+        swipeBack(app)
+
+        tapTab(app, "Library")
+        sleep(2)
+        shot("08b-library")
+        tapTab(app, "Diary")
+        sleep(2)
+        shot("08c-diary")
 
         tapTab(app, "Search")
         sleep(1)
@@ -81,7 +91,7 @@ final class ScreenWalkthroughTests: XCTestCase {
         for button in cells.prefix(16) {
             let label = button.label
             if label.isEmpty { continue }
-            if ["Home", "Films", "TV", "Search", "You", "Back", "Your TV library"].contains(label) { continue }
+            if ["Home", "Library", "Diary", "Search", "You", "Back", "Your TV library"].contains(label) { continue }
             if label.contains("Watching") { continue }
             if button.isHittable {
                 button.tap()
