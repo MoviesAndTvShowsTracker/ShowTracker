@@ -5,7 +5,6 @@ struct ShowActionsSheet: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     let title: String
-    let link: URL
     let actions: [ShowAction]
     let run: (ShowAction) -> Void
     @State private var height: CGFloat = 440
@@ -19,14 +18,10 @@ struct ShowActionsSheet: View {
                     .padding(.bottom, 8)
                 ForEach(actions, id: \.self) { action in
                     Rectangle().fill(theme.line).frame(height: 1)
-                    if action == .share {
-                        ShareLink(item: link, message: Text(title)) { row(action) }
-                    } else {
-                        Button {
-                            dismiss()
-                            run(action)
-                        } label: { row(action) }
-                    }
+                    Button {
+                        dismiss()
+                        run(action)
+                    } label: { row(action) }
                 }
             }
             .buttonStyle(.plain)

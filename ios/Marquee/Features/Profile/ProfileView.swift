@@ -7,6 +7,7 @@ struct ProfileView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var phase
     @State private var importing = false
+    @State private var sharing: SharePicture?
     @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
     @State private var colours: [String: UInt32] = [:]
     @State private var loading = true
@@ -69,6 +70,7 @@ struct ProfileView: View {
         // Left open overnight, it comes back to today.
         .onChange(of: phase) { if phase == .active, Freshness.shared.isStale("you") { Task { await load() } } }
         .refreshable { await load() }
+        .sheet(item: $sharing) { ShareSheet(picture: $0) }
     }
 
     /// Who you are, how you watch, and what you love.
@@ -101,7 +103,12 @@ struct ProfileView: View {
         HStack(spacing: 12) {
             NavigationLink { EditProfileView() } label: { NameLabel(since: model.since) }.buttonStyle(PressableRowStyle())
             Spacer(minLength: 0)
-            NavigationLink { SettingsView() } label: { SettingsMark() }
+            if !model.hand.isEmpty {
+                Button { sharing = .favourites(entries) } label: { RoundMark(symbol: "square.and.arrow.up") }
+                    .buttonStyle(PressablePosterStyle())
+                    .accessibilityLabel("Share your favourites")
+            }
+            NavigationLink { SettingsView() } label: { RoundMark(symbol: "gearshape.fill") }
                 .buttonStyle(PressablePosterStyle())
                 .accessibilityLabel("Settings")
         }
@@ -244,11 +251,12 @@ private struct StatsDoor: View {
     }
 }
 
-private struct SettingsMark: View {
+private struct RoundMark: View {
     @Environment(\.marqueeTheme) private var theme
+    let symbol: String
 
     var body: some View {
-        Image(systemName: "gearshape.fill")
+        Image(systemName: symbol)
             .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(theme.ink)
             .frame(width: 44, height: 44)

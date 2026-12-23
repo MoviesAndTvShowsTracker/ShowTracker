@@ -41,7 +41,7 @@ extension ShowChange {
 @Observable
 final class ShowModel {
     enum Sheet: Identifiable, Hashable {
-        case new(TVEpisode, pickDay: Bool), edit(TVEpisode), rateShow, actions
+        case new(TVEpisode, pickDay: Bool), edit(TVEpisode), rateShow, actions, share
         /// You're both on this one: did you watch it together?
         case who(TVEpisode)
 
@@ -51,6 +51,7 @@ final class ShowModel {
             case .edit(let ep): "edit-\(ep.diaryKey)"
             case .rateShow: "show"
             case .actions: "actions"
+            case .share: "share"
             case .who(let ep): "who-\(ep.diaryKey)"
             }
         }
@@ -164,6 +165,21 @@ final class ShowModel {
     func isDone(_ season: Int) -> Bool {
         guard let info = seasons.first(where: { $0.number == season }), info.episodeCount > 0 else { return false }
         return watched(in: season) >= info.episodeCount
+    }
+
+    /// The season you're looking at, as a picture to share.
+    var picture: SharePicture {
+        // The show's own numbers when we have them: some seasons don't start at 1.
+        let count = seasons.first { $0.number == season }?.episodeCount ?? 0
+        let keys = episodes[season]?.map(\.diaryKey) ?? (count > 0 ? (1...count).map { "\(season)-\($0)" } : [])
+        return .season(showId: tvId, title: detail?.displayTitle ?? "", number: season, episodes: keys, watched: log.watched, posterPath: detail?.poster_path,
+                       with: shared?.theirs.map { (pair.name, Set($0.seen)) })
+    }
+
+    func shareFinished() {
+        if let finished { choose(finished) }
+        toast = nil
+        sheet = .share
     }
 
     // MARK: - Loading
@@ -335,7 +351,7 @@ final class ShowModel {
             else if let done { "Season \(done) finished" }
             else if new.count > 1 { "\(new.count) episodes logged" }
             else { "Episode \(first.episode_number) logged" }
-        let toast = UndoToast(title: what)
+        let toast = UndoToast(title: what, action: done == nil ? nil : "Share")
         self.toast = toast
 
         if let both {
@@ -528,7 +544,7 @@ final class ShowModel {
         case .pause, .resume: await pause(action == .pause)
         case .favourite(let on): await favourite(on)
         case .watchlist(let on): await watchlist(on)
-        case .share: break
+        case .share: sheet = .share
         }
     }
 

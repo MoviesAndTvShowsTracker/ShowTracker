@@ -92,7 +92,7 @@ struct SeatHouse: View {
 
     // MARK: - Drawing
 
-    private static let onVelvet: [Color] = [0x9C3049, 0xC23A45, 0xFF5C43, 0xFF9A80, 0xFFD9CB].map { Color(hex: $0) }
+    static let onVelvet: [Color] = [0x9C3049, 0xC23A45, 0xFF5C43, 0xFF9A80, 0xFFD9CB].map { Color(hex: $0) }
     private static let onPaper: [Color] = [0xF6B9AB, 0xEE8A76, 0xD8412F, 0xA3263A, 0x6B1230].map { Color(hex: $0) }
 
     private func draw(_ context: inout GraphicsContext, _ now: TimeInterval) {
@@ -122,7 +122,7 @@ struct SeatHouse: View {
         }
     }
 
-    private static func seat(_ box: CGRect) -> Path {
+    static func seat(_ box: CGRect) -> Path {
         let top = min(box.width * 0.42, box.height / 2), foot = min(box.width * 0.26, box.height / 2)
         return Path(roundedRect: box, cornerRadii: RectangleCornerRadii(topLeading: top, bottomLeading: foot, bottomTrailing: foot, topTrailing: top))
     }

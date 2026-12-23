@@ -25,7 +25,7 @@ struct MovieDetailView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: URL(string: "https://www.themoviedb.org/movie/\(movieId)")!, message: Text(name))
+                Button("Share", systemImage: "square.and.arrow.up") { model.sheet = .share }.disabled(model.detail == nil)
             }
         }
         .undoBar($model.toast, action: { model.rateLast() }) { await model.undoLast() }
@@ -107,6 +107,12 @@ struct MovieDetailView: View {
     private func sheet(_ sheet: FilmModel.Sheet) -> some View {
         let subject = LogDetailsSubject(title: name, subtitle: model.detail?.year, posterPath: model.detail?.poster_path)
         switch sheet {
+        case .share:
+            let rated = model.plays.first { $0.stars > 0 }
+            ShareSheet(picture: .film(
+                id: movieId, title: name, facts: model.detail.map(facts) ?? "", posterPath: model.detail?.poster_path, count: model.count,
+                stars: rated?.stars, date: (rated ?? model.plays.first)?.date
+            ))
         case .new(let pickDay):
             LogDetailsSheet(subject: subject, mode: .new, showsRating: true, calendarOpen: pickDay) { try await model.add($0) }
         case .edit(let play):

@@ -136,10 +136,12 @@ struct ShareRow: View {
 }
 
 extension PairShow {
-    /// Shows you're in the middle of, latest first. The ones you could share.
+    /// Every show you've started, the ones you could share: watching, then on hold, then finished. Latest first in each.
     static func mine(_ entries: [LibraryEntry]) -> [PairShow] {
-        entries.filter { $0.kind == .tv && $0.lists.contains(.watching) }
-            .sorted { ($0.activityAt ?? .distantPast) > ($1.activityAt ?? .distantPast) }
+        let shows = entries.filter { $0.kind == .tv }.sorted { ($0.activityAt ?? .distantPast) > ($1.activityAt ?? .distantPast) }
+        let watching = shows.filter { $0.lists.contains(.watching) }, paused = shows.filter { $0.lists.contains(.paused) }
+        let finished = shows.filter { $0.lists.contains(.watched) && $0.lists.isDisjoint(with: [.watching, .paused]) }
+        return (watching + paused + finished)
             .map { PairShow(tvId: $0.id, title: $0.title, poster: $0.posterPath) }
     }
 }

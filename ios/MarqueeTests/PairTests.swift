@@ -15,6 +15,26 @@ final class PairTests: XCTestCase {
         MarkEpisodeBody(tvId: id, seasonNumber: 1, episodeNumber: episode, runtimeMinutes: nil, episodeName: nil, tvTitle: nil, tvPosterImage: nil)
     }
 
+    // MARK: What you could share
+
+    func testYouCanShareAnyShowYouveStarted() {
+        func entry(_ id: String, _ lists: Set<LibraryList>, kind: LibraryEntry.Kind = .tv, days: Double = 0) -> LibraryEntry {
+            LibraryEntry(kind: kind, id: id, title: "Show \(id)", posterPath: nil, year: nil, rating: nil, lists: lists,
+                         activityAt: Date(timeIntervalSince1970: 1e9 + days * 86400), watched: 1, aired: 9)
+        }
+        let entries = [entry("done", [.watched], days: 9), entry("held", [.paused], days: 8), entry("old", [.watching], days: 1),
+                       entry("new", [.watching, .watched], days: 2), entry("later", [.watchlist]), entry("film", [.watched], kind: .movie)]
+        XCTAssertEqual(PairShow.mine(entries).map(\.tvId), ["new", "old", "held", "done"])
+        XCTAssertEqual(PairShow.mine([entry("held", [.paused, .favourites])]).count, 1, "nothing on the go is no reason to be stuck")
+    }
+
+    func testFindingAShowInABigLibrary() {
+        let many = (1...40).map { show(0, 0, id: "\($0)") }
+        XCTAssertEqual(ShowPicker.find(" ", in: many).count, 12)
+        XCTAssertEqual(ShowPicker.find("show 37", in: many).map(\.tvId), ["37"])
+        XCTAssertTrue(ShowPicker.find("nothing", in: many).isEmpty)
+    }
+
     // MARK: Who's ahead
 
     func testWhosAhead() {
