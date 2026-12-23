@@ -7,48 +7,23 @@ struct MovieDetailView: View {
     let movieId: Int
 
     @State private var model: FilmModel
-    @State private var fold = HeaderFold()
-    @State private var barHeight: CGFloat = 0
 
     init(movieId: Int) {
         self.movieId = movieId
         _model = State(initialValue: FilmModel(id: movieId))
     }
 
-    private var entry: LibraryEntry? { LibraryStore.shared.entries.first { $0.kind == .movie && $0.id == String(movieId) } }
+    private var entry: LibraryEntry? { LibraryStore.shared.entry(LibraryEntry.key(.movie, String(movieId))) }
     private var name: String { model.detail?.displayTitle ?? entry?.title ?? " " }
     private var unreleased: Bool { FilmPageLogic.isUnreleased(model.detail?.release_date, today: .now, calendar: .current) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Color.clear
-                    .frame(height: 340)
-                    .overlay { TitleArtImage(title: .film(movieId), name: "", posterPath: model.detail?.poster_path ?? entry?.posterPath, size: "w1280") }
-                    .clipped()
-                    .accessibilityHidden(true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fold.limit = $0 - barHeight }
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 28)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        PicturePage(title: name, height: 340, refresh: { await model.load() }) {
+            TitleArtImage(title: .film(movieId), name: "", posterPath: model.detail?.poster_path ?? entry?.posterPath, size: "w1280")
+        } content: {
+            content
         }
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectHidden(true, for: .top)
-        .ignoresSafeArea(edges: .top)
-        .refreshable { await model.load() }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in fold.scrolled(to: y) }
-        .overlay(alignment: .top) {
-            FoldedBarGround(fold: fold).frame(height: barHeight).ignoresSafeArea(edges: .top).allowsHitTesting(false)
-        }
-        .background(theme.ground.ignoresSafeArea())
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) { FoldedTitle(title: name, fold: fold) }
             ToolbarItem(placement: .topBarTrailing) {
                 ShareLink(item: URL(string: "https://www.themoviedb.org/movie/\(movieId)")!, message: Text(name))
             }

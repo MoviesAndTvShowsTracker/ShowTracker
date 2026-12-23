@@ -15,11 +15,6 @@ final class TVDiaryIndex {
     /// True once the diary has loaded; menus show only safe actions before that.
     var isLoaded: Bool { library.isLoaded }
 
-    func mark(_ id: Int) -> DiaryStatusMark? {
-        if seen.contains(id) { return .watched }
-        return watchlist.contains(id) ? .watchlist : nil
-    }
-
     func refresh(force: Bool = false) async { await library.refresh(force: force) }
 
     func toggleWatchlist(_ item: MediaItem) async throws {

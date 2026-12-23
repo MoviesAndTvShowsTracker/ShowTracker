@@ -176,15 +176,6 @@ struct PersonDetail: Decodable, Identifiable, Sendable {
 
     var displayName: String { name ?? "Untitled" }
 
-    var lifespanLine: String? {
-        guard let birthday, birthday.count >= 4 else { return nil }
-        let birth = String(birthday.prefix(4))
-        if let deathday, deathday.count >= 4 {
-            return "\(birth)–\(String(deathday.prefix(4)))"
-        }
-        return "Born \(birth)"
-    }
-
     /// TMDB's department ("Acting") as a role people say ("Actor").
     var roleLabel: String? {
         guard let dept = known_for_department, !dept.isEmpty else { return nil }
@@ -198,13 +189,6 @@ struct PersonDetail: Decodable, Identifiable, Sendable {
         case "Editing": return "Editor"
         default: return dept
         }
-    }
-
-    var metaLine: String {
-        var parts: [String] = []
-        if let roleLabel { parts.append(roleLabel) }
-        if let lifespanLine { parts.append(lifespanLine) }
-        return parts.joined(separator: " · ")
     }
 }
 

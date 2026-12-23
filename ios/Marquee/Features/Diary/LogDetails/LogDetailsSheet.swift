@@ -203,7 +203,7 @@ struct LogDetailsSheet: View {
                 try await onSave(final)
             } catch {
                 Haptics.error()
-                LogRetry.shared.failed = LogRetry.Failed(sheet: LogDetailsSheet(
+                LogSheetHost.shared.current = LogSheetHost.Shown(sheet: LogDetailsSheet(
                     subject: subject, mode: mode, initial: start, typed: final, showsRating: showsRating,
                     again: again, remove: remove, onSave: onSave
                 ))
@@ -212,15 +212,15 @@ struct LogDetailsSheet: View {
     }
 }
 
-/// A sheet whose save failed, waiting to be shown again.
+/// The log sheet when no page of its own shows it: from a poster's menu, or back after a failed save.
 @MainActor
 @Observable
-final class LogRetry {
-    struct Failed: Identifiable {
+final class LogSheetHost {
+    struct Shown: Identifiable {
         let id = UUID()
         let sheet: LogDetailsSheet
     }
 
-    static let shared = LogRetry()
-    var failed: Failed?
+    static let shared = LogSheetHost()
+    var current: Shown?
 }

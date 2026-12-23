@@ -25,6 +25,11 @@ enum UITestingFixtures {
         intArgument(prefix: "-previewTVDetail=")
     }
 
+    /// `-previewPerson=1` opens that person's page (requires `-uiTesting`).
+    static var previewPersonId: Int? {
+        intArgument(prefix: "-previewPerson=")
+    }
+
     /// `-previewViaSearch` wraps the preview detail under a searchable nav stack
     /// so chrome inherits the same safe-area quirks as Search → movie/TV.
     /// `-startTab=home|library|diary|search|you|stats` opens that screen (DEBUG screenshots).

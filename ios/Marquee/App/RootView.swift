@@ -8,7 +8,7 @@ struct RootView: View {
     @State private var revealed = false
     @State private var settled = false
     @State private var bootStarted = Date()
-    @State private var retry = LogRetry.shared
+    @State private var logSheet = LogSheetHost.shared
 
     var body: some View {
         ZStack {
@@ -29,7 +29,7 @@ struct RootView: View {
         }
         .animation(reduceMotion ? nil : MarqueeMotion.standard, value: showWelcome)
         .respectReducedMotion()
-        .sheet(item: $retry.failed) { $0.sheet }
+        .sheet(item: $logSheet.current) { $0.sheet }
         .onChange(of: auth.isRestoring) { _, _ in
             Task { await scheduleReveal() }
         }
@@ -58,6 +58,8 @@ struct RootView: View {
                 previewDetailStack { MovieDetailView(movieId: movieId) }
             } else if let tvId = UITestingFixtures.previewTVId {
                 previewDetailStack { TVDetailView(tvId: tvId) }
+            } else if let personId = UITestingFixtures.previewPersonId {
+                previewDetailStack { PersonView(personId: personId) }
             } else {
                 AuthFlowView()
             }
@@ -78,6 +80,8 @@ struct RootView: View {
             previewDetailStack { MovieDetailView(movieId: movieId) }
         } else if let tvId = UITestingFixtures.previewTVId {
             previewDetailStack { TVDetailView(tvId: tvId) }
+            } else if let personId = UITestingFixtures.previewPersonId {
+                previewDetailStack { PersonView(personId: personId) }
         } else if showWelcome || !OnboardingStore.hasSeenWelcome {
             welcomeDestination
         } else {

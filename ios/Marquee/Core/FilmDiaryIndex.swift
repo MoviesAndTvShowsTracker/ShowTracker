@@ -16,34 +16,23 @@ final class FilmDiaryIndex {
     /// True once the diary has loaded; menus show only safe actions before that.
     var isLoaded: Bool { library.isLoaded }
 
-    func mark(_ id: Int) -> DiaryStatusMark? {
-        if let times = watchCounts[id] { return .watched(times: times) }
-        return watchlist.contains(id) ? .watchlist : nil
-    }
-
     func refresh(force: Bool = false) async { await library.refresh(force: force) }
 
     func toggleWatchlist(_ item: MediaItem) async throws {
         if watchlist.contains(item.id) {
             try await DiaryService.removeMovieWatchlist(id: String(item.id))
         } else {
-            try await DiaryService.addMovieWatchlist(body(item, runtime: nil))
+            try await DiaryService.addMovieWatchlist(body(item))
         }
         HomeService.clearCache()
     }
 
-    func markWatched(_ item: MediaItem) async throws {
-        let runtime = (try? await TMDBService.movieDetail(id: item.id))?.runtime
-        try await DiaryService.addMovieWatched(body(item, runtime: runtime))
-        HomeService.clearCache()
-    }
-
-    private func body(_ item: MediaItem, runtime: Int?) -> MovieIdBody {
+    private func body(_ item: MediaItem) -> MovieIdBody {
         MovieIdBody(
             movieId: String(item.id),
             movieTitle: item.displayTitle,
             moviePosterImage: item.poster_path,
-            movieRuntime: runtime.map(String.init)
+            movieRuntime: nil
         )
     }
 }

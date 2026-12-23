@@ -230,25 +230,7 @@ struct LibraryView: View {
 
     // MARK: - Long press
 
-    private func menu(for item: WallItem) -> UIMenu? {
-        guard let entry = store.entries.first(where: { $0.key == item.id }) else { return nil }
-        let loved = entry.lists.contains(.favourites), queued = entry.lists.contains(.watchlist)
-        return UIMenu(title: entry.title, children: [
-            UIAction(title: loved ? "Remove from favourites" : "Add to favourites", image: UIImage(systemName: loved ? "heart.slash" : "heart")) { _ in
-                change { try await entry.setFavourite(!loved) }
-            },
-            UIAction(title: queued ? "Remove from watchlist" : "Add to watchlist", image: UIImage(systemName: queued ? "bookmark.slash" : "bookmark")) { _ in
-                change { try await entry.setWatchlist(!queued) }
-            },
-        ])
-    }
-
-    private func change(_ work: @escaping @MainActor () async throws -> Void) {
-        Haptics.seat()
-        Task {
-            do { try await work() } catch { Feedback.failed("Couldn’t save that. Try again.") }
-        }
-    }
+    private func menu(for item: WallItem) -> UIMenu? { store.entry(item.id).map(UIMenu.poster) }
 
     private func mixColours() async {
         guard look.sort == .colour else { return }
@@ -282,26 +264,4 @@ private extension LibraryEntry {
         return WallItem(id: key, title: title, posterPath: posterPath, progress: share,
                         spoken: [title, year.map(String.init), seen, stars].compactMap { $0 }.joined(separator: ", "))
     }
-
-    func setFavourite(_ on: Bool) async throws {
-        switch (kind, on) {
-        case (.movie, true): try await DiaryService.addMovieFavorite(movieBody)
-        case (.movie, false): try await DiaryService.removeMovieFavorite(id: id)
-        case (.tv, true): try await DiaryService.addTVFavorite(showBody)
-        case (.tv, false): try await DiaryService.removeTVFavorite(id: id)
-        }
-    }
-
-    func setWatchlist(_ on: Bool) async throws {
-        switch (kind, on) {
-        case (.movie, true): try await DiaryService.addMovieWatchlist(movieBody)
-        case (.movie, false): try await DiaryService.removeMovieWatchlist(id: id)
-        case (.tv, true): try await DiaryService.addTVWatchlist(showBody)
-        case (.tv, false): try await DiaryService.removeTVWatchlist(id: id)
-        }
-        HomeService.clearCache()
-    }
-
-    var movieBody: MovieIdBody { MovieIdBody(movieId: id, movieTitle: title, moviePosterImage: posterPath, movieRuntime: nil) }
-    var showBody: TVIdBody { TVIdBody(tvId: id, tvTitle: title, tvPosterImage: posterPath) }
 }

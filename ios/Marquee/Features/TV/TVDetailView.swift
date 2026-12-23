@@ -19,7 +19,7 @@ struct TVDetailView: View {
         _model = State(initialValue: ShowModel(tvId: tvId))
     }
 
-    private var entry: LibraryEntry? { LibraryStore.shared.entries.first { $0.kind == .tv && $0.id == String(tvId) } }
+    private var entry: LibraryEntry? { LibraryStore.shared.entry(LibraryEntry.key(.tv, String(tvId))) }
     private var name: String { model.detail?.displayTitle ?? entry?.title ?? " " }
     private var link: URL { URL(string: "https://www.themoviedb.org/tv/\(tvId)")! }
 

@@ -16,11 +16,10 @@ struct TitleAbout<Extra: View>: View {
     @State private var region: String?
     @State private var ratings: MediaRatings?
     @State private var trailer: URL?
-    @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            if let overview, !overview.isEmpty { story(overview) }
+            if let overview, !overview.isEmpty { ReadMore(text: overview, lines: 5) }
             // A show you keep going back to: where is it on? A film you're deciding on: is it any good?
             if kind == .tv {
                 where_
@@ -46,19 +45,6 @@ struct TitleAbout<Extra: View>: View {
             ratings = await scores
             trailer = await clip
         }
-    }
-
-    private func story(_ text: String) -> some View {
-        Text(text)
-            .houseText(.body)
-            .foregroundStyle(theme.ink)
-            .lineLimit(expanded ? nil : 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { withAnimation(MarqueeMotion.settle) { expanded.toggle() } }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(text)
-            .accessibilityHint(expanded ? "Shows less" : "Shows it all")
     }
 
     private var where_: some View { WatchProvidersRow(providers: providers, region: region) }
@@ -124,5 +110,25 @@ struct TitleAbout<Extra: View>: View {
                 .filter { seen.insert($0.id).inserted }
                 .map { ($0, role) }
         }
+    }
+}
+
+/// A few lines of a story. Tap for the rest.
+struct ReadMore: View {
+    @Environment(\.marqueeTheme) private var theme
+    let text: String
+    let lines: Int
+    @State private var open = false
+
+    var body: some View {
+        Text(text)
+            .houseText(.body)
+            .foregroundStyle(theme.ink)
+            .lineLimit(open ? nil : lines)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { withAnimation(MarqueeMotion.settle) { open.toggle() } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(open ? "Shows less" : "Shows it all")
     }
 }

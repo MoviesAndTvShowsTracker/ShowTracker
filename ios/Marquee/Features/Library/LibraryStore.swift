@@ -34,6 +34,10 @@ final class LibraryStore {
     private(set) var filmWatchlist: Set<Int> = []
     private(set) var showsSeen: Set<Int> = []
     private(set) var showWatchlist: Set<Int> = []
+    private var byKey: [String: LibraryEntry] = [:]
+
+    func entry(_ key: String) -> LibraryEntry? { byKey[key] }
+    func hasSeen(_ id: Int, kind: MediaKind) -> Bool { kind == .movie ? filmPlays[id] != nil : showsSeen.contains(id) }
 
     @ObservationIgnored private var changes = 0
     private static let cacheKey = "library.v1"
@@ -178,6 +182,7 @@ final class LibraryStore {
                 if entry.lists.contains(.watchlist) { queued.insert(id) }
             }
         }
+        byKey = Dictionary(entries.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         filmPlays = plays
         filmWatchlist = wanted
         showsSeen = seen
