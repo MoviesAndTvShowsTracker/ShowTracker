@@ -328,6 +328,29 @@ enum DiaryService {
         return res.items ?? []
     }
 
+    /// Everything logged in one month, "2026-12", newest first.
+    static func activity(month: String) async throws -> [DiaryActivityItem] {
+        let res: DiaryActivityResponse = try await APIClient.shared.get(
+            "/api/diary/activity",
+            query: [URLQueryItem(name: "month", value: month)]
+        )
+        return res.items ?? []
+    }
+
+    /// Removes this log and no other watch of the same title.
+    static func removeLog(_ item: DiaryActivityItem) async throws {
+        struct Response: Decodable, Sendable { let tracking: TrackingRecord? }
+        let send = { () async throws -> Response in
+            try await APIClient.shared.post("/api/diary/remove", body: ["kind": item.kind, "id": item.id])
+        }
+        if item.isFilm, let id = item.mediaId {
+            _ = try await saving(.remove(id: id, kind: .movie, from: .watched), send)
+        } else {
+            await LibraryStore.shared.absorb(try await send().tracking)
+        }
+        HomeService.clearCache()
+    }
+
     static func continueWatching() async throws -> [TrackingRecord] {
         let res: ContinueResponse = try await APIClient.shared.get("/api/tv/tracking/continue")
         return res.tracks ?? []

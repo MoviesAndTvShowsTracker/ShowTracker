@@ -32,7 +32,7 @@ struct MainTabView: View {
                 }
             }
             Tab("Diary", systemImage: "calendar", value: .diary) {
-                stack(.diary) { DiaryActivityView() }
+                stack(.diary) { DiaryView() }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
                 stack(.search) { SearchView(focusToken: router.toTop[.search, default: 0]) }

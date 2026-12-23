@@ -164,8 +164,9 @@ struct ProfileView: View {
 
     /// You → Your notes: every line you've written, searchable.
     private var notesLink: some View {
-        NavigationLink {
-            NotesJournalView()
+        Button {
+            AppRouter.shared.diaryNotes = true
+            AppRouter.shared.open(.diary)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "text.quote")
@@ -301,8 +302,6 @@ struct ProfileView: View {
             linkRow("Watchlist", systemImage: "bookmark") { WatchlistView() }
             Divider().overlay(theme.border).padding(.leading, 52)
             linkRow("TV library", systemImage: "rectangle.stack") { TVLibraryView() }
-            Divider().overlay(theme.border).padding(.leading, 52)
-            linkRow("Watch calendar", systemImage: "calendar") { DiaryActivityView() }
         }
         .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))

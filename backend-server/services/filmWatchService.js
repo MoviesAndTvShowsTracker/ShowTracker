@@ -157,11 +157,14 @@ async function removeLatestPlay(userId, movieId) {
   if (!plays.length) {
     return { removed: null, summary: summarizePlays([]) };
   }
-  const latest = plays[0];
-  await Watch.deleteOne({ _id: latest._id, userFrom: userId });
-  await syncRewatchFlags(userId, movieId);
-  const remaining = plays.slice(1);
-  return { removed: latest, summary: summarizePlays(remaining) };
+  return removePlay(userId, plays[0]);
+}
+
+/** Delete one play. The film's other dates stay. */
+async function removePlay(userId, play) {
+  await Watch.deleteOne({ _id: play._id, userFrom: userId });
+  await syncRewatchFlags(userId, play.movieId);
+  return { removed: play, summary: await watchedSummary(userId, play.movieId) };
 }
 
 /** Wipe every play for this film (clear from watched library). */
@@ -209,6 +212,7 @@ module.exports = {
   watchedSummary,
   addFilmPlay,
   removeLatestPlay,
+  removePlay,
   removeAllPlays,
   rateLatestPlay,
   ratingByMovieId,

@@ -94,23 +94,6 @@ enum HomeFeedLogic {
         }
     }
 
-    static func recentCaption(_ item: DiaryActivityItem, today: Date, calendar: Calendar = .current) -> String {
-        let when = item.dayKey.flatMap { day($0, calendar) }.map {
-            relativeDay($0, today: calendar.startOfDay(for: today), calendar: calendar)
-        }
-        if item.kind == "film" {
-            if var rating = item.rating, rating > 0 {
-                if rating > 5 { rating /= 2 } // legacy 10-point ratings
-                return "Film · ★\(rating.formatted(.number.precision(.fractionLength(0...1))))"
-            }
-            return ["Film", when].compactMap { $0 }.joined(separator: " · ")
-        }
-        var code = (item.subtitle ?? "")
-        if code.hasPrefix("Rewatch · ") { code.removeFirst("Rewatch · ".count) }
-        code = code.components(separatedBy: " · ").first ?? code
-        return [code.isEmpty ? nil : code, when].compactMap { $0 }.joined(separator: " · ")
-    }
-
     static func headerSubtitle(_ feed: HomeFeed, today: Date, calendar: Calendar = .current) -> String {
         let todayKey = key(today, calendar)
         let tonight = feed.thisWeek.first { $0.kind == "airing" && $0.airDate == todayKey }?.title
@@ -149,14 +132,5 @@ enum HomeFeedLogic {
         if diff == 1 { return "Tomorrow" }
         if diff < 7 { return "In \(diff) days" }
         return air.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.abbreviated).day())
-    }
-
-    private static func relativeDay(_ date: Date, today: Date, calendar: Calendar) -> String {
-        let diff = calendar.dateComponents([.day], from: date, to: today).day ?? 0
-        if diff <= 0 { return "Today" }
-        if diff == 1 { return "Yesterday" }
-        let style = Date.FormatStyle(timeZone: calendar.timeZone)
-        if diff < 7 { return date.formatted(style.weekday(.abbreviated)) }
-        return date.formatted(style.month(.abbreviated).day())
     }
 }

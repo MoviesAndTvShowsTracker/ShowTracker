@@ -338,6 +338,56 @@ async function logEpisodeRewatches(userId, tvId, episodeList, meta = {}) {
   };
 }
 
+/** Deletes one rewatched episode. Returns the show's tracking. */
+async function removeRewatch(userId, tracking, row) {
+  if (tracking && tracking.activeRewatchSessionId && String(tracking.activeRewatchSessionId) === String(row.sessionId)) {
+    return (await unmarkEpisodes(userId, row.tvId, [row])).tracking;
+  }
+  await TvRewatchEpisode.deleteOne({ _id: row._id, userFrom: userId });
+  const left = await TvRewatchEpisode.countDocuments({ sessionId: row.sessionId });
+  if (left === 0) {
+    await TvRewatchSession.deleteOne({
+      _id: row.sessionId,
+      userFrom: userId,
+      status: { $in: ['completed', 'cancelled'] },
+    });
+  } else {
+    await TvRewatchSession.updateOne({ _id: row.sessionId }, { $set: { watchedEpisodeCount: left } });
+  }
+  if (tracking) {
+    tracking.timesCompleted = await computeTimesCompleted(userId, row.tvId, tracking);
+    await tracking.save();
+  }
+  return tracking;
+}
+
+/** Deletes an episode's first watch. If it was as far as you'd got, it's up next again. */
+async function removeFirstWatch(userId, tvId, tracking, ep) {
+  await deleteWatchedEpisode(userId, tvId, ep.seasonNumber, ep.episodeNumber);
+  // During a rewatch these numbers belong to the rewatch.
+  if (!tracking || tracking.status === 'rewatching') return tracking;
+  const remaining = await getWatchedEpisodesForShow(userId, tvId);
+  tracking.watchedEpisodeCount = remaining.length;
+  if (remaining.every((r) => episodeSort(r, ep) < 0)) {
+    tracking.nextSeason = ep.seasonNumber;
+    tracking.nextEpisode = ep.episodeNumber;
+    tracking.nextEpisodeName = ep.episodeName || null;
+    tracking.nextEpisodeRuntime = ep.runtimeMinutes || null;
+  }
+  if (remaining.length === 0) {
+    tracking.status = 'watching';
+    tracking.timesCompleted = 0;
+  } else {
+    const total = tracking.totalEpisodes || 0;
+    if (total > 0 && remaining.length < total && tracking.status === 'completed') {
+      tracking.status = 'watching';
+    }
+    tracking.timesCompleted = await computeTimesCompleted(userId, tvId, tracking);
+  }
+  await tracking.save();
+  return tracking;
+}
+
 /**
  * Undo one play for an episode: latest rewatch mark first, then canonical first-watch.
  * Never deletes other shows' data; never clears whole diary.
@@ -368,49 +418,8 @@ async function undoEpisodePlay(userId, tvId, episode, meta = {}) {
     .sort({ watchedAt: -1, createdAt: -1 })
     .lean();
 
-  if (latestRewatch) {
-    await TvRewatchEpisode.deleteOne({ _id: latestRewatch._id });
-    const leftInSession = await TvRewatchEpisode.countDocuments({
-      sessionId: latestRewatch.sessionId,
-    });
-    if (leftInSession === 0) {
-      await TvRewatchSession.deleteOne({
-        _id: latestRewatch.sessionId,
-        userFrom: userId,
-        status: { $in: ['completed', 'cancelled'] },
-      });
-    } else {
-      await TvRewatchSession.updateOne(
-        { _id: latestRewatch.sessionId },
-        { $set: { watchedEpisodeCount: leftInSession } }
-      );
-    }
-  } else {
-    await deleteWatchedEpisode(userId, id, seasonNumber, episodeNumber);
-    const remaining = await getWatchedEpisodesForShow(userId, id);
-    tracking.watchedEpisodeCount = remaining.length;
-    if (remaining.length === 0) {
-      // Leave tracking row but clear completion — caller routes often rebuild; keep safe.
-      tracking.status = 'watching';
-      tracking.timesCompleted = 0;
-      tracking.nextSeason = null;
-      tracking.nextEpisode = null;
-      tracking.nextEpisodeName = null;
-      tracking.nextEpisodeRuntime = null;
-    } else {
-      const total = tracking.totalEpisodes || 0;
-      if (total > 0 && remaining.length < total && tracking.status === 'completed') {
-        tracking.status = 'watching';
-      }
-      tracking.timesCompleted = await computeTimesCompleted(userId, id, tracking);
-    }
-    await tracking.save();
-  }
-
-  if (latestRewatch) {
-    tracking.timesCompleted = await computeTimesCompleted(userId, id, tracking);
-    await tracking.save();
-  }
+  if (latestRewatch) await removeRewatch(userId, tracking, latestRewatch);
+  else await removeFirstWatch(userId, id, tracking, { seasonNumber, episodeNumber });
 
   const { plays, playDates, rewatchPlayTotal } = await getEpisodePlayCounts(userId, id);
   return {
@@ -640,8 +649,8 @@ async function repairTimesCompletedForUser(userId) {
 }
 
 /** Recent rewatch episode activity for diary. */
-async function recentRewatchActivity(userId, limit = 60) {
-  const rows = await TvRewatchEpisode.find({ userFrom: userId })
+async function recentRewatchActivity(userId, limit = 60, watchedAt = { $ne: null }) {
+  const rows = await TvRewatchEpisode.find({ userFrom: userId, watchedAt })
     .sort({ watchedAt: -1, updatedAt: -1 })
     .limit(limit)
     .lean();
@@ -666,6 +675,8 @@ module.exports = {
   computeTimesCompleted,
   logEpisodeRewatches,
   undoEpisodePlay,
+  removeRewatch,
+  removeFirstWatch,
   undoEpisodePlays,
   repairTimesCompletedForUser,
   normTvId,

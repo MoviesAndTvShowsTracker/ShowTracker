@@ -81,65 +81,6 @@ struct AgendaSection: View {
     }
 }
 
-// MARK: - Recently logged
-
-struct RecentlyLoggedSection: View {
-    @Environment(\.marqueeTheme) private var theme
-    let items: [DiaryActivityItem]
-    let today: Date
-
-    var body: some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "Recently logged") {
-                    NavigationLink("Calendar") { DiaryActivityView() }
-                        .trailingLink(theme)
-                        .accessibilityIdentifier("watch-calendar-link")
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(items) { item in tile(item) }
-                    }
-                    .padding(.horizontal, 20)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func tile(_ item: DiaryActivityItem) -> some View {
-        let hasNote = !(item.note.map(DiaryNote.trimmed) ?? "").isEmpty
-        let poster = PosterTile(
-            title: item.title ?? "",
-            posterPath: item.posterPath,
-            width: 96,
-            year: HomeFeedLogic.recentCaption(item, today: today)
-        )
-        .overlay(alignment: .topLeading) {
-            // A note on this log: a small quote mark, so notes surface where you see your diary.
-            if hasNote {
-                Image(systemName: "text.quote")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(theme.surface)
-                    .frame(width: 22, height: 22)
-                    .background(theme.olive, in: Circle())
-                    .padding(6)
-                    .accessibilityLabel("Has a note")
-            }
-        }
-        if let id = item.mediaId.flatMap(Int.init) {
-            if item.kind == "film" {
-                MediaNavLink(id: id, kind: .movie) { poster }
-            } else {
-                NavigationLink { TVDetailView(tvId: id) } label: { poster }
-                    .buttonStyle(PressablePosterStyle())
-            }
-        } else {
-            poster
-        }
-    }
-}
-
 // MARK: - Queue
 
 struct QueueSection: View {
@@ -312,4 +253,3 @@ struct WeekPulseRow: View {
         }
     }
 }
-

@@ -2,20 +2,34 @@ const Watch = require('../models/watch');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
 const TvShowTracking = require('../models/tvShowTracking');
 const { recentRewatchActivity } = require('./tvRewatchService');
+const { zonedMidnightUtc } = require('./statsCalendar');
 
-/** Newest films and episodes the user logged, newest first. */
-async function buildActivity(userId, limit) {
+/** Enough for any real month, and a stop for a broken one. */
+const MONTH_LIMIT = 2000;
+
+/** The first and last moment of YYYY-MM in the user's timezone. Null when it isn't a month. */
+function monthRange(raw, timeZone) {
+  const match = typeof raw === 'string' && raw.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+  if (!match) return null;
+  const next = Number(match[2]) === 12 ? `${Number(match[1]) + 1}-01` : `${match[1]}-${String(Number(match[2]) + 1).padStart(2, '0')}`;
+  return { from: zonedMidnightUtc(`${raw}-01`, timeZone), to: zonedMidnightUtc(`${next}-01`, timeZone) };
+}
+
+/** Films and episodes the user logged, newest first: the last few, or all of one month. */
+async function buildActivity(userId, count, month = null) {
+  const limit = month ? MONTH_LIMIT : count;
+  // Episodes from before Marquee have no date, so they never happened "recently".
+  const watchedAt = month ? { $gte: month.from, $lt: month.to } : { $ne: null };
   const [films, episodes, rewatchEpisodes] = await Promise.all([
-    Watch.find({ userFrom: userId })
+    Watch.find(month ? { userFrom: userId, watchedAt } : { userFrom: userId })
       .sort({ watchedAt: -1, updatedAt: -1 })
       .limit(limit)
       .lean(),
-    // Episodes from before Marquee have no date, so they never happened "recently".
-    TvEpisodeWatch.find({ userFrom: userId, watchedAt: { $ne: null } })
+    TvEpisodeWatch.find({ userFrom: userId, watchedAt })
       .sort({ watchedAt: -1, updatedAt: -1 })
       .limit(limit)
       .lean(),
-    recentRewatchActivity(userId, limit),
+    recentRewatchActivity(userId, limit, watchedAt),
   ]);
 
   const tvIds = [
@@ -53,6 +67,9 @@ async function buildActivity(userId, limit) {
       title: titleByTv[String(e.tvId)] || 'Show',
       posterPath: posterByTv[String(e.tvId)] || null,
       subtitle: `S${e.seasonNumber}E${e.episodeNumber}${e.episodeName ? ` · ${e.episodeName}` : ''}`,
+      seasonNumber: e.seasonNumber,
+      episodeNumber: e.episodeNumber,
+      episodeName: e.episodeName || null,
       isRewatch: false,
       watchedAt: e.watchedAt,
       rating: e.rating ?? null,
@@ -67,6 +84,9 @@ async function buildActivity(userId, limit) {
       subtitle: `Rewatch · S${e.seasonNumber}E${e.episodeNumber}${
         e.episodeName ? ` · ${e.episodeName}` : ''
       }`,
+      seasonNumber: e.seasonNumber,
+      episodeNumber: e.episodeNumber,
+      episodeName: e.episodeName || null,
       isRewatch: true,
       watchedAt: e.watchedAt,
       rating: e.rating ?? null,
@@ -78,4 +98,4 @@ async function buildActivity(userId, limit) {
   return items;
 }
 
-module.exports = { buildActivity };
+module.exports = { buildActivity, monthRange };

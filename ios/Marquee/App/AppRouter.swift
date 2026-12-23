@@ -20,6 +20,8 @@ final class AppRouter {
     var paths: [AppTab: NavigationPath] = [:]
     /// The list a link asked Library for.
     var libraryList: LibraryList?
+    /// Diary shows Notes instead of the calendar.
+    var diaryNotes = false
     /// Goes up by one each time a tab should scroll to its top.
     private(set) var toTop: [AppTab: Int] = [:]
 
@@ -51,6 +53,7 @@ final class AppRouter {
         tab = .home
         paths = [:]
         libraryList = nil
+        diaryNotes = false
     }
 
     private func show(_ tab: AppTab, _ path: NavigationPath = NavigationPath()) {
