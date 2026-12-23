@@ -71,7 +71,9 @@ final class StarterModel {
     /// Only an empty diary is asked, and only once.
     func offer(for feed: HomeFeed) {
         guard HomeFeedLogic.isStarter(feed) else {
-            if isOpen { skip() }
+            // Half-made picks on file would open again on a launch without Home's saved copy.
+            let saved = ResponseCache.load(Saved.self, key: Self.key, maxAge: .infinity)
+            if isOpen || (saved.map { !$0.done && !$0.picks.isEmpty } ?? false) { skip() }
             return
         }
         guard !isOpen, saving == nil else { return }

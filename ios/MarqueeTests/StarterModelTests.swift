@@ -165,6 +165,10 @@ final class StarterModelTests: XCTestCase {
         first.toggle(show(2))
         HomeService.store(feed)
         XCTAssertFalse(model().resume(), "Home already has something")
+        // Seen once is enough: Home's copy comes and goes.
+        model().offer(for: feed)
+        HomeService.clearCache()
+        XCTAssertFalse(model().resume(), "setting up is over for good")
     }
 
     func testGoingBackAndTakingAPickOff() {
