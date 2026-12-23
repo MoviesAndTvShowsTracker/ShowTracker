@@ -33,7 +33,7 @@ struct RatingsStrip: View {
                             ForEach(Array(chips.enumerated()), id: \.element.id) { index, chip in
                                 if index > 0 {
                                     Rectangle()
-                                        .fill(theme.border)
+                                        .fill(theme.line)
                                         .frame(width: 1, height: 34)
                                         .padding(.horizontal, 14)
                                         .accessibilityHidden(true)
@@ -55,8 +55,8 @@ struct RatingsStrip: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text("Scores via OMDb and TMDB")
-                        .font(.caption2)
-                        .foregroundStyle(theme.inkMuted)
+                        .houseText(.small)
+                        .foregroundStyle(theme.muted)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -71,20 +71,18 @@ private struct RatingScoreCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(chip.source.label)
-                .font(.caption2.weight(.semibold))
-                .tracking(MarqueeType.labelTracking)
-                .textCase(.uppercase)
-                .foregroundStyle(theme.olive)
+                .houseText(.small)
+                .foregroundStyle(theme.muted)
                 .lineLimit(1)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(chip.display)
-                    .font(.title3.weight(.semibold))
+                    .houseText(.heading)
                     .foregroundStyle(theme.ink)
                     .monospacedDigit()
                 if !chip.scaleText.isEmpty {
                     Text(chip.scaleText)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(theme.inkMuted)
+                        .houseText(.small)
+                        .foregroundStyle(theme.muted)
                         .monospacedDigit()
                 }
             }

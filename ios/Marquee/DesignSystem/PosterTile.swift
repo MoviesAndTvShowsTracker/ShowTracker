@@ -159,22 +159,22 @@ struct CastBubble: View {
             CachedAsyncImage(url: AppConfig.posterURL(path: profilePath, size: "w185"))
                 .frame(width: diameter, height: diameter)
                 .clipShape(Circle())
-                .overlay(Circle().stroke(theme.border, lineWidth: 1))
 
             VStack(spacing: 2) {
                 Text(name)
-                    .font(.caption2.weight(.semibold))
+                    .houseText(.small)
                     .foregroundStyle(theme.ink)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.center)
                 Text(character ?? " ")
-                    .font(.caption2)
-                    .foregroundStyle(theme.inkMuted)
+                    .houseText(.small)
+                    .fontWeight(.regular)
+                    .foregroundStyle(theme.muted)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .opacity(character == nil ? 0 : 1)
             }
-            .frame(width: diameter + 8, height: 52, alignment: .top)
+            .frame(width: diameter + 8, alignment: .top)
         }
         .frame(width: diameter + 8, alignment: .top)
     }

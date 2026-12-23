@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var revealed = false
     @State private var settled = false
     @State private var bootStarted = Date()
+    @State private var retry = LogRetry.shared
 
     var body: some View {
         ZStack {
@@ -28,6 +29,7 @@ struct RootView: View {
         }
         .animation(reduceMotion ? nil : MarqueeMotion.standard, value: showWelcome)
         .respectReducedMotion()
+        .sheet(item: $retry.failed) { $0.sheet }
         .onChange(of: auth.isRestoring) { _, _ in
             Task { await scheduleReveal() }
         }

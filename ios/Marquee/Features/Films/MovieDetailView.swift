@@ -1,521 +1,171 @@
 import SwiftUI
 
+/// A film: log it, see every time you've watched it, then what it's about.
 struct MovieDetailView: View {
     @Environment(\.marqueeTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let movieId: Int
 
-    @State private var detail: MovieDetail?
-    @State private var favorited = false
-    @State private var watched = false
-    @State private var watchCount = 0
-    @State private var lastWatchedAt: String?
-    @State private var watchlisted = false
-    @State private var rating: Double = 0
-    @State private var diaryReady = false
-    @Environment(AppPreferences.self) private var preferences
-    @State private var providers: [WatchProvider] = []
-    @State private var providerRegion: String?
-    @State private var ratings: MediaRatings?
-    @State private var ratingsReady = false
-    @State private var phase: LoadPhase = .loading
-    @State private var busy = false
-    @State private var showWatchActions = false
-    @State private var showRatingSheet = false
-    /// Every dated watch, newest first.
-    @State private var plays: [FilmPlay] = []
-    /// The log sheet: a new dated log, or editing one.
-    @State private var logTarget: FilmLogTarget?
+    @State private var model: FilmModel
+    @State private var fold = HeaderFold()
+    @State private var barHeight: CGFloat = 0
 
-    private enum LoadPhase { case loading, ready, failed(String) }
-    private var idString: String { String(movieId) }
-
-    private var watchSubtitle: String? {
-        guard watched else { return nil }
-        if watchCount > 1 { return "×\(watchCount)" }
-        if let label = shortWatchDate(lastWatchedAt) { return label }
-        return "Logged"
+    init(movieId: Int) {
+        self.movieId = movieId
+        _model = State(initialValue: FilmModel(id: movieId))
     }
+
+    private var entry: LibraryEntry? { LibraryStore.shared.entries.first { $0.kind == .movie && $0.id == String(movieId) } }
+    private var name: String { model.detail?.displayTitle ?? entry?.title ?? " " }
+    private var unreleased: Bool { FilmPageLogic.isUnreleased(model.detail?.release_date, today: .now, calendar: .current) }
 
     var body: some View {
-        Group {
-            switch phase {
-            case .loading:
-                DetailPageSkeleton()
-            case .failed(let message):
-                ContentUnavailableView("Couldn’t load", systemImage: "exclamationmark.triangle", description: Text(message))
-            case .ready:
-                if let detail { content(detail) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear
+                    .frame(height: 340)
+                    .overlay { TitleArtImage(title: .film(movieId), name: "", posterPath: model.detail?.poster_path ?? entry?.posterPath, size: "w1280") }
+                    .clipped()
+                    .accessibilityHidden(true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fold.limit = $0 - barHeight }
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                    .padding(.bottom, 28)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden(true, for: .top)
+        .ignoresSafeArea(edges: .top)
+        .refreshable { await model.load() }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in fold.scrolled(to: y) }
+        .overlay(alignment: .top) {
+            FoldedBarGround(fold: fold).frame(height: barHeight).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+        }
+        .background(theme.ground.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) { FoldedTitle(title: name, fold: fold) }
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: URL(string: "https://www.themoviedb.org/movie/\(movieId)")!, message: Text(name))
             }
         }
-        .marqueeDetailCanvas()
-        .navigationBarBackButtonHidden(true)
-        .background(EnableSwipeBack())
-        // Use `.alert` (centered system dialog), not `.confirmationDialog`.
-        // On iOS 26, confirmationDialog presents as a glass popover with a pointer.
-        .alert(
-            watchCount > 1 ? "Watched ×\(watchCount)" : "Watched",
-            isPresented: $showWatchActions
-        ) {
-            Button("Log again today") {
-                Task { if let detail { await performWatch(detail, isRewatch: true) } }
-            }
-            Button("Log with date & note…") { logTarget = .new }
-            if watchCount > 1 {
-                Button("Remove last log") {
-                    Task { if let detail { await performUnwatch(detail, mode: "latest") } }
-                }
-            }
-            Button(watchCount > 1 ? "Clear all watches" : "Remove from watched", role: .destructive) {
-                Task { if let detail { await performUnwatch(detail, mode: "all") } }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(watchCount > 1
-                ? "Log again keeps older dates. Remove last log only drops the newest entry."
-                : "Log again adds a new dated watch, or remove this film from watched.")
-        }
-        .sheet(item: $logTarget) { target in
-            if let detail { logSheet(for: target, detail: detail) }
-        }
-        .sheet(isPresented: $showRatingSheet) {
-            ratingSheet
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
-        }
-        .task { await load() }
-    }
-
-    private func content(_ detail: MovieDetail) -> some View {
-        MediaDetailShell(
-            backdropPath: detail.backdrop_path ?? detail.poster_path,
-            title: detail.displayTitle,
-            metaParts: MediaMetaLine.parts(
-                year: detail.year,
-                runtimeMinutes: detail.runtime
-            ),
-            genresLine: detail.genres?.prefix(3).map(\.name).joined(separator: "  ·  "),
-            shareText: shareText(for: detail),
-            onBack: { dismiss() },
-            actions: {
-                if diaryReady {
-                    DiaryGlassStrip {
-                        diaryButtons(detail)
-                        if watched { ratingRow }
-                    }
-                } else {
-                    DiaryGlassStrip {
-                        HStack(spacing: 10) {
-                            SkeletonBlock(height: 40, radius: 20)
-                            SkeletonBlock(height: 40, radius: 20)
-                            SkeletonBlock(height: 40, radius: 20)
-                        }
-                    }
-                }
-            },
-            content: {
-                if !plays.isEmpty {
-                    FilmWatchesSection(plays: plays) { play in logTarget = .edit(play) }
-                        .transition(.opacity)
-                }
-                RatingsStrip(ratings: ratings, isLoading: !ratingsReady)
-                WatchProvidersRow(providers: providers, region: providerRegion)
-
-                if let overview = detail.overview, !overview.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        SectionKicker(text: "Synopsis")
-                        ExpandableText(text: overview)
-                    }
-                }
-
-                CreditsRows(rows: creditRows(for: detail))
-
-                MediaCastRail(cast: castItems(from: detail))
-
-                if let similar = detail.similar?.results, !similar.isEmpty {
-                    NavigationRail(title: "More like this", items: similar, kind: .movie)
-                        .padding(.horizontal, -20)
-                }
-            }
-        )
+        .undoBar($model.toast, action: { model.rateLast() }) { await model.undoLast() }
+        .sheet(item: $model.sheet) { sheet($0) }
+        .task { await model.load() }
     }
 
     @ViewBuilder
-    private func diaryButtons(_ detail: MovieDetail) -> some View {
-        HStack(spacing: 8) {
-            ActionStripButton(
-                title: favorited ? "Favorited" : "Favorite",
-                systemImage: favorited ? "heart.fill" : "heart",
-                active: favorited
-            ) { Task { await toggleFavorite(detail) } }
-
-            ActionStripButton(
-                title: "Watched",
-                systemImage: watched ? "eye.fill" : "eye",
-                subtitle: watchSubtitle,
-                active: watched
-            ) {
-                if watched {
-                    showWatchActions = true
-                } else {
-                    Task { await performWatch(detail, isRewatch: false) }
-                }
+    private var content: some View {
+        Text(name)
+            .houseText(.title)
+            .foregroundStyle(theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+        if let detail = model.detail {
+            Text(facts(detail)).houseText(.body).foregroundStyle(theme.muted).padding(.top, 2)
+            if model.error != nil, !model.loading {
+                StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20).padding(.top, 8)
             }
-            // One tap logs today; a long press offers the date and a note.
-            .contextMenu {
-                Button("Log today", systemImage: "checkmark.circle") {
-                    Task { await performWatch(detail, isRewatch: watched) }
-                }
-                Button("Log with date & note…", systemImage: "calendar.badge.plus") { logTarget = .new }
+            buttons.padding(.top, 16)
+            FilmWatches(count: model.count, plays: model.plays) { model.sheet = .edit($0) }
+                .padding(.top, model.count > 0 ? 26 : 0)
+            TitleAbout(
+                id: movieId, kind: .movie, name: name, overview: detail.overview, credits: detail.credits, similar: detail.similar?.results ?? []
+            ) {}
+            .padding(.top, 26)
+        } else if let error = model.error, !model.loading {
+            ErrorStateView(message: error) { Task { await model.load() } }.padding(.horizontal, -20)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                SkeletonBlock(height: 16, width: 200, radius: 6)
+                SkeletonBlock(height: 52, radius: 26)
+                ForEach([320, 300, 210], id: \.self) { SkeletonBlock(height: 16, width: $0, radius: 6) }
+                SlowServerLine()
             }
-
-            if !watched {
-                ActionStripButton(
-                    title: watchlisted ? "On list" : "Watchlist",
-                    systemImage: watchlisted ? "bookmark.fill" : "bookmark",
-                    active: watchlisted
-                ) { Task { await toggleWatchlist(detail) } }
-            }
-            Spacer(minLength: 0)
+            .padding(.top, 10)
         }
-        .disabled(busy)
     }
 
-    private var ratingRow: some View {
-        Button { showRatingSheet = true } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your rating")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(theme.ink)
-                    if rating > 0 {
-                        SeatRow(rating: rating, size: 16)
-                    } else {
-                        Text("Tap to rate")
-                            .font(.caption)
-                            .foregroundStyle(theme.inkMuted)
-                    }
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(theme.olive)
-            }
-            .padding(.top, 4)
-        }
-        .buttonStyle(.plain)
+    private func facts(_ detail: MovieDetail) -> String {
+        let director = (detail.credits?.crew ?? []).first { $0.job == "Director" }?.name
+        let when = unreleased ? "Out \(EpisodeRow.airDate(detail.release_date))" : detail.year
+        let length = detail.runtime.flatMap { $0 > 0 ? MediaMetaLine.formatRuntime($0) : nil }
+        return [when, length, director].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private var ratingSheet: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(detail?.displayTitle ?? "Film")
-                    .font(.title3.weight(.bold))
-                Text("How was it?")
-                    .foregroundStyle(theme.inkMuted)
-                SeatFan(rating: $rating)
-                    .frame(maxWidth: .infinity)
-                Spacer()
-                Button("Save rating") {
-                    Task {
-                        do {
-                            try await DiaryService.rateMovie(id: idString, rating: rating)
-                            showRatingSheet = false
-                            Haptics.success()
-                        } catch {
-                            Feedback.failed("Couldn't save your rating. Try again.")
-                        }
-                    }
+    private var buttons: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            if unreleased {
+                Button(model.onWatchlist ? "On your watchlist" : "Add to watchlist") {
+                    Task { await model.setWatchlist(!model.onWatchlist) }
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(rating <= 0)
+                .buttonStyle(HousePillStyle(kind: model.onWatchlist ? .soft : .fill, wide: true))
+            } else {
+                Button { Task { await model.watched() } } label: {
+                    Label(model.count > 0 ? "Watched again" : "Watched", systemImage: "checkmark").lineLimit(1)
+                }
+                .buttonStyle(HousePillStyle(kind: .fill, wide: true))
+                .contextMenu {
+                    Button("Rate and note", systemImage: "square.and.pencil") { model.sheet = .new(pickDay: false) }
+                    Button("Pick a day", systemImage: "calendar") { model.sheet = .new(pickDay: true) }
+                }
             }
-            .padding(24)
-            .marqueeCanvas()
-            .navigationTitle("Rate film")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { showRatingSheet = false }
+            HStack(spacing: 10) {
+                RoundToggle(on: model.favourite, symbol: "heart", label: "Favourite") { Task { await model.toggleFavourite() } }
+                if !unreleased {
+                    RoundToggle(on: model.onWatchlist, symbol: "bookmark", label: "Watchlist") { Task { await model.setWatchlist(!model.onWatchlist) } }
                 }
             }
         }
+        .disabled(!model.ready)
     }
 
-    private func shareText(for detail: MovieDetail) -> String {
-        var parts = [detail.displayTitle]
-        if let year = detail.year { parts.append("(\(year))") }
-        parts.append("— logged on Marquee")
-        return parts.joined(separator: " ")
-    }
-
-    private func creditRows(for detail: MovieDetail) -> [CreditRow] {
-        let crew = detail.credits?.crew ?? []
-        let directors = CreditRow.uniquePeople(crew, jobs: ["Director"], limit: 4)
-        let writers = CreditRow.uniquePeople(crew, jobs: ["Writer", "Screenplay", "Story"], limit: 4)
-        var rows: [CreditRow] = []
-        if !directors.isEmpty {
-            rows.append(
-                CreditRow(
-                    label: directors.count == 1 ? "Director" : "Directors",
-                    value: directors.map(\.name).joined(separator: ", "),
-                    people: directors
-                )
-            )
-        }
-        if !writers.isEmpty {
-            rows.append(
-                CreditRow(
-                    label: "Writing",
-                    value: writers.map(\.name).joined(separator: ", "),
-                    people: writers
-                )
-            )
-        }
-        return rows
-    }
-
-    private func castItems(from detail: MovieDetail) -> [(id: Int, name: String, character: String?, profilePath: String?)] {
-        (detail.credits?.cast ?? []).prefix(16).compactMap { member in
-            guard let name = member.name, !name.isEmpty else { return nil }
-            return (id: member.id, name: name, character: member.character, profilePath: member.profile_path)
-        }
-    }
-
-    // MARK: Log details
+    // MARK: - Sheets
 
     @ViewBuilder
-    private func logSheet(for target: FilmLogTarget, detail: MovieDetail) -> some View {
-        let subject = LogDetailsSubject(title: detail.displayTitle, subtitle: detail.year, posterPath: detail.poster_path)
-        switch target {
-        case .new:
-            LogDetailsSheet(subject: subject, mode: .new, showsRating: true) { draft in
-                try await logWithDetails(draft, detail: detail)
-            }
+    private func sheet(_ sheet: FilmModel.Sheet) -> some View {
+        let subject = LogDetailsSubject(title: name, subtitle: model.detail?.year, posterPath: model.detail?.poster_path)
+        switch sheet {
+        case .new(let pickDay):
+            LogDetailsSheet(subject: subject, mode: .new, showsRating: true, calendarOpen: pickDay) { try await model.add($0) }
         case .edit(let play):
             LogDetailsSheet(
-                subject: subject,
-                mode: .edit,
-                initial: LogDetailsDraft(
-                    day: play.date.map { WatchDay.from($0) } ?? .today,
-                    rating: play.stars > 0 ? play.stars : nil,
-                    note: play.noteText ?? ""
-                ),
-                showsRating: true
-            ) { draft in
-                try await saveEdit(draft, play: play)
-            }
+                subject: subject, mode: .edit,
+                initial: LogDetailsDraft(day: play.date.map { WatchDay.from($0) } ?? .today, rating: play.stars > 0 ? play.stars : nil, note: play.noteText ?? ""),
+                showsRating: true,
+                remove: { Task { await model.remove(play: play.id) } }
+            ) { try await model.edit(play, $0) }
         }
     }
+}
 
-    private func logWithDetails(_ draft: LogDetailsDraft, detail: MovieDetail) async throws {
-        let res = try await DiaryService.addMovieWatched(
-            bodyPayload(detail),
-            rating: draft.rating,
-            watchedAt: draft.day.date(),
-            note: draft.note.isEmpty ? nil : draft.note
-        )
-        applyWatchedSummary(
-            watched: true,
-            count: res.watchCount ?? (watchCount + 1),
-            watchedAt: res.watchedAt ?? lastWatchedAt,
-            ratingValue: res.rating ?? draft.rating.map { $0 * 2 }
-        )
-        watchlisted = false
-        if let fresh = res.plays { withAnimation(MarqueeMotion.standard) { plays = fresh } }
-    }
+/// A round button that lights when it's on.
+struct RoundToggle: View {
+    @Environment(\.marqueeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let on: Bool
+    let symbol: String
+    let label: String
+    let action: () -> Void
 
-    private func saveEdit(_ draft: LogDetailsDraft, play: FilmPlay) async throws {
-        // Only a changed day is sent, and it keeps the log's own time of day, so editing a note
-        // never reorders watches. The rating belongs to this watch (0 clears it).
-        let initialDay = play.date.map { WatchDay.from($0) } ?? .today
-        let newStars = draft.rating ?? 0
-        let res = try await DiaryService.updateFilmPlay(
-            playId: play.id,
-            watchedAt: draft.day == initialDay ? nil : draft.day.date(timeOf: play.date),
-            note: draft.note,
-            rating: abs(newStars - play.stars) > 0.01 ? newStars : nil
-        )
-        applyWatchedSummary(
-            watched: res.watched,
-            count: res.watchCount,
-            watchedAt: res.watchedAt,
-            ratingValue: res.rating
-        )
-        if let fresh = res.plays { withAnimation(MarqueeMotion.standard) { plays = fresh } }
-    }
-
-    private func bodyPayload(_ detail: MovieDetail) -> MovieIdBody {
-        MovieIdBody(
-            movieId: idString,
-            movieTitle: detail.title,
-            moviePosterImage: detail.poster_path,
-            movieRuntime: detail.runtime.map(String.init)
-        )
-    }
-
-    private func applyWatchedSummary(
-        watched flag: Bool?,
-        count: Int?,
-        watchedAt: String?,
-        ratingValue: Double?
-    ) {
-        let nextCount = max(0, count ?? (flag == true ? 1 : 0))
-        watchCount = nextCount
-        watched = nextCount > 0
-        lastWatchedAt = watchedAt
-        if let r = ratingValue {
-            rating = min(5, r / 2)
-        } else if nextCount == 0 {
-            rating = 0
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: on ? "\(symbol).fill" : symbol)
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(on ? theme.seat : theme.ink)
+                .symbolEffect(.bounce, options: .speed(1.6), value: reduceMotion ? false : on)
+                .frame(width: 52, height: 52)
+                .background(theme.soft, in: Circle())
+                .contentShape(Circle())
         }
-    }
-
-    private func shortWatchDate(_ iso: String?) -> String? {
-        guard let iso, iso.count >= 10 else { return nil }
-        let day = String(iso.prefix(10))
-        let parts = day.split(separator: "-")
-        guard parts.count == 3,
-              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
-              let date = Calendar.current.date(from: DateComponents(year: y, month: m, day: d))
-        else { return nil }
-        return date.formatted(.dateTime.month(.abbreviated).day())
-    }
-
-    private func load() async {
-        phase = .loading
-        diaryReady = false
-        do {
-            async let detailTask = TMDBService.movieDetail(id: movieId)
-            async let stateTask = DiaryService.movieState(id: idString)
-            let region = await MainActor.run { preferences.resolvedWatchRegion }
-            async let providersTask = WatchProviderService.load(kind: .movie, id: movieId, preferredRegion: region)
-            async let ratingsTask = RatingsService.load(kind: .movie, id: movieId)
-            detail = try await detailTask
-            let loadedProviders = await providersTask
-            providers = loadedProviders.providers
-            providerRegion = loadedProviders.region
-            ratings = await ratingsTask
-            ratingsReady = true
-            let userState = try? await stateTask
-            favorited = userState?.favorited ?? false
-            if let watchedRes = userState?.watched {
-                applyWatchedSummary(
-                    watched: watchedRes.watched,
-                    count: watchedRes.watchCount,
-                    watchedAt: watchedRes.watchedAt,
-                    ratingValue: watchedRes.rating
-                )
-                plays = watchedRes.plays ?? []
-            }
-            watchlisted = userState?.watchlisted ?? false
-            diaryReady = true
-            phase = .ready
-        } catch {
-            phase = .failed(error.localizedDescription)
-        }
-    }
-
-    private func toggleFavorite(_ detail: MovieDetail) async {
-        busy = true
-        defer { busy = false }
-        do {
-            if favorited {
-                try await DiaryService.removeMovieFavorite(id: idString)
-                favorited = false
-            } else {
-                try await DiaryService.addMovieFavorite(bodyPayload(detail))
-                favorited = true
-            }
-            Haptics.light()
-        } catch {
-            Feedback.failed("Couldn't update favorites. Try again.")
-        }
-    }
-
-    private func performWatch(_ detail: MovieDetail, isRewatch: Bool) async {
-        busy = true
-        defer { busy = false }
-        let previousCount = watchCount
-        let previousWatchedAt = lastWatchedAt
-        watched = true
-        watchCount = previousCount + 1
-        lastWatchedAt = ISO8601DateFormatter().string(from: Date())
-        if isRewatch { Haptics.medium() } else { Haptics.success() }
-        do {
-            let res = try await DiaryService.addMovieWatched(bodyPayload(detail))
-            applyWatchedSummary(
-                watched: true,
-                count: res.watchCount ?? (previousCount + 1),
-                watchedAt: res.watchedAt ?? lastWatchedAt,
-                ratingValue: res.rating ?? (rating > 0 ? rating * 2 : nil)
-            )
-            if let fresh = res.plays { withAnimation(MarqueeMotion.standard) { plays = fresh } }
-            if watchlisted {
-                try? await DiaryService.removeMovieWatchlist(id: idString)
-                watchlisted = false
-            }
-        } catch {
-            watchCount = previousCount
-            watched = previousCount > 0
-            lastWatchedAt = previousWatchedAt
-        }
-    }
-
-    private func performUnwatch(_ detail: MovieDetail, mode: String) async {
-        busy = true
-        defer { busy = false }
-        let previousCount = watchCount
-        let previousWatched = watched
-        let previousWatchedAt = lastWatchedAt
-        let previousRating = rating
-        if mode == "all" {
-            watched = false
-            watchCount = 0
-            lastWatchedAt = nil
-            rating = 0
-        } else {
-            watchCount = max(0, previousCount - 1)
-            watched = watchCount > 0
-            if !watched {
-                lastWatchedAt = nil
-                rating = 0
-            }
-        }
-        Haptics.light()
-        do {
-            let res = try await DiaryService.removeMovieWatched(id: idString, mode: mode)
-            applyWatchedSummary(
-                watched: res.watched,
-                count: res.watchCount,
-                watchedAt: res.watchedAt,
-                ratingValue: res.rating
-            )
-            withAnimation(MarqueeMotion.standard) {
-                if mode == "all" { plays = [] } else if !plays.isEmpty { plays.removeFirst() }
-            }
-        } catch {
-            watchCount = previousCount
-            watched = previousWatched
-            lastWatchedAt = previousWatchedAt
-            rating = previousRating
-        }
-    }
-
-    private func toggleWatchlist(_ detail: MovieDetail) async {
-        busy = true
-        defer { busy = false }
-        do {
-            if watchlisted {
-                try await DiaryService.removeMovieWatchlist(id: idString)
-                watchlisted = false
-            } else {
-                try await DiaryService.addMovieWatchlist(bodyPayload(detail))
-                watchlisted = true
-            }
-            Haptics.light()
-        } catch {
-            Feedback.failed("Couldn't update your watchlist. Try again.")
-        }
+        .buttonStyle(PressablePosterStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

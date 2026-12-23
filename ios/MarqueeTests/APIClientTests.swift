@@ -126,4 +126,18 @@ final class APIClientTests: XCTestCase {
         } catch {}
         XCTAssertEqual(StubURLProtocol.count, 1)
     }
+
+    /// Reads can wait for a signal. A save must say so at once, or your note sits in limbo.
+    func testASaveWithNoConnectionFailsStraightAway() async {
+        let old = UserDefaults.standard.string(forKey: "apiBaseURL")
+        UserDefaults.standard.set("http://127.0.0.1:9", forKey: "apiBaseURL")
+        defer { UserDefaults.standard.set(old, forKey: "apiBaseURL") }
+        let client = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(waits: false))
+        let start = Date()
+        do {
+            let _: SuccessMessage = try await client.post("/api/watch/addToWatch", body: ["movieId": "1"])
+            XCTFail("nothing is listening there")
+        } catch {}
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// One dated watch of a film, as the film's diary list shows it.
-struct FilmPlay: Decodable, Identifiable, Hashable, Sendable {
+struct FilmPlay: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let watchedAt: String?
     let note: String?

@@ -12,6 +12,8 @@ struct TMDBPaged<T: Decodable & Sendable>: Decodable, Sendable {
     let total_results: Int?
 }
 
+extension TMDBPaged: Encodable where T: Encodable {}
+
 struct MediaItem: Codable, Identifiable, Hashable, Sendable{
     let id: Int
     let title: String?
@@ -63,7 +65,7 @@ struct CrewMember: Codable, Hashable, Sendable {
     var profile_path: String? = nil
 }
 
-struct MovieDetail: Decodable, Identifiable, Sendable{
+struct MovieDetail: Codable, Identifiable, Sendable{
     let id: Int
     let title: String?
     let overview: String?
@@ -83,12 +85,12 @@ struct MovieDetail: Decodable, Identifiable, Sendable{
     }
 }
 
-struct Network: Decodable, Hashable, Sendable{
+struct Network: Codable, Hashable, Sendable{
     let id: Int?
     let name: String?
 }
 
-struct TVDetail: Decodable, Identifiable, Sendable{
+struct TVDetail: Codable, Identifiable, Sendable{
     let id: Int
     let name: String?
     let overview: String?

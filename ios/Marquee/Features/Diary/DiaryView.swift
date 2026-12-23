@@ -303,8 +303,7 @@ private struct EditLogSheet: View {
         ) { draft in
             // Only what changed is sent, and a moved log keeps its time of day.
             let date = draft.day == day ? nil : draft.day.date(timeOf: item.date)
-            let stars = draft.rating ?? 0
-            let rating = abs(stars - item.stars) > 0.01 ? stars : nil
+            let rating = draft.ratingChange(from: item.stars)
             if item.isFilm {
                 _ = try await DiaryService.updateFilmPlay(playId: item.id, watchedAt: date, note: draft.note, rating: rating)
             } else if let show = item.mediaId, let season = item.seasonNumber, let episode = item.episodeNumber {

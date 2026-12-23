@@ -339,12 +339,17 @@ enum DiaryService {
 
     /// Removes this log and no other watch of the same title.
     static func removeLog(_ item: DiaryActivityItem) async throws {
+        try await removeLog(kind: item.kind, id: item.id, mediaId: item.isFilm ? item.mediaId : nil)
+    }
+
+    /// `mediaId`: the film's, so the library can change with it.
+    static func removeLog(kind: String, id: String, mediaId film: String?) async throws {
         struct Response: Decodable, Sendable { let tracking: TrackingRecord? }
         let send = { () async throws -> Response in
-            try await APIClient.shared.post("/api/diary/remove", body: ["kind": item.kind, "id": item.id])
+            try await APIClient.shared.post("/api/diary/remove", body: ["kind": kind, "id": id])
         }
-        if item.isFilm, let id = item.mediaId {
-            _ = try await saving(.remove(id: id, kind: .movie, from: .watched), send)
+        if let film {
+            _ = try await saving(.remove(id: film, kind: .movie, from: .watched), send)
         } else {
             await LibraryStore.shared.absorb(try await send().tracking)
         }
@@ -365,10 +370,11 @@ enum DiaryService {
         return res.tracks ?? []
     }
 
+    /// 0 clears it.
     static func rateShow(tvId: String, rating: Double) async throws {
         let _: SuccessMessage = try await saving(.rate(id: tvId, kind: .tv, rating: rating)) { try await APIClient.shared.post(
             "/api/tv/tracking/rate",
-            body: RateTVBody(tvId: tvId, rating: rating)
+            body: RateTVBody(tvId: tvId, rating: rating > 0 ? rating : nil)
         ) }
     }
 

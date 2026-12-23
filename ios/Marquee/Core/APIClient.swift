@@ -1,15 +1,16 @@
 import Foundation
 
 actor APIClient {
-    static let shared = APIClient(session: APIClient.makeSession())
+    static let shared = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(waits: false))
 
     /// The app's session: a real response cache (ETag revalidation, `Cache-Control`), a request
     /// timeout suited to a phone, and waiting briefly for a connection instead of failing at once.
-    static func makeSession() -> URLSession {
+    /// `waits: false` is for saves: they fail at once without a signal, so you hear about it.
+    static func makeSession(waits: Bool = true) -> URLSession {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 40
-        config.waitsForConnectivity = true
+        config.timeoutIntervalForResource = waits ? 40 : 300
+        config.waitsForConnectivity = waits
         config.requestCachePolicy = .useProtocolCachePolicy
         config.urlCache = URLCache(memoryCapacity: 20 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024)
         return URLSession(configuration: config)
@@ -21,6 +22,7 @@ actor APIClient {
     }
 
     private nonisolated let session: URLSession
+    private nonisolated let sender: URLSession
     private let encoder = JSONEncoder()
     /// Waits before each GET retry; GETs retry on brief failures (Render restarts, a dropped connection).
     private let retryDelays: [Duration]
@@ -30,8 +32,9 @@ actor APIClient {
     private var tokenProvider: (@Sendable () -> String?)?
     private var onUnauthorized: (@Sendable () -> Void)?
 
-    init(session: URLSession = .shared, retryDelays: [Duration] = [.milliseconds(400), .milliseconds(1200)]) {
+    init(session: URLSession = .shared, sender: URLSession? = nil, retryDelays: [Duration] = [.milliseconds(400), .milliseconds(1200)]) {
         self.session = session
+        self.sender = sender ?? session
         self.retryDelays = retryDelays
     }
 
@@ -158,7 +161,7 @@ actor APIClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await (request.httpMethod == "GET" ? session : sender).data(for: request)
         } catch {
             throw APIError.transport(error)
         }

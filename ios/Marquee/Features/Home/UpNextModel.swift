@@ -6,10 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class UpNextModel {
-    struct Toast: Equatable {
-        let id = UUID()
-        let title: String
-    }
+    typealias Toast = UndoToast
 
     private enum LastLog {
         case episode(index: Int, item: UpNextItem, body: MarkEpisodeBody)

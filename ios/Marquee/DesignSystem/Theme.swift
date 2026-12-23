@@ -215,10 +215,9 @@ struct SectionKicker: View {
 
     var body: some View {
         Text(text)
-            .font(.caption.weight(.bold))
-            .tracking(MarqueeType.labelTracking)
-            .textCase(.uppercase)
-            .foregroundStyle(accented ? theme.ink : theme.olive)
+            .houseText(.section)
+            .foregroundStyle(theme.ink)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

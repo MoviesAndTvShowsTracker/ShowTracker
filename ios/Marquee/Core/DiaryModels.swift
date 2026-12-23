@@ -22,7 +22,7 @@ struct RateMovieBody: Encodable, Sendable{
 
 struct RateTVBody: Encodable, Sendable{
     let tvId: String
-    let rating: Double
+    let rating: Double?
 }
 
 struct FavoritedResponse: Decodable, Sendable{

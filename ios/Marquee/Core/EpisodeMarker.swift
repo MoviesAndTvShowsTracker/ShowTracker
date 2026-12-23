@@ -83,8 +83,17 @@ enum EpisodeMarker {
     /// That season's episodes, from memory when we've already fetched them. Nil if TMDB has no such season.
     static func seasonEpisodes(tvId: Int, season: Int) async -> [TVEpisode]? {
         if let hit = await store.get(key(tvId, season)) { return hit }
-        guard let episodes = try? await TMDBService.season(tvId: tvId, season: season).episodes else { return nil }
+        let file = "season.\(key(tvId, season))"
+        if let today = ResponseCache.load([TVEpisode].self, key: file, maxAge: 60 * 60 * 24) {
+            await store.set(key(tvId, season), today)
+            return today
+        }
+        // No signal: last week's list is better than none.
+        guard let episodes = try? await TMDBService.season(tvId: tvId, season: season).episodes else {
+            return ResponseCache.load([TVEpisode].self, key: file)
+        }
         await store.set(key(tvId, season), episodes)
+        ResponseCache.store(episodes, key: file)
         return episodes
     }
 
