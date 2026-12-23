@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#12121c"/>
-  <g fill="#e9a13b">
-    <circle cx="14" cy="11" r="2.1"/>
-    <circle cx="23" cy="11" r="2.1"/>
-    <circle cx="32" cy="11" r="2.1"/>
-    <circle cx="41" cy="11" r="2.1"/>
-    <circle cx="50" cy="11" r="2.1"/>
-  </g>
-  <path d="M20 27v23 M44 27v23 M20 27l12 12 12-12" fill="none" stroke="#f6f3ec" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -34 180 180"><style>.o{fill:#6b1230}.i{fill:#d8412f}@media(prefers-color-scheme:dark){.o{fill:#ffb8a0}.i{fill:#ff5c43}}</style><rect class="o" x="-15.5" y="-92" width="31" height="36" rx="14.3" transform="translate(60 99) rotate(-62)"/><rect class="o" x="-15.5" y="-92" width="31" height="36" rx="14.3" transform="translate(60 99) rotate(-31)"/><rect class="o" x="-15.5" y="-92" width="31" height="36" rx="14.3" transform="translate(60 99) rotate(0)"/><rect class="o" x="-15.5" y="-92" width="31" height="36" rx="14.3" transform="translate(60 99) rotate(31)"/><rect class="o" x="-15.5" y="-92" width="31" height="36" rx="14.3" transform="translate(60 99) rotate(62)"/><rect class="i" x="-12.5" y="-49.5" width="25" height="29" rx="11.5" transform="translate(60 99) rotate(-54)"/><rect class="i" x="-12.5" y="-49.5" width="25" height="29" rx="11.5" transform="translate(60 99) rotate(0)"/><rect class="i" x="-12.5" y="-49.5" width="25" height="29" rx="11.5" transform="translate(60 99) rotate(54)"/><rect class="o" x="41" y="93" width="38" height="11" rx="5.5"/></svg>

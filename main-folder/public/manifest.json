@@ -1,6 +1,6 @@
 {
   "short_name": "Marquee",
-  "name": "Marquee — your watch diary",
+  "name": "Marquee, your film and TV diary",
   "icons": [
     {
       "src": "marquee-icon.svg",
@@ -29,6 +29,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#f5f2eb",
-  "background_color": "#f5f2eb"
+  "theme_color": "#ffffff",
+  "background_color": "#ffffff"
 }

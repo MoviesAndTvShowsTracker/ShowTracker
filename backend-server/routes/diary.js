@@ -17,7 +17,7 @@ router.get('/activity', authenticate.verifyUser, async (req, res, next) => {
     const limit = Math.min(Number(req.query.limit) || 60, 120);
     let month = null;
     if (req.query.month !== undefined) {
-      month = monthRange(req.query.month, resolveTimeZone(req.headers['x-timezone']));
+      month = monthRange(req.query.month, resolveTimeZone(req.query.tz || req.headers['x-timezone']));
       if (!month) return res.status(400).json({ success: false, message: 'Unknown month.' });
     }
     const items = await buildActivity(req.user._id, limit, month);

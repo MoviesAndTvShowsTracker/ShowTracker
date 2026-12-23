@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../api/axios';
-import { clearUserRouteCaches } from '../utils/routeCache';
-import { clearSessionStats } from '../utils/statsCache';
+import { forgetEverything } from '../data/cache';
 
 const AuthContext = createContext(null);
 
@@ -19,6 +18,13 @@ function clearStoredUser() {
   localStorage.removeItem('email');
   localStorage.removeItem('firstName');
   localStorage.removeItem('username');
+}
+
+function storedUser() {
+  const token = localStorage.getItem('token');
+  const id = localStorage.getItem('userId');
+  if (!token || !id) return null;
+  return { id, token, email: localStorage.getItem('email') || '', firstName: localStorage.getItem('firstName') || '', username: '' };
 }
 
 function userFromApi(userId, token, u) {
@@ -40,48 +46,44 @@ export const useAuth = () => {
 };
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(storedUser);
 
   const clearSession = useCallback(() => {
+    // First, while we still know whose copies they are.
+    forgetEverything();
     clearStoredUser();
-    // Blow away cached data so the next sign-in doesn't flash someone else's lists.
-    clearUserRouteCaches();
-    clearSessionStats();
     setUser(null);
   }, []);
 
   useEffect(() => {
-    const onSessionExpired = () => setUser(null);
+    const onSessionExpired = () => clearSession();
     window.addEventListener('auth:session-expired', onSessionExpired);
     return () => window.removeEventListener('auth:session-expired', onSessionExpired);
-  }, []);
-
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const userId = localStorage.getItem('userId');
-
-    if (!token || !userId) {
-      setLoading(false);
-      return;
-    }
-
-    api
-      .get(`/users/getUser/${userId}`)
-      .then((r) => {
-        if (r.data.success && r.data.found) {
-          const session = userFromApi(userId, token, r.data.found);
-          setUser(session);
-          persistUser(session);
-        } else {
-          clearSession();
-        }
-      })
-      .catch(() => {
-        clearSession();
-      })
-      .finally(() => setLoading(false));
   }, [clearSession]);
+
+  // The last session opens at once. A server that's asleep or out of reach never signs you out.
+  useEffect(() => {
+    const session = storedUser();
+    if (!session) return;
+    api
+      .get(`/users/getUser/${session.id}`)
+      .then((r) => {
+        if (!r.data.success || !r.data.found) return clearSession();
+        const fresh = userFromApi(session.id, localStorage.getItem('token'), r.data.found);
+        persistUser(fresh);
+        return setUser(fresh);
+      })
+      .catch((err) => { if (err.response?.status === 404) clearSession(); });
+  }, [clearSession]);
+
+  /** After changing your name, or your password (which ends the old session). */
+  const update = useCallback((change) => {
+    setUser((now) => {
+      const next = { ...now, ...change };
+      persistUser(next);
+      return next;
+    });
+  }, []);
 
   const applySession = (userId, token, profile = {}) => {
     const session = {
@@ -170,21 +172,14 @@ export const AuthProvider = ({ children }) => {
 
   const value = {
     user,
-    loading,
     isAuthenticated: Boolean(user),
     login,
     loginWithGoogle,
     register,
     logout,
+    clearSession,
+    update,
   };
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
-      </div>
-    );
-  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
