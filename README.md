@@ -8,17 +8,17 @@
 
 Log films and episodes, rate them, write a line about them, and find out how many nights you've spent in the dark.
 
-![iOS 26](https://img.shields.io/badge/iOS-26-3D3B2E?style=flat-square&logo=apple&logoColor=white)
-![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-FF4F8B?style=flat-square&logo=swift&logoColor=white)
-![React](https://img.shields.io/badge/React-18-5C6B4A?style=flat-square&logo=react&logoColor=white)
-![Node](https://img.shields.io/badge/Express-MongoDB-3D3B2E?style=flat-square&logo=nodedotjs&logoColor=white)
-![TMDB](https://img.shields.io/badge/data-TMDB-5C6B4A?style=flat-square&logo=themoviedatabase&logoColor=white)
+![iOS 26](https://img.shields.io/badge/iOS-26-6B1230?style=flat-square&logo=apple&logoColor=white)
+![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-D8412F?style=flat-square&logo=swift&logoColor=white)
+![React](https://img.shields.io/badge/React-18-6B1230?style=flat-square&logo=react&logoColor=white)
+![Node](https://img.shields.io/badge/Express-MongoDB-24141A?style=flat-square&logo=nodedotjs&logoColor=white)
+![TMDB](https://img.shields.io/badge/data-TMDB-6B1230?style=flat-square&logo=themoviedatabase&logoColor=white)
 
 <br />
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png" />
-  <img src="docs/screenshots/hero-light.png" alt="Marquee on iPhone: a film page, Home, a show page, Stats, and the You tab" width="100%" />
+  <img src="docs/screenshots/hero-light.png" alt="Marquee on iPhone: Library, a show page, Home, Stats, and the You tab" width="100%" />
 </picture>
 
 </div>
@@ -45,21 +45,21 @@ Most trackers are a checklist. Marquee is a **diary**. Every watch gets a date, 
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png" />
         <img src="docs/screenshots/home-light.png" alt="Home" width="240" />
       </picture>
-      <br /><sub><b>Home</b> · up next for every show</sub>
+      <br /><sub><b>Home</b>: what fits tonight</sub>
     </td>
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/show-dark.png" />
         <img src="docs/screenshots/show-light.png" alt="Show page" width="240" />
       </picture>
-      <br /><sub><b>Show page</b> · one next action, every episode</sub>
+      <br /><sub><b>Show page</b>: every season, one slide away</sub>
     </td>
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/stats-dark.png" />
         <img src="docs/screenshots/stats-light.png" alt="Stats" width="240" />
       </picture>
-      <br /><sub><b>Stats</b> · screen time and streaks</sub>
+      <br /><sub><b>Stats</b>: where the hours went</sub>
     </td>
   </tr>
 </table>
@@ -161,12 +161,7 @@ cd backend-server && npm run start:api
 node scripts/seed-demo-account.js
 ```
 
-You can run the seed again safely. To regenerate the screenshots in this README, sign in as that account:
-
-```bash
-DEMO=1 API=http://localhost:5001 ios/scripts/shots.sh                    # light
-DEMO=1 API=http://localhost:5001 APPEARANCE=dark ios/scripts/shots.sh    # dark
-```
+You can run the seed again safely. The pictures in this README, and the App Store ones, are made from plain simulator screenshots by `ios/Brand/scripts/store-pictures.py`.
 
 ### Tests
 
