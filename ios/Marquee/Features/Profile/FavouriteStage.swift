@@ -93,10 +93,19 @@ struct FavouriteStage: View {
     private func name(_ near: Int) -> some View {
         let entry = hand.indices.contains(near) ? hand[near].entry : nil
         return VStack(spacing: 0) {
-            Text(entry?.title ?? "").houseText(.section).foregroundStyle(theme.ink).lineLimit(textSize.isAccessibilitySize ? 3 : 1).accessibilityIdentifier("middle-title")
+            // A long title shrinks; the hidden line keeps the ribbon from moving when it does.
+            ZStack {
+                Text(" ").houseText(.section).accessibilityHidden(true)
+                Text(entry?.title ?? "").houseText(.section).foregroundStyle(theme.ink).lineLimit(textSize.isAccessibilitySize ? 3 : 1).accessibilityIdentifier("middle-title")
+            }
             Text(entry.map(Self.about) ?? "").houseText(.caption).foregroundStyle(theme.muted).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
         }
+        .minimumScaleFactor(0.75)
+        .multilineTextAlignment(.center)
+        // Between the corners of the outer cards, or below them when the words need the whole width.
+        .frame(maxWidth: textSize.isAccessibilitySize ? 360 : 256)
         .padding(.horizontal, 20)
+        .padding(.top, textSize.isAccessibilitySize ? 36 : 10)
         .frame(maxWidth: .infinity)
         // The card says it already.
         .accessibilityHidden(voiceOver)

@@ -258,6 +258,7 @@ private struct SettingsMark: View {
 /// Your photo and name, and how long you've been at it. Tap to change them.
 private struct NameLabel: View {
     @Environment(\.marqueeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(AuthStore.self) private var auth
     @State private var photo: UIImage?
     let since: Int?
@@ -270,7 +271,7 @@ private struct NameLabel: View {
                 Text(name ?? "Add your name").houseText(.section).foregroundStyle(theme.ink)
                 if let since { Text("Watching since \(String(since))").houseText(.caption).foregroundStyle(theme.muted) }
             }
-            .lineLimit(1)
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
             .minimumScaleFactor(0.8)
         }
         .contentShape(Rectangle())
