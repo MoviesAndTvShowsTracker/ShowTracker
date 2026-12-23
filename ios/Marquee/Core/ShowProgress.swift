@@ -1,6 +1,6 @@
 import Foundation
 
-struct EpisodePointer: Hashable {
+struct EpisodePointer: Hashable, Codable, Sendable {
     let season: Int
     let episode: Int
     var name: String?

@@ -165,6 +165,8 @@ struct BatchEpisodesBody: Encodable, Sendable{
     var nextSeason: Int? = nil
     var nextEpisode: Int? = nil
     var nextEpisodeName: String? = nil
+    /// Watched before Marquee, on a day nobody remembers.
+    var undated: Bool? = nil
 }
 
 struct EpisodeRef: Encodable, Sendable{

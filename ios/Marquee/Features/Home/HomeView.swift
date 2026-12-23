@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var upNext = UpNextModel.live()
+    private let starter = StarterModel.shared
 
     var body: some View {
         let today = Date()
@@ -33,8 +34,15 @@ struct HomeView: View {
                                 upNext.errorMessage = nil
                             }
                     }
+                    if !starter.failed.isEmpty, starter.saving == nil {
+                        let lost = starter.failed.count
+                        InlineErrorBanner(message: "Couldn't save \(lost == 1 ? "one of your shows" : "\(lost) of your shows").") {
+                            starter.retry()
+                            Task { await load() }
+                        }
+                    }
                     if HomeFeedLogic.isStarter(feed) {
-                        StarterSection { Task { HomeService.clearCache(); await load() } }
+                        EmptyState("Nothing on yet. Pick what you're watching and it waits for you here.", button: "Pick your shows") { starter.open() }
                     } else {
                         sections(today)
                     }
@@ -49,6 +57,11 @@ struct HomeView: View {
         .undoBar(upNext)
         .navigationDestination(for: HomeRoute.self) { _ in UpNextScreen(model: upNext) }
         .refreshable { await load() }
+        .onChange(of: starter.isOpen) { _, open in
+            guard !open, let picked = HomeService.cached() else { return }
+            apply(picked)
+            Task { await load() }
+        }
         .task {
             upNext.onChange = { Task { await reloadAfterMark() } }
             if UITestingFixtures.emptyDiary { loading = false; return }
@@ -105,8 +118,11 @@ struct HomeView: View {
             loading = false
         }
         do {
+            // Day one's picks go in first, or Home would come back without them.
+            if let saving = starter.saving { _ = await saving.value }
             let fresh = try await HomeService.load()
             apply(fresh)
+            starter.offer(for: fresh)
             HomeService.store(fresh)
             Freshness.shared.markLoaded("home")
             loading = false

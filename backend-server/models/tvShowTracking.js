@@ -24,6 +24,8 @@ const TvShowTracking = new Schema(
     lastSeason: Number,
     lastEpisode: Number,
     lastWatchedAt: Date,
+    /** Set when you said you're starting it, so it stays in the diary before its first episode. */
+    startedAt: { type: Date, default: null },
     rating: { type: Number, min: 1, max: 10, default: null },
     /** How many times the user has finished the show (first watch + completed rewatches). */
     timesCompleted: { type: Number, default: 0, min: 0 },

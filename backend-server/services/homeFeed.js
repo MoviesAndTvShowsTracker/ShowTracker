@@ -2,6 +2,7 @@ const TvShowTracking = require('../models/tvShowTracking');
 const MovieWatchlist = require('../models/moviewatchlist');
 const { getTvSeason, getMovieMetaBatch } = require('../lib/tmdb');
 const { autoPauseStaleTracks } = require('./tvTrackingMaintenance');
+const { IN_PROGRESS } = require('./tvTrackingService');
 const { getQueuedTvWatchlist } = require('./tvWatchlistService');
 const { buildActivity } = require('./diaryActivity');
 const { buildWeekRecap } = require('./weekRecap');
@@ -130,7 +131,7 @@ async function buildHomeFeed(userId, { timeZone }) {
     TvShowTracking.find({
       userFrom: userId,
       status: { $in: ['watching', 'rewatching'] },
-      watchedEpisodeCount: { $gt: 0 },
+      ...IN_PROGRESS,
     }).sort({ lastWatchedAt: -1, updatedAt: -1 }).limit(MAX_UP_NEXT).lean(),
     TvShowTracking.find({ userFrom: userId, status: 'paused' }).sort({ lastWatchedAt: -1, updatedAt: -1 }).lean(),
     TvShowTracking.find({ userFrom: userId, status: 'completed' }).sort({ lastWatchedAt: -1, updatedAt: -1 }).lean(),

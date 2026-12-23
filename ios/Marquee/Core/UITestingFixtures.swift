@@ -32,7 +32,7 @@ enum UITestingFixtures {
 
     /// `-previewViaSearch` wraps the preview detail under a searchable nav stack
     /// so chrome inherits the same safe-area quirks as Search → movie/TV.
-    /// `-startTab=home|library|diary|search|you|stats|badges|welcome` opens that screen (DEBUG screenshots).
+    /// `-startTab=home|library|diary|search|you|stats|badges|welcome|starter` opens that screen (DEBUG screenshots).
     /// `-emptyDiary` shows Home and You as a brand-new user sees them (DEBUG screenshots).
     static var emptyDiary: Bool {
         #if DEBUG
@@ -116,6 +116,15 @@ enum UITestingFixtures {
         TrackingRecord(tvId: "1398", status: "watching", tvTitle: "The Sopranos", nextSeason: 6, nextEpisode: 20, watchedEpisodeCount: 84, totalEpisodes: 86, airedEpisodeCount: 86),
         TrackingRecord(tvId: "1438", status: "watching", tvTitle: "The Wire", nextSeason: 1, nextEpisode: 3, watchedEpisodeCount: 2, totalEpisodes: 60, airedEpisodeCount: 60),
     ]
+
+    static var starterShows: [MediaItem] {
+        continueItems.compactMap { track in
+            Int(track.tvId).map {
+                MediaItem(id: $0, title: nil, name: track.tvTitle, overview: nil, poster_path: track.posterPath ?? "/none.jpg", backdrop_path: nil,
+                          release_date: nil, first_air_date: nil, vote_average: nil, media_type: "tv", genre_ids: nil)
+            }
+        }
+    }
 
     static var libraryEntries: [LibraryEntry] {
         continueItems.map {

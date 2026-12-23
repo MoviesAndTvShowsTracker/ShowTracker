@@ -1,7 +1,10 @@
 const TvShowTracking = require('../models/tvShowTracking');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
 const { normTvId } = require('./tvWatchlistService');
+const { resolveProgress } = require('./tvCatalog');
 
+/** Shows on the go: episodes watched, or one you said you're starting. */
+const IN_PROGRESS = { $or: [{ watchedEpisodeCount: { $gt: 0 } }, { startedAt: { $ne: null } }] };
 const TRACKED_STATUSES = ['watching', 'paused', 'completed', 'rewatching'];
 
 function findTrackingInList(rows, tvId) {
@@ -66,6 +69,11 @@ function batchEpisodeUpdate(userId, tvId, ep, { undated = false } = {}) {
   };
 }
 
+/** A show nobody has watched any of yet, waiting at its first episode. */
+async function startedFields(tvId) {
+  return { startedAt: new Date(), ...(await resolveProgress(tvId, null)) };
+}
+
 /** Return tracking for a show, or null if none / no watched episodes left. */
 async function resolveShowTracking(userId, tvId) {
   const watched = await getWatchedEpisodesForShow(userId, tvId);
@@ -73,7 +81,7 @@ async function resolveShowTracking(userId, tvId) {
 
   if (!tracking) return null;
 
-  if (watched.length === 0) {
+  if (watched.length === 0 && !tracking.startedAt) {
     await TvShowTracking.deleteOne({ _id: tracking._id });
     return null;
   }
@@ -82,6 +90,8 @@ async function resolveShowTracking(userId, tvId) {
 }
 
 module.exports = {
+  IN_PROGRESS,
+  startedFields,
   batchEpisodeUpdate,
   TRACKED_STATUSES,
   findTracking,

@@ -3,7 +3,9 @@ import SwiftUI
 struct MainTabView: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var posterNamespace
+    private let starter = StarterModel.shared
 
     init() {
         // The system tab bar has no SwiftUI way to set its label font.
@@ -14,10 +16,26 @@ struct MainTabView: View {
 
     var body: some View {
         #if DEBUG || PERF
-        if UITestingFixtures.startTab == "wall" { WallLab() } else { tabs }
+        if UITestingFixtures.startTab == "wall" { WallLab() } else { house }
         #else
-        tabs
+        house
         #endif
+    }
+
+    /// Day one sits over the tabs. When it's done the lights go down and Home is already there.
+    private var house: some View {
+        ZStack {
+            tabs.accessibilityHidden(starter.isOpen)
+            if starter.isOpen {
+                StarterFlow(model: starter)
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 1.06))))
+                    .zIndex(1)
+            }
+        }
+        .animation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.lights, value: starter.isOpen)
+        .task {
+            if UITestingFixtures.startTab == "starter" { starter.open() } else if !UITestingFixtures.isEnabled { starter.resume() }
+        }
     }
 
     private var tabs: some View {

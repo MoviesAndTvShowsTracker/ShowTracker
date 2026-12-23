@@ -5,6 +5,8 @@ var TvShowTracking = require('../models/tvShowTracking');
 var TvEpisodeWatch = require('../models/tvEpisodeWatch');
 const { clearWatchlistForShow, normTvId } = require('../services/tvWatchlistService');
 const {
+  IN_PROGRESS,
+  startedFields,
   findTracking,
   getWatchedEpisodesForShow,
   resolveShowTracking,
@@ -30,6 +32,14 @@ async function syncTrackingCounts(userId, tvId, extra = {}) {
   const tracking = await findTracking(userId, tvId);
   if (!tracking) {
     return null;
+  }
+
+  if (count === 0 && tracking.startedAt) {
+    Object.assign(tracking, await startedFields(tvId), {
+      status: 'watching', watchedEpisodeCount: 0, lastSeason: null, lastEpisode: null, lastWatchedAt: null,
+    });
+    await tracking.save();
+    return tracking;
   }
 
   if (count === 0) {
@@ -79,6 +89,8 @@ router.post('/start', authenticate.verifyUser, async (req, res, next) => {
       totalEpisodes: req.body.totalEpisodes || 0,
       status: 'watching',
     };
+    // Nothing watched yet: remember it's wanted, and where it begins.
+    if (!(await getWatchedEpisodesForShow(userId, tvId)).length) Object.assign(data, await startedFields(tvId));
 
     const tracking = await TvShowTracking.findOneAndUpdate(
       { userFrom: userId, tvId },
@@ -101,7 +113,7 @@ router.get('/continue', authenticate.verifyUser, async (req, res, next) => {
     const tracks = await TvShowTracking.find({
       userFrom: req.user._id,
       status: { $in: ['watching', 'rewatching'] },
-      watchedEpisodeCount: { $gt: 0 },
+      ...IN_PROGRESS,
     })
       .sort({ lastWatchedAt: -1, updatedAt: -1 })
       .limit(24);
