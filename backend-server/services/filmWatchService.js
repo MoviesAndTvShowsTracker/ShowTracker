@@ -139,8 +139,8 @@ async function addFilmPlay(userId, fields) {
 }
 
 /** Changes the date and/or note of one of the user's plays. Null when it isn't theirs. */
-async function updatePlay(userId, playId, { watchedAt, note, rating }) {
-  const play = await Watch.findOne({ _id: playId, userFrom: userId });
+async function updatePlay(userId, { playId, clientId }, { watchedAt, note, rating }) {
+  const play = await Watch.findOne({ userFrom: userId, ...(playId ? { _id: playId } : { clientId: clientId.toLowerCase() }) });
   if (!play) return null;
   if (watchedAt) play.watchedAt = watchedAt;
   if (note !== undefined) play.note = note;

@@ -4,6 +4,7 @@
  */
 const { dateKeyInZone } = require('./statsCalendar');
 const { statusPatch } = require('./tvCatalog');
+const { STALE_MS, isStale } = require('./tvTrackingMaintenance');
 
 const episodeKey = (e) => `${e.seasonNumber}-${e.episodeNumber}`;
 const time = (date) => (date ? new Date(date).getTime() || 0 : 0);
@@ -12,6 +13,23 @@ const time = (date) => (date ? new Date(date).getTime() || 0 : 0);
 function episodesToAdd(existing, imported) {
   const seen = new Set(existing.map(episodeKey));
   return imported.filter((e) => !seen.has(episodeKey(e)) && seen.add(episodeKey(e)));
+}
+
+/** Episodes marked as seen before Marquee, on a day nobody remembered, that the export has a day for. */
+function datesToFill(existing, imported) {
+  const known = new Map(imported.filter((e) => e.watchedAt).map((e) => [episodeKey(e), e.watchedAt]));
+  return existing
+    .filter((e) => !e.watchedAt && known.has(episodeKey(e)))
+    .map((e) => ({ _id: e._id, watchedAt: known.get(episodeKey(e)) }));
+}
+
+/**
+ * Whether an import should count as activity on this show. Measured from the last day the export
+ * covers, because every date in it is old by now. What you picked in Marquee yourself counts too.
+ */
+function stillWatching({ existing, imported, exportEnd, now = Date.now() }) {
+  if (existing) return existing.status === 'watching' && !isStale(existing, now);
+  return time(imported.lastWatchedAt) >= Math.min(exportEnd, now) - STALE_MS;
 }
 
 /** True when the diary already has this film on the same calendar day. */
@@ -74,4 +92,4 @@ function trackingToSave({ existing, imported, episodes, truth }) {
   return patch;
 }
 
-module.exports = { episodesToAdd, hasPlayThatDay, sameSession, lastInOrder, trackingToSave };
+module.exports = { episodesToAdd, datesToFill, stillWatching, hasPlayThatDay, sameSession, lastInOrder, trackingToSave };

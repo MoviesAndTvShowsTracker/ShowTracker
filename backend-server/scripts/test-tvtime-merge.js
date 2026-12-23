@@ -49,7 +49,10 @@ for (const [name, model] of Object.entries(models)) {
     db[name].push(row);
     return row;
   };
-  model.find = (q) => query(q.$or ? [] : match(q).map((r) => ({ ...r })));
+  // The daily tidy-up asks for stale shows with $or and saves each one; it checks the dates itself.
+  model.find = (q) => query(q.$or
+    ? match({ userFrom: q.userFrom, status: q.status }).map((r) => ({ ...r, async save() { Object.assign(r, { status: this.status }); } }))
+    : match(q).map((r) => ({ ...r })));
   model.findOne = (q) => query(match(q).map((r) => ({ ...r }))[0] || null);
   model.create = async (doc) => { spend(); return insert(doc); };
   model.insertMany = async (docs) => { spend(); return docs.map(insert); };
@@ -158,6 +161,42 @@ async function test(name, fn) {
     await run();
     assert.strictEqual(db.Episode.length, 3);
     assert.deepStrictEqual(db.Episode.find((e) => e._id === 'mine'), mine);
+  });
+
+  await test('an episode marked as seen before Marquee gets its real day, and nothing else changes', async () => {
+    db.Episode.push({ _id: 'mine', userFrom: 'me', tvId: '1', seasonNumber: 1, episodeNumber: 2, watchedAt: null, rating: 9 });
+    await run();
+    const row = db.Episode.find((e) => e._id === 'mine');
+    assert.strictEqual(row.watchedAt.toISOString(), '2023-05-02T20:00:00.000Z');
+    assert.strictEqual(row.rating, 9);
+    assert.strictEqual(db.Episode.length, 3);
+  });
+
+  await test('what you were watching when TV Time ended is still on the go', async () => {
+    const { autoPauseStaleTracks } = require('../services/tvTrackingMaintenance');
+    await run();
+    assert.strictEqual(db.Track[0].status, 'watching');
+    await autoPauseStaleTracks('me', { force: true });
+    assert.strictEqual(db.Track[0].status, 'watching', 'the daily tidy-up agrees');
+    db.Track[0].keptAt = new Date('2024-05-01');
+    await autoPauseStaleTracks('me', { force: true });
+    assert.strictEqual(db.Track[0].status, 'paused', 'until you leave it for months');
+  });
+
+  await test('a show long untouched before TV Time ended is stopped, unless you picked it here', async () => {
+    const file = path.join(dataDir, 'tracking-prod-records-v2.csv');
+    const before = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, `${before}watch-episode-9,Severance,902,1,1,2026-07-01T20:00:00Z\n`);
+    try {
+      await run();
+      assert.deepStrictEqual(db.Track.map((t) => [t.tvId, t.status]), [['1', 'paused'], ['2', 'watching']]);
+      reset();
+      db.Track.push({ _id: 't', userFrom: 'me', tvId: '1', status: 'watching', watchedEpisodeCount: 0, lastWatchedAt: null });
+      await run();
+      assert.strictEqual(db.Track.find((t) => t.tvId === '1').status, 'watching');
+    } finally {
+      fs.writeFileSync(file, before);
+    }
   });
 
   await test('a film on the same day is skipped, a different day is another watch', async () => {

@@ -35,7 +35,7 @@ router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) =>
     const userId = req.user._id;
     const data = { ...req.body, userFrom: userId };
 
-    await tvwatchlist.findOneAndDelete({ tvId: req.body.tvId, userFrom: userId });
+    await tvwatchlist.deleteMany({ tvId: String(req.body.tvId), userFrom: userId });
 
     await FavoriteTv.findOneAndUpdate(
       { tvId: req.body.tvId, userFrom: userId },
@@ -45,7 +45,7 @@ router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) =>
 
     res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 
@@ -58,7 +58,7 @@ router.post('/removeFromFavorite', authenticate.verifyUser, async (req, res, nex
 
     res.status(200).json({ success: true, doc });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 

@@ -40,6 +40,12 @@ function sortedEpisodes(seasonData) {
     .sort((a, b) => a.episode_number - b.episode_number);
 }
 
+/** TMDB's entry for one episode, or null when it can't be reached or doesn't list it. */
+async function listedEpisode(tvId, season, episode, deps = tmdb) {
+  const data = await deps.getTvSeason(tvId, Number(season));
+  return sortedEpisodes(data).find((e) => e.episode_number === Number(episode)) || null;
+}
+
 /** True when TMDB lists this episode. A missing season list falls back to the season's count. */
 async function episodeExists(tvId, catalog, season, episode, deps = tmdb) {
   const entry = catalog.seasons.find((s) => s.season === Number(season));
@@ -139,6 +145,7 @@ module.exports = {
   statusPatch,
   episodeAfter,
   episodeExists,
+  listedEpisode,
   loadCatalog,
   regularSeasons,
   resolveProgress,

@@ -35,10 +35,13 @@ async function getWatchedEpisodesForShow(userId, tvId) {
   return rows.filter((row) => normTvId(row.tvId) === target).sort(byEpisode);
 }
 
-async function deleteWatchedEpisode(userId, tvId, seasonNumber, episodeNumber) {
+/** With `clientId`, only the log a phone made with that id: undoing must never remove an older one. */
+async function deleteWatchedEpisode(userId, tvId, seasonNumber, episodeNumber, clientId) {
   const target = normTvId(tvId);
   const rows = await TvEpisodeWatch.find({ userFrom: userId, seasonNumber, episodeNumber });
-  const ids = rows.filter((row) => normTvId(row.tvId) === target).map((row) => row._id);
+  const ids = rows
+    .filter((row) => normTvId(row.tvId) === target && (!clientId || row.clientId === String(clientId).toLowerCase()))
+    .map((row) => row._id);
   if (ids.length) await TvEpisodeWatch.deleteMany({ _id: { $in: ids } });
 }
 

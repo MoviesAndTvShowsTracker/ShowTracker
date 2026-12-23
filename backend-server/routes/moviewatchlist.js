@@ -30,19 +30,17 @@ router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) =
     await moviewatchlist.findOneAndUpdate(key, { ...req.body, ...key }, { upsert: true });
     res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 
 router.post('/removeFromWatchlist', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const doc = await moviewatchlist.findOneAndDelete({
-      movieId: req.body.movieId,
-      userFrom: req.user._id,
-    });
-    res.status(200).json({ success: true, doc });
+    // Every copy: older versions could save a film twice.
+    await moviewatchlist.deleteMany({ movieId: String(req.body.movieId), userFrom: req.user._id });
+    res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 

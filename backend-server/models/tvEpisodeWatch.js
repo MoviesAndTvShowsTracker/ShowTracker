@@ -12,6 +12,8 @@ const TvEpisodeWatch = new Schema(
     runtimeMinutes: { type: Number, default: 0 },
     watchedAt: { type: Date, default: Date.now },
     rating: { type: Number, min: 1, max: 10, default: null },
+    /** The phone's own id for this log, so its undo never removes someone else's. */
+    clientId: String,
     // The user's note about this episode (up to 500 characters).
     note: { type: String, maxlength: 4000, default: '' },
   },

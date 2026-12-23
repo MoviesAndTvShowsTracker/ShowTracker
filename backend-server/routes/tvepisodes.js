@@ -16,7 +16,8 @@ const { invalidateUserStats } = require('../services/statsCache');
 const { normalizeRating } = require('../services/ratings');
 const { parseWatchedAt, parseNote } = require('../lib/diaryInput');
 const { mergeEpisodePlaysForTime } = require('../services/userStatsDashboard');
-const { episodeExists, loadCatalog } = require('../services/tvCatalog');
+const { isValidClientId } = require('../services/filmWatchService');
+const { episodeExists, listedEpisode, loadCatalog } = require('../services/tvCatalog');
 
 /** Episodes TMDB doesn't list (e.g. a season that doesn't exist). Specials and an unreachable TMDB pass. */
 async function unknownEpisodes(tvId, episodes) {
@@ -108,15 +109,16 @@ router.post('/mark', authenticate.verifyUser, async (req, res, next) => {
       return res.status(400).json({ success: false, message: err.message });
     }
 
+    // The phone doesn't wait to look these up before it saves a log.
+    const listed = runtimeMinutes ? null : await listedEpisode(tvId, seasonNumber, episodeNumber);
     const epSet = {
       userFrom: userId,
       tvId,
       seasonNumber,
       episodeNumber,
       tmdbEpisodeId,
-      episodeName,
-      runtimeMinutes: runtimeMinutes || 0,
-      watchedAt,
+      episodeName: episodeName || listed?.name,
+      runtimeMinutes: runtimeMinutes || listed?.runtime || 0,
     };
     if (req.body.rating !== undefined) epSet.rating = rating;
     if (note !== undefined) epSet.note = note;
@@ -124,11 +126,14 @@ router.post('/mark', authenticate.verifyUser, async (req, res, next) => {
     const [missing] = await unknownEpisodes(tvId, [{ seasonNumber, episodeNumber }]);
     if (missing) return notListed(res, missing);
 
-    await TvEpisodeWatch.findOneAndUpdate(
+    // Already in the diary (logged on another device, say)? Its day stays, and so does whose log it is.
+    const clientId = isValidClientId(req.body.clientId) ? req.body.clientId.toLowerCase() : undefined;
+    const row = await TvEpisodeWatch.findOneAndUpdate(
       { userFrom: userId, tvId, seasonNumber, episodeNumber },
-      epSet,
+      { $set: epSet, $setOnInsert: { watchedAt, ...(clientId && { clientId }) } },
       { upsert: true, new: true }
     );
+    const added = !clientId || row.clientId === clientId;
 
     await TvShowTracking.findOneAndUpdate(
       { userFrom: userId, tvId },
@@ -165,7 +170,7 @@ router.post('/mark', authenticate.verifyUser, async (req, res, next) => {
       episodeNumber: 1,
     });
 
-    res.status(200).json({ success: true, tracking, episodes });
+    res.status(200).json({ success: true, added, tracking, episodes });
   } catch (err) {
     next(err);
   }
@@ -369,7 +374,7 @@ router.post('/unmark', authenticate.verifyUser, async (req, res, next) => {
     const { seasonNumber, episodeNumber, nextSeason, nextEpisode, nextEpisodeName } =
       req.body;
 
-    await deleteWatchedEpisode(userId, tvId, seasonNumber, episodeNumber);
+    await deleteWatchedEpisode(userId, tvId, seasonNumber, episodeNumber, req.body.clientId);
 
     const tracking = await syncTrackingCounts(userId, tvId, {
       nextSeason,

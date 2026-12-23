@@ -21,7 +21,7 @@ const {
 const { resolveProgress } = require('./tvCatalog');
 const { syncRewatchFlags } = require('./filmWatchService');
 const { autoPauseStaleTracks } = require('./tvTrackingMaintenance');
-const { episodesToAdd, hasPlayThatDay, sameSession, lastInOrder, trackingToSave } = require('./tvtimeMerge');
+const { episodesToAdd, datesToFill, stillWatching, hasPlayThatDay, sameSession, lastInOrder, trackingToSave } = require('./tvtimeMerge');
 
 const REQUIRED_FILES = [
   'tracking-prod-records-v2.csv',
@@ -257,6 +257,8 @@ async function runTvTimeImport({
   }
 
   const mine = { userFrom: userId };
+  const exportEnd = [...gdpr.tvEpisodes, ...(gdpr.tvRewatchPlays || [])]
+    .reduce((latest, e) => Math.max(latest, new Date(e.watchedAt).getTime() || 0), 0);
   let minutes = 0;
   let earliest = Infinity;
   const count = (docs) => {
@@ -280,6 +282,12 @@ async function runTvTimeImport({
     const inDiary = await TvEpisodeWatch.find({ ...mine, tvId: show.tmdbId }).lean();
     const added = episodesToAdd(inDiary, docs);
     await insertMissing(TvEpisodeWatch, added);
+    const dates = datesToFill(inDiary, docs);
+    if (dates.length) {
+      await TvEpisodeWatch.bulkWrite(dates.map(({ _id, watchedAt }) => ({
+        updateOne: { filter: { ...mine, _id, watchedAt: null }, update: { $set: { watchedAt } } },
+      })));
+    }
     count(docs);
 
     const imported = buildTrackingDoc(
@@ -342,7 +350,10 @@ async function runTvTimeImport({
     await TvShowTracking.updateOne(
       { ...mine, tvId: show.tmdbId },
       {
-        $set: trackingToSave({ existing, imported, episodes, truth }),
+        $set: {
+          ...trackingToSave({ existing, imported, episodes, truth }),
+          ...(stillWatching({ existing, imported, exportEnd }) && !existing?.keptAt && { keptAt: new Date() }),
+        },
         $setOnInsert: {
           tvTitle: imported.tvTitle,
           tvPosterImage: imported.tvPosterImage,
