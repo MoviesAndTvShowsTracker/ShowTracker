@@ -36,7 +36,11 @@ struct RootView: View {
                 showWelcome = true
             }
         }
-        .task { await scheduleReveal() }
+        .task {
+            // Counted from the first frame on screen, so the seats have time to light.
+            bootStarted = Date()
+            await scheduleReveal()
+        }
     }
 
     @ViewBuilder

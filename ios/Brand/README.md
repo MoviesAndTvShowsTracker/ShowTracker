@@ -1,13 +1,7 @@
-# Marquee brand mark
+# Marquee's logo
 
-**Concept:** A cinema marquee read as the letter **M** — two facade pillars and a peaked canopy — lit by three hibiscus pink bulbs. Salt grey ground, deep olive structure.
+Five velvet seats and three red seats, curved round a screen. The shapes live once, in
+`Marquee/DesignSystem/HouseMarkGeometry.swift`. The app draws them with `HouseMark`, and
+`scripts/export-house-assets.swift` draws the icons, the launch mark and `house-mark.svg` from the same numbers.
 
-This is intentional Lobby Light identity, not a generic film icon.
-
-| File | Use |
-|------|-----|
-| `marquee-mark.svg` | Light mark (vector) |
-| `marquee-mark-dark.svg` | Dark mark |
-| `marquee-lockup.svg` | Mark + wordmark |
-| `AppIcon-1024.png` | iOS app icon source |
-| `../Marquee/Resources/Assets.xcassets/AppIcon` | Wired app icon |
+Rules for using it are in section 4 of `docs/superpowers/specs/2026-12-22-marquee-house-design.md`.

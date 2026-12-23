@@ -39,6 +39,7 @@
 		2AFE88D290AB129ECEBEC1A3 /* EpisodePlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE164A2813EF0DFB0835389B /* EpisodePlays.swift */; };
 		2D754DAFF63339981485786A /* FilmDiaryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 113B89AFD896C96C6EA84E51 /* FilmDiaryIndex.swift */; };
 		310F91E30C1BE3438F041581 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105A445C33145D47C5E4F219 /* AppDelegate.swift */; };
+		32B2DA5332DD8815E4908D76 /* HouseMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A896FDDC5B48116A9F492E /* HouseMark.swift */; };
 		34F8CF300DDD5077B0BFD2F0 /* HomeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C748749B14DA54A98A9BF8F /* HomeFeed.swift */; };
 		36C489B3C2965B8A293819D0 /* Figtree-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1CC6B0744559A21B6CA94F63 /* Figtree-Regular.ttf */; };
 		37120BB2B0A4976D4A6B9F0D /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FD52AE55BFF26EEBD3A9CF3 /* WidgetSnapshotStore.swift */; };
@@ -171,6 +172,7 @@
 		ECE23D52FB1F34B5BDDCABE8 /* WatchDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5FA198A751572381F0AEDF /* WatchDay.swift */; };
 		ED4B53D5216C0974938A9E0F /* FilmShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = B352893C356EAA0D660DE7B8 /* FilmShelves.swift */; };
 		EDC8E2826C63C76E984290A2 /* DiaryChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40095993909287866C995224 /* DiaryChrome.swift */; };
+		F3102444F5CC1C8D325A364E /* HouseMarkGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0DF1E3CC86DC452405C9A1 /* HouseMarkGeometry.swift */; };
 		F33FD5F64B959410FCB3977D /* UpNextModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60B5A716194DE45CB844FB2B /* UpNextModel.swift */; };
 		F45214136F27EB74389B1671 /* WatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9688F806C6699D0A2237D112 /* WatchlistView.swift */; };
 		F6C28AB9869FA4CCE6D76695 /* MarqueeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F039C6A2DF0CFE1D47F79D8 /* MarqueeApp.swift */; };
@@ -360,6 +362,7 @@
 		B852B677B5B01247651BBA7E /* CatalogShelves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogShelves.swift; sourceTree = "<group>"; };
 		BAB5580EADE84F261177D26C /* TVLandingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVLandingView.swift; sourceTree = "<group>"; };
 		BCE548A2874690602B4A3562 /* DiaryActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryActivityView.swift; sourceTree = "<group>"; };
+		BD0DF1E3CC86DC452405C9A1 /* HouseMarkGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseMarkGeometry.swift; sourceTree = "<group>"; };
 		BD1DA5BA7C1FBB75A78EFD26 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		BE7CAC7F0242D0D1DB394D8D /* FilmLogTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmLogTarget.swift; sourceTree = "<group>"; };
 		C21BD1248B6E41C7DE62EFAD /* APIError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIError.swift; sourceTree = "<group>"; };
@@ -395,6 +398,7 @@
 		F44815B123294BB5A4D9FA59 /* BestEpisodesCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestEpisodesCard.swift; sourceTree = "<group>"; };
 		F7240A6DE06EA54A385C0E1B /* TVShowPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVShowPageTests.swift; sourceTree = "<group>"; };
 		F8417BDFEA12FE6B899CF74B /* UserStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserStateTests.swift; sourceTree = "<group>"; };
+		F8A896FDDC5B48116A9F492E /* HouseMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseMark.swift; sourceTree = "<group>"; };
 		F9587467A3E9168244AD2184 /* TopResultCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopResultCard.swift; sourceTree = "<group>"; };
 		FB3011284050A06E0E42FA0F /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
 		FBC159E29E1428B6204B55E2 /* LaunchTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTiming.swift; sourceTree = "<group>"; };
@@ -622,6 +626,8 @@
 				043146F5CEB3A52666FB2EF0 /* FilmQuickActions.swift */,
 				954E4EB8E8BBB1C883EF41B3 /* GlassChrome.swift */,
 				92A7EFBC0F456A8329839FD6 /* HeroCarousel.swift */,
+				F8A896FDDC5B48116A9F492E /* HouseMark.swift */,
+				BD0DF1E3CC86DC452405C9A1 /* HouseMarkGeometry.swift */,
 				0A7FB4E58E23DA4711471E01 /* HouseType.swift */,
 				2E3BBD68ED2CD2A815AE163C /* MediaDetailShell.swift */,
 				D0BA9E719A3D4D151583C6A0 /* PosterTile.swift */,
@@ -1017,6 +1023,8 @@
 				8FD7284D0EAE8AF8E574A280 /* HomeStarter.swift in Sources */,
 				B2B04F4849598CE7EE228E4B /* HomeUpNext.swift in Sources */,
 				A8634BB2C2D8046F7AF49F82 /* HomeView.swift in Sources */,
+				32B2DA5332DD8815E4908D76 /* HouseMark.swift in Sources */,
+				F3102444F5CC1C8D325A364E /* HouseMarkGeometry.swift in Sources */,
 				A7DE1BA180746CFD3E99922C /* HouseType.swift in Sources */,
 				DF03939121A38EF91A73A516 /* ISODate.swift in Sources */,
 				72A52E431FC8347D7D7AB38F /* ImageCache.swift in Sources */,

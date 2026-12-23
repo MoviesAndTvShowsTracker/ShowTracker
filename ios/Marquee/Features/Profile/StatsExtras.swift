@@ -261,10 +261,7 @@ struct StatsShareCard: View {
         let o = stats.overview
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 8) {
-                Image("MarqueeMark")
-                    .resizable()
-                    .frame(width: 28, height: 28)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                HouseMark(size: 28, palette: .night)
                 Text("Marquee")
                     .font(.headline)
             }
