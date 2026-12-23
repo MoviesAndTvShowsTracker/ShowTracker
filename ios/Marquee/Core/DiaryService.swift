@@ -105,7 +105,8 @@ enum DiaryService {
         _ body: MovieIdBody,
         rating: Double? = nil,
         watchedAt: Date? = nil,
-        note: String? = nil
+        note: String? = nil,
+        clientId: String = UUID().uuidString.lowercased()
     ) async throws -> FilmWatchMutationResponse {
         struct Body: Encodable {
             let movieId: String
@@ -118,16 +119,16 @@ enum DiaryService {
             /// Sent twice, saved once.
             let clientId: String
         }
-        let clientId = UUID().uuidString.lowercased(), at = ISODate.string(watchedAt ?? .now)
+        let at = ISODate.string(watchedAt ?? .now)
         let sent = Body(movieId: body.movieId, movieTitle: body.movieTitle, moviePosterImage: body.moviePosterImage, movieRuntime: body.movieRuntime,
                         rating: rating, watchedAt: watchedAt.map(ISODate.string), note: note, clientId: clientId)
-        let item = OutboxItem(path: "/api/watch/addToWatch", body: sent, subject: "watch:\(body.movieId)", title: body.movieTitle, kind: .log(true), dated: true)
+        let item = OutboxItem(path: "/api/watch/addToWatch", body: sent, subject: "watch:\(clientId)", title: body.movieTitle, kind: .log(true), dated: true)
         let res: FilmWatchMutationResponse? = try await saving(.add(body.entry, to: .watched)) { try await write(item) }
-        return res ?? FilmWatchMutationResponse(success: true, watchedAt: at, rating: rating.map { $0 * 2 }, watchCount: nil, isRewatch: nil, playId: waitingPlay, watched: true, mode: nil, deletedCount: nil)
+        return res ?? FilmWatchMutationResponse(success: true, watchedAt: at, rating: rating.map { $0 * 2 }, watchCount: nil, isRewatch: nil, playId: waitingPlay + clientId, watched: true, mode: nil, deletedCount: nil)
     }
 
-    /// The id of a watch that's still on the phone.
-    static let waitingPlay = "waiting"
+    /// Starts the id of a watch that's still on the phone. The rest is its client id.
+    static let waitingPlay = "waiting:"
 
     /// Changes the date and/or note of one film log; returns the film's updated summary.
     /// `rating`: stars for this watch (0 clears); nil leaves it.
@@ -144,13 +145,10 @@ enum DiaryService {
         )
     }
 
-    /// `mode`: `"latest"` removes only the newest play; `"all"` clears every play.
-    @discardableResult
-    static func removeMovieWatched(id: String, mode: String = "latest") async throws -> FilmWatchMutationResponse {
-        let item = OutboxItem(path: "/api/watch/removeFromWatched", body: ["movieId": id, "mode": mode], subject: "watch:\(id)", title: "that change",
-                              kind: mode == "all" ? .set : .log(false))
-        let res: FilmWatchMutationResponse? = try await saving(.remove(id: id, kind: .movie, from: .watched, everyPlay: mode == "all")) { try await write(item) }
-        return res ?? FilmWatchMutationResponse(success: true, watchedAt: nil, rating: nil, watchCount: nil, isRewatch: nil, playId: nil, watched: nil, mode: mode, deletedCount: nil)
+    /// Takes back one log this phone made. Safe to send twice, and never touches another watch.
+    static func removeMovieWatched(id: String, clientId: String) async throws {
+        let item = OutboxItem(path: "/api/watch/removeFromWatched", body: ["movieId": id, "clientId": clientId], subject: "watch:\(clientId)", title: "that change", kind: .log(false))
+        let _: FilmWatchMutationResponse? = try await saving(.remove(id: id, kind: .movie, from: .watched)) { try await write(item) }
     }
 
     static func movieWatchlisted(id: String) async throws -> Bool {

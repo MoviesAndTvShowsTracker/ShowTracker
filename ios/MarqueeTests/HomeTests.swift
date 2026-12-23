@@ -97,12 +97,13 @@ final class HomeTests: XCTestCase {
     func testLoggingAFilmTakesItOffTheListAndUndoPutsItBack() async {
         let film = FavoriteMovieDoc(movieId: "7", movieTitle: "Heat", moviePost: nil, moviePosterImage: nil, movieImage: nil, runtime: 170)
         var calls: [String] = []
+        var log = ""
         let model = UpNextModel(
             films: [film],
             mark: { _ in throw APIError.empty },
             undo: { _ in },
-            logFilm: { calls.append("log \($0.movieId)") },
-            undoFilm: { calls.append("undo \($0.movieId)") }
+            logFilm: { calls.append("log \($0.movieId)"); log = $1 },
+            undoFilm: { calls.append("undo \($0.movieId)"); XCTAssertEqual($1, log, "that very log, not the newest") }
         )
         await model.log(TonightPicker.candidates(feed: HomeFeed(films: model.films), today: today, calendar: cal)[0])
         XCTAssertEqual(model.films.count, 0)

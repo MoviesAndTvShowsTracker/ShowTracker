@@ -160,6 +160,13 @@ async function removeLatestPlay(userId, movieId) {
   return removePlay(userId, plays[0]);
 }
 
+/** Take back the log a client made with this id. Asking twice removes nothing more. */
+async function removeClientPlay(userId, movieId, clientId) {
+  const play = isValidClientId(clientId) && (await Watch.findOne({ userFrom: userId, clientId: clientId.toLowerCase() }));
+  if (!play) return { removed: null, summary: await watchedSummary(userId, movieId) };
+  return removePlay(userId, play);
+}
+
 /** Delete one play. The film's other dates stay. */
 async function removePlay(userId, play) {
   await Watch.deleteOne({ _id: play._id, userFrom: userId });
@@ -212,6 +219,7 @@ module.exports = {
   watchedSummary,
   addFilmPlay,
   removeLatestPlay,
+  removeClientPlay,
   removePlay,
   removeAllPlays,
   rateLatestPlay,

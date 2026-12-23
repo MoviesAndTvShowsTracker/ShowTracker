@@ -37,6 +37,7 @@ router.post('/watchlisted', authenticate.verifyUser, async (req, res, next) => {
 router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) => {
   try {
     const tvId = normTvId(req.body.tvId);
+    if (!tvId) return res.status(400).json({ success: false, message: 'Which show?' });
     const tracked = await TvShowTracking.find({
       userFrom: req.user._id,
       status: { $in: TRACKED_STATUSES },

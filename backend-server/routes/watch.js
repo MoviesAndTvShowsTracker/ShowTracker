@@ -13,6 +13,7 @@ const {
   watchedSummary,
   addFilmPlay,
   removeLatestPlay,
+  removeClientPlay,
   removeAllPlays,
   rateLatestPlay,
   libraryFilmsFromPlays,
@@ -172,6 +173,8 @@ router.post('/removeFromWatched', authenticate.verifyUser, async (req, res, next
     let payload;
     if (mode === 'all') {
       payload = await removeAllPlays(req.user._id, req.body.movieId);
+    } else if (req.body.clientId !== undefined) {
+      payload = await removeClientPlay(req.user._id, req.body.movieId, req.body.clientId);
     } else {
       payload = await removeLatestPlay(req.user._id, req.body.movieId);
     }

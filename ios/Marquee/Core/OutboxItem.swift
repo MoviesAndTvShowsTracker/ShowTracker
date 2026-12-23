@@ -21,6 +21,8 @@ struct OutboxItem: Codable, Sendable, Identifiable {
     /// Gets the time you logged it if it has to wait.
     let dated: Bool
     var at = Date.now
+    /// The server may have it already: only its answer was lost.
+    var mayHaveArrived = false
     /// Times the server itself broke on this one.
     var breaks = 0
 

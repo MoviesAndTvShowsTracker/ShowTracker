@@ -41,6 +41,9 @@ Track.find = () => ({ select: async () => [] });
   }
   assert.strictEqual(rows.length, 2, 'sent twice, saved once');
   assert.ok(rows.every((r) => r.userFrom === 'u'));
+  assert.strictEqual(await send('/films', {}), 400, 'a title has to be named');
+  assert.strictEqual(await send('/shows', {}), 400);
+  assert.strictEqual(rows.length, 2);
   server.close();
   console.log('ok late-logs');
   process.exit(0);

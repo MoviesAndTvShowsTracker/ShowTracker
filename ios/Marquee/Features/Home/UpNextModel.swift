@@ -10,7 +10,7 @@ final class UpNextModel {
 
     private enum LastLog {
         case episode(index: Int, item: UpNextItem, body: MarkEpisodeBody)
-        case film(index: Int, film: FavoriteMovieDoc)
+        case film(index: Int, film: FavoriteMovieDoc, clientId: String)
     }
 
     private(set) var items: [UpNextItem]
@@ -23,8 +23,8 @@ final class UpNextModel {
     @ObservationIgnored private let markAction: (TrackingRecord) async throws -> EpisodeMarker.Result
     @ObservationIgnored private let undoAction: (MarkEpisodeBody) async throws -> Void
     @ObservationIgnored private let previewAction: (UpNextItem) async -> UpNextItem?
-    @ObservationIgnored private let logFilmAction: (FavoriteMovieDoc) async throws -> Void
-    @ObservationIgnored private let undoFilmAction: (FavoriteMovieDoc) async throws -> Void
+    @ObservationIgnored private let logFilmAction: (FavoriteMovieDoc, _ clientId: String) async throws -> Void
+    @ObservationIgnored private let undoFilmAction: (FavoriteMovieDoc, _ clientId: String) async throws -> Void
     @ObservationIgnored var onChange: () -> Void
     @ObservationIgnored private var lastLog: LastLog?
     /// Rows already showing the episode after the one being saved.
@@ -38,8 +38,8 @@ final class UpNextModel {
         mark: @escaping (TrackingRecord) async throws -> EpisodeMarker.Result,
         undo: @escaping (MarkEpisodeBody) async throws -> Void,
         preview: @escaping (UpNextItem) async -> UpNextItem? = { _ in nil },
-        logFilm: @escaping (FavoriteMovieDoc) async throws -> Void = { _ in },
-        undoFilm: @escaping (FavoriteMovieDoc) async throws -> Void = { _ in },
+        logFilm: @escaping (FavoriteMovieDoc, _ clientId: String) async throws -> Void = { _, _ in },
+        undoFilm: @escaping (FavoriteMovieDoc, _ clientId: String) async throws -> Void = { _, _ in },
         onChange: @escaping () -> Void = {}
     ) {
         self.items = items
@@ -167,11 +167,12 @@ final class UpNextModel {
         do {
             // Long enough to see the check land before the next pick slides in.
             async let seen: Void? = try? Task.sleep(for: .milliseconds(600))
-            try await logFilmAction(film)
+            let clientId = UUID().uuidString.lowercased()
+            try await logFilmAction(film, clientId)
             _ = await seen
             guard let index = films.firstIndex(where: { $0.movieId == film.movieId }) else { return }
             films.remove(at: index)
-            lastLog = .film(index: index, film: film)
+            lastLog = .film(index: index, film: film, clientId: clientId)
             toast = Toast(title: "Logged \(film.movieTitle ?? "that film")")
             onChange()
         } catch {
@@ -192,8 +193,8 @@ final class UpNextModel {
             case .episode(let index, let item, let body):
                 try await undoAction(body)
                 if let i = self.index(of: item.id) { items[i] = item } else { items.insert(item, at: min(index, items.count)) }
-            case .film(let index, let film):
-                try await undoFilmAction(film)
+            case .film(let index, let film, let clientId):
+                try await undoFilmAction(film, clientId)
                 films.insert(film, at: min(index, films.count))
             }
             onChange()
@@ -231,9 +232,9 @@ extension UpNextModel {
             mark: { try await EpisodeMarker.markNext(track: $0, catalogTotal: nil, runtime: nil, episodeName: nil) },
             undo: { try await EpisodeMarker.undo($0) },
             preview: { await EpisodeMarker.preview($0) },
-            logFilm: { try await DiaryService.addMovieWatched($0.idBody) },
+            logFilm: { try await DiaryService.addMovieWatched($0.idBody, clientId: $1) },
             undoFilm: {
-                try await DiaryService.removeMovieWatched(id: $0.movieId)
+                try await DiaryService.removeMovieWatched(id: $0.movieId, clientId: $1)
                 // Logging a film takes it off the watchlist, so put it back.
                 try await DiaryService.addMovieWatchlist($0.idBody)
             }

@@ -10,6 +10,7 @@ const {
   sortPlaysNewestFirst,
   isValidClientId,
   addFilmPlay,
+  removeClientPlay,
 } = require('../services/filmWatchService');
 
 function test(name, fn) {
@@ -122,6 +123,7 @@ function fakeWatch({ race = false } = {}) {
       return matches(q)[0] || null;
     },
     bulkWrite: async () => {},
+    deleteOne: async (q) => { const at = rows.indexOf(matches(q)[0]); if (at >= 0) rows.splice(at, 1); },
     create: async (doc) => {
       if (doc.clientId && matches({ userFrom: doc.userFrom, clientId: doc.clientId }).length) {
         throw Object.assign(new Error('duplicate key'), { code: 11000 });
@@ -134,7 +136,7 @@ function fakeWatch({ race = false } = {}) {
 
 /** Runs addFilmPlay against the stand-in. */
 async function withFake(fake, run) {
-  const names = ['countDocuments', 'find', 'findOne', 'bulkWrite', 'create'];
+  const names = ['countDocuments', 'find', 'findOne', 'bulkWrite', 'create', 'deleteOne'];
   const real = names.map((n) => Watch[n]);
   names.forEach((n) => { Watch[n] = fake[n]; });
   try { return await run(); } finally { names.forEach((n, i) => { Watch[n] = real[i]; }); }
@@ -155,6 +157,20 @@ async function withFake(fake, run) {
     assert.strictEqual(twice.rows.length, 2, 'the id is only unique for one person');
   });
   console.log('ok — the same clientId logs once');
+
+  const undone = fakeWatch();
+  await withFake(undone, async () => {
+    await addFilmPlay('u', { ...film, watchedAt: '2020-01-01T20:00:00Z' });
+    await addFilmPlay('u', { ...film, clientId: id });
+    const first = await removeClientPlay('u', '1', id);
+    assert.strictEqual(first.summary.watchCount, 1);
+    const again = await removeClientPlay('u', '1', id);
+    assert.strictEqual(again.removed, null);
+    assert.strictEqual(again.summary.watchCount, 1, 'taking it back twice leaves the older watch alone');
+    await removeClientPlay('u', '1', 'nonsense');
+    assert.strictEqual(undone.rows.length, 1);
+  });
+  console.log('ok — taking back a log twice removes only that log');
 
   const racing = fakeWatch({ race: true });
   racing.rows.push({ _id: 'x', userFrom: 'u', movieId: '1', clientId: id });

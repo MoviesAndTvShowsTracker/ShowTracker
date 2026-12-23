@@ -11,6 +11,7 @@ final class OutboxTests: XCTestCase {
         var saidWaiting = 0
         /// The request arrives, but its answer is lost.
         var loseReply = false
+        var slow = false
 
         func post(_ path: String, _ data: Data) throws -> Data {
             if let error, failing == nil || failing == path { throw error }
@@ -27,7 +28,10 @@ final class OutboxTests: XCTestCase {
 
     private func outbox(user: String? = "ann") -> Outbox {
         let net = net
-        let box = Outbox(folder: folder, post: { try net.post($0, $1) },
+        let box = Outbox(folder: folder, post: {
+            if net.slow { try? await Task.sleep(for: .milliseconds(80)) }
+            return try net.post($0, $1)
+        },
                          onWaiting: { net.saidWaiting += 1 }, onLost: { net.reported.append($0) }, onSent: {})
         box.use(userId: user)
         return box
@@ -149,6 +153,16 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(net.sent.map { $0.body["movieId"] as? String }, ["2"])
     }
 
+    func testUndoingSomethingThatMayHaveArrivedIsSentToo() async throws {
+        let box = outbox()
+        net.error = APIError.transport(URLError(.timedOut))
+        _ = try await box.send(film("1"))
+        _ = try await box.send(unfilm("1"))
+        net.error = nil
+        await box.flush()
+        XCTAssertEqual(net.sent.map(\.path), ["/watch", "/unwatch"], "the server may have it, so it has to hear both")
+    }
+
     func testLoggingAfterARemovalKeepsBoth() async throws {
         let box = outbox()
         net.error = Net.offline
@@ -194,6 +208,20 @@ final class OutboxTests: XCTestCase {
         net.error = nil
         await outbox().flush()
         XCTAssertTrue(net.sent.isEmpty)
+    }
+
+    func testSigningOutWhileOneIsOnItsWay() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        net.error = APIError.server(message: "", status: 500)
+        net.slow = true
+        let flush = Task { await box.flush() }
+        try await Task.sleep(for: .milliseconds(20))
+        await box.clear()
+        await flush.value
+        let left = await box.waiting
+        XCTAssertEqual(left, 0)
     }
 
     func testAnExpiredSessionKeepsThem() async throws {

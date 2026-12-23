@@ -61,15 +61,17 @@ actor Outbox {
         open()
         // The one it undoes may be on its way right now. See how that ends first.
         while let flushing, let sending, let last = items.last(where: { $0.subject == item.subject }), last.id == sending, item.undoes(last) { await flushing.value }
-        if let last = items.lastIndex(where: { $0.subject == item.subject }), item.undoes(items[last]) {
+        if let last = items.lastIndex(where: { $0.subject == item.subject }), item.undoes(items[last]), !items[last].mayHaveArrived {
             items.remove(at: last)
             save()
             return nil
         }
+        var item = item
         if items.isEmpty {
             let mine = loaded
             do { return try await post(item.path, item.body) } catch {
                 guard Self.canWait(error), mine != nil, account.withLock({ $0 }) == mine else { throw error }
+                item.mayHaveArrived = !Self.neverLeft(error)
             }
             open()
         }
@@ -118,12 +120,15 @@ actor Outbox {
             } catch APIError.unauthorized {
                 break
             } catch {
-                guard account.withLock({ $0 }) == mine else { break }
-                if case APIError.server(_, 500) = error, item.breaks < 4 {
-                    items[0].breaks += 1
+                // Signed out, or emptied, while it was on its way.
+                guard account.withLock({ $0 }) == mine, let at = items.firstIndex(where: { $0.id == item.id }) else { break }
+                if Self.canWait(error), !Self.neverLeft(error) { items[at].mayHaveArrived = true }
+                if Self.isBroken(error), item.breaks < 4 {
+                    items[at].breaks += 1
                     save()
                     break
                 }
+                save()
                 if Self.canWait(error), !Self.isBroken(error) { break }
                 onLost(item.title)
             }
@@ -154,6 +159,12 @@ actor Outbox {
         case .server(_, let status): status >= 500 || status == 429
         default: false
         }
+    }
+
+    /// There was no way to reach the server at all, so it can't have it.
+    private static func neverLeft(_ error: Error) -> Bool {
+        guard case .transport(let cause) = error as? APIError, let code = (cause as? URLError)?.code else { return false }
+        return [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(code)
     }
 
     private static func isBroken(_ error: Error) -> Bool {
