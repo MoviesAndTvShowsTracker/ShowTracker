@@ -1,148 +1,99 @@
-import Charts
 import SwiftUI
 
-enum StatsFormat {
-    static func minutes(_ mins: Int) -> String {
-        if mins >= 24 * 60 { return span(mins) }
-        return compact(mins)
+/// Bars you can tap. One is chosen and says its value; the rest stay quiet.
+struct SeatBars: View {
+    struct Item {
+        let label: String
+        let spoken: String
+        let value: String
+        let amount: Int
     }
 
-    /// Integer calendar pieces: `5 mo 16d 16h`. Never a decimal like 5.9 months.
-    static func span(_ mins: Int) -> String {
-        if mins <= 0 { return "—" }
-        let hours = mins / 60
-        if hours < 24 { return compact(mins) }
-
-        let years = hours / (24 * 365)
-        var leftover = hours % (24 * 365)
-        let months = leftover / (24 * 30)
-        leftover %= 24 * 30
-        let days = leftover / 24
-        let remHours = leftover % 24
-
-        var parts: [String] = []
-        if years > 0 { parts.append("\(years)y") }
-        if months > 0 { parts.append("\(months) mo") }
-        if days > 0 { parts.append("\(days)d") }
-        if remHours > 0 { parts.append("\(remHours)h") }
-        return parts.isEmpty ? compact(mins) : parts.joined(separator: " ")
-    }
-
-    private static func compact(_ mins: Int) -> String {
-        if mins <= 0 { return "—" }
-        let h = mins / 60
-        let m = mins % 60
-        if h == 0 { return "\(m)m" }
-        return m == 0 ? "\(h)h" : "\(h)h \(m)m"
-    }
-
-    static func monthLabel(_ raw: String?) -> String {
-        guard let raw, raw.count >= 7 else { return raw ?? "" }
-        let year = Int(raw.prefix(4)) ?? 0
-        let month = Int(raw.dropFirst(5).prefix(2)) ?? 0
-        var comps = DateComponents()
-        comps.year = year
-        comps.month = month
-        comps.day = 1
-        guard let date = Calendar.current.date(from: comps) else { return raw }
-        return date.formatted(.dateTime.month(.abbreviated))
-    }
-
-    static func weekdayIndex(for dateKey: String) -> Int? {
-        let parts = dateKey.split(separator: "-")
-        guard parts.count == 3,
-              let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else { return nil }
-        var comps = DateComponents()
-        comps.year = y; comps.month = m; comps.day = d
-        guard let date = Calendar.current.date(from: comps) else { return nil }
-        let weekday = Calendar.current.component(.weekday, from: date)
-        return (weekday + 5) % 7
-    }
-}
-
-struct DecadeMeterList: View {
     @Environment(\.marqueeTheme) private var theme
-    let title: String
-    let decades: [TasteDecade]
-    var tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    let items: [Item]
+    var height: CGFloat = 116
+    @State private var chosen: Int?
+    @State private var risen = false
+
+    init(items: [Item], start: Int?, height: CGFloat = 116) {
+        self.items = items
+        self.height = height
+        _chosen = State(initialValue: start)
+    }
 
     var body: some View {
-        let rows = decades.filter { ($0.count ?? 0) > 0 }
-        let maxValue = max(rows.map { $0.count ?? 0 }.max() ?? 1, 1)
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.bold))
-                .tracking(MarqueeType.labelTracking)
-                .textCase(.uppercase)
-                .foregroundStyle(theme.inkMuted)
-                .padding(.top, 4)
-            ForEach(rows) { decade in
-                HStack(spacing: 10) {
-                    Text(decade.decade ?? "")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.ink)
-                        .frame(width: 52, alignment: .leading)
-                    GeometryReader { geo in
-                        Capsule()
-                            .fill(tint.opacity(0.14))
-                            .overlay(alignment: .leading) {
-                                Capsule()
-                                    .fill(tint)
-                                    .frame(width: geo.size.width * CGFloat(decade.count ?? 0) / CGFloat(maxValue))
-                            }
+        let most = max(items.map(\.amount).max() ?? 0, 1)
+        // Every label when they fit, every other one when they don't.
+        let step = items.count > 12 || (textSize.isAccessibilitySize && items.count > 5) ? 2 : 1
+        HStack(alignment: .bottom, spacing: items.count > 12 ? 3 : 6) {
+            ForEach(items.indices, id: \.self) { index in
+                let item = items[index], on = index == chosen
+                Button {
+                    guard !on else { return }
+                    Haptics.tick()
+                    withAnimation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.settle) { chosen = index }
+                } label: {
+                    VStack(spacing: 5) {
+                        Text(on ? item.value : " ").houseText(.caption).fontWeight(.bold).foregroundStyle(theme.ink).fixedSize().frame(width: 0)
+                        UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 5, bottomTrailingRadius: 5, topTrailingRadius: 9, style: .continuous)
+                            .fill(on ? theme.seat : theme.seatOff)
+                            .frame(height: max(4, height * CGFloat(item.amount) / CGFloat(most)))
+                            .scaleEffect(y: risen || reduceMotion ? 1 : 0, anchor: .bottom)
+                            .animation(MarqueeMotion.settle.delay(Double(index) * 0.018), value: risen)
+                        Text(index % step == 0 ? item.label : " ")
+                            .houseText(.small)
+                            .foregroundStyle(on ? theme.ink : theme.muted)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(width: 0)
                     }
-                    .frame(height: 8)
-                    Text("\(decade.count ?? 0)")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(tint)
-                        .monospacedDigit()
-                        .frame(width: 36, alignment: .trailing)
+                    .frame(maxWidth: 64, alignment: .bottom)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.spoken)
+                .accessibilityValue(item.value)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // End values are wider than their bars.
+        .padding(.horizontal, items.count > 9 ? 12 : 0)
+        .onAppear { risen = true }
+        .accessibilityElement(children: .contain)
     }
 }
 
-struct GenreMeterList: View {
+/// Each genre's share of your hours.
+struct GenreBars: View {
     @Environment(\.marqueeTheme) private var theme
-    let items: [TasteGenre]
-    var tint: Color
+    @Environment(\.dynamicTypeSize) private var textSize
+    let genres: [StatsPage.Genre]
 
     var body: some View {
-        let rows = Array(items.prefix(6))
-        let maxValue = max(rows.map(\.amount).max() ?? 1, 1)
-        VStack(spacing: 10) {
-            ForEach(rows) { genre in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(genre.name ?? "Genre")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(theme.ink)
-                            .lineLimit(1)
-                        Spacer()
-                        if let pct = genre.pct, pct > 0 {
-                            Text("\(pct)%")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(tint)
-                                .monospacedDigit()
-                        } else {
-                            Text("\(genre.amount)")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(tint)
-                                .monospacedDigit()
+        VStack(spacing: 14) {
+            ForEach(genres, id: \.name) { genre in
+                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+                layout {
+                    Text(genre.name == "Science Fiction" ? "Sci-Fi" : genre.name)
+                        .houseText(.row)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: textSize.isAccessibilitySize ? nil : 104, alignment: .leading)
+                    GeometryReader { space in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.seatOff)
+                            Capsule().fill(theme.seat).frame(width: max(12, space.size.width * CGFloat(genre.percent) / CGFloat(max(genres.first?.percent ?? 1, 1))))
                         }
                     }
-                    GeometryReader { geo in
-                        Capsule()
-                            .fill(tint.opacity(0.14))
-                            .overlay(alignment: .leading) {
-                                Capsule()
-                                    .fill(tint)
-                                    .frame(width: geo.size.width * CGFloat(genre.amount) / CGFloat(maxValue))
-                            }
-                    }
-                    .frame(height: 6)
+                    .frame(height: 12)
+                    Text("\(genre.percent)%").houseText(.caption).fontWeight(.bold).monospacedDigit().frame(minWidth: 42, alignment: .trailing)
                 }
+                .foregroundStyle(theme.ink)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(genre.name), \(genre.percent) percent of your hours")
             }
         }
     }

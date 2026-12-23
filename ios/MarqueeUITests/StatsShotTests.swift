@@ -1,39 +1,35 @@
 import XCTest
 
-/// Screenshot walk of the You tab glance and the full Stats page.
-/// Shots land in /tmp/marquee-shots/stats-*.png.
+/// Walks every range of Stats and the share picture. Needs the simulator signed in to an account with logs.
 final class StatsShotTests: XCTestCase {
     func testStatsPage() throws {
         let app = XCUIApplication()
+        app.launchArguments = ["-startTab=stats", "-apiBaseURL", "http://localhost:5001"]
         app.launch()
-
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
-        app.tabBars.buttons["You"].tap()
-
-        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Screen time")).firstMatch
-        XCTAssertTrue(entry.waitForExistence(timeout: 20))
-        sleep(1)
-        shot("stats-profile")
-        entry.tap()
-
-        XCTAssertTrue(app.buttons["Week"].waitForExistence(timeout: 30))
-        sleep(2)
-        shot("stats-00-top")
-
-        app.buttons["Year"].tap()
-        sleep(1)
-        shot("stats-01-year")
-
-        for i in 2...12 {
-            app.swipeUp()
+        XCTAssertTrue(app.buttons["Week"].waitForExistence(timeout: 20))
+        app.buttons["January"].tap()
+        XCTAssertTrue(app.buttons["January"].isSelected)
+        XCTAssertFalse(app.buttons["November"].isSelected)
+        shot("stats-year")
+        app.swipeUp()
+        shot("stats-year2")
+        app.swipeDown(velocity: .fast)
+        for range in ["Week", "Month", "All time"] {
+            app.buttons[range].tap()
+            XCTAssertTrue(app.buttons[range].isSelected)
             sleep(1)
-            shot(String(format: "stats-%02d", i))
+            shot("stats-\(range.prefix(3))")
         }
+        app.buttons["Share"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Preview.'")).firstMatch.waitForExistence(timeout: 5))
+        sleep(4)
+        shot("stats-share")
     }
 
     private func shot(_ name: String) {
-        try? FileManager.default.createDirectory(atPath: "/tmp/marquee-shots", withIntermediateDirectories: true)
-        let data = XCUIScreen.main.screenshot().pngRepresentation
-        try? data.write(to: URL(fileURLWithPath: "/tmp/marquee-shots/\(name).png"))
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 }

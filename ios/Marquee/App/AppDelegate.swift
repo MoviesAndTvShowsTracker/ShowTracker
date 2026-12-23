@@ -7,6 +7,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Page titles the system draws, in our type.
+        let bar = UINavigationBar.appearance()
+        let large = UIFont(name: HouseText.title.fontName(bold: false), size: HouseText.title.size)!
+        let small = UIFont(name: HouseText.row.fontName(bold: true), size: HouseText.row.size)!
+        bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .kern: HouseText.title.size * HouseText.title.tracking]
+        bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 22)]
         return true
     }
 

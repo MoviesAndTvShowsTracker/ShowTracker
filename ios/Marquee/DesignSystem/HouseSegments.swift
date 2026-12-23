@@ -33,5 +33,7 @@ struct HouseSegments<Value: Hashable>: View {
         }
         .padding(.horizontal, 4)
         .background(theme.soft, in: Capsule())
+        // Four words share one line, so they stop growing before they run out of it.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }

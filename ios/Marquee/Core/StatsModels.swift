@@ -105,7 +105,7 @@ enum StatsRangeKey: String, CaseIterable, Identifiable, Sendable {
         case .week: "Week"
         case .month: "Month"
         case .year: "Year"
-        case .all: "All"
+        case .all: "All time"
         }
     }
 
