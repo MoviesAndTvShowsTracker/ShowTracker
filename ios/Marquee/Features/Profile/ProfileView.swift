@@ -186,7 +186,7 @@ private struct AvatarButton: View {
                 } else {
                     Text(name.isEmpty ? "Y" : name.prefix(1).uppercased())
                         .font(.custom("Figtree-ExtraBold", fixedSize: 24))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(theme.onFill)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.seat)
                 }
@@ -245,7 +245,7 @@ private struct PageRowLabel: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true)
+            Image(systemName: "chevron.forward").font(.subheadline.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true)
         }
         .padding(.vertical, 12)
         .frame(minHeight: 60)

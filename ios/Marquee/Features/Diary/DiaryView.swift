@@ -112,8 +112,8 @@ private struct CalendarView: View {
                     .buttonStyle(.plain)
                     .transition(.opacity)
             }
-            step("chevron.left", "Previous month", by: -1)
-            step("chevron.right", "Next month", by: 1).disabled(month >= now).opacity(month >= now ? 0.4 : 1)
+            step("chevron.backward", "Previous month", by: -1)
+            step("chevron.forward", "Next month", by: 1).disabled(month >= now).opacity(month >= now ? 0.4 : 1)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)

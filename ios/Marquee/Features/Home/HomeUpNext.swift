@@ -137,7 +137,7 @@ struct UpNextRow: View {
                 .foregroundStyle(theme.muted)
                 .accessibilityLabel("Airs \(when)")
         case .chevron:
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(theme.muted)
                 .frame(width: 44)

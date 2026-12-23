@@ -20,7 +20,7 @@ struct BadgeSeat: View {
         ZStack(alignment: .top) {
             // The same number twice, so it reads over the lit part and the unlit part.
             back(empty, number: theme.ink)
-            back(theme.seat, number: .white).mask(alignment: .bottom) { Rectangle().frame(height: 62 * progress) }
+            back(theme.seat, number: theme.onFill).mask(alignment: .bottom) { Rectangle().frame(height: 62 * progress) }
             Capsule().fill(done ? theme.fill : empty.mix(with: theme.fill, by: 0.35)).frame(width: 76, height: 24).offset(y: 56)
         }
         .frame(width: 80, height: 82, alignment: .top)

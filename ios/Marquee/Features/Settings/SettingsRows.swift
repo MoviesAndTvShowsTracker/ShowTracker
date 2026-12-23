@@ -41,7 +41,7 @@ struct SettingsRow: View {
             Text(title).houseText(.row).foregroundStyle(theme.ink).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if let value { Text(value).houseText(.body).foregroundStyle(theme.muted) }
-            if leads { Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true) }
+            if leads { Image(systemName: "chevron.forward").font(.subheadline.weight(.semibold)).foregroundStyle(theme.muted).accessibilityHidden(true) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
