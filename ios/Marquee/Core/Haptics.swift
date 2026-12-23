@@ -53,11 +53,6 @@ enum Haptics {
         notify.notificationOccurred(.error)
     }
 
-    // House: remove in Task 36.
-    static func light() { tick() }
-    static func medium() { seat() }
-    static func success() { thud() }
-
     // MARK: - Patterns
 
     private static var engine: CHHapticEngine?

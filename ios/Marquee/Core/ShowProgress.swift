@@ -91,36 +91,6 @@ struct ShowProgress {
         )
     }
 
-    /// First unwatched episode in an ordered season list, used on the show page.
-    static func nextInSeason(
-        track: TrackingRecord?,
-        season: Int,
-        episodes: [TVEpisode],
-        watchedKeys: Set<String>,
-        catalogTotal: Int? = nil
-    ) -> ShowProgress {
-        let count = track?.status == "rewatching"
-            ? watchedKeys.count
-            : max(track?.watchedEpisodeCount ?? 0, watchedKeys.count)
-        var progress = from(track: track, catalogTotal: catalogTotal, watchedCount: count)
-        if let existing = progress.next,
-           let match = episodes.first(where: { ($0.season_number ?? season) == existing.season && $0.episode_number == existing.episode }) {
-            progress.next?.name = match.name
-            return progress
-        }
-        if progress.next == nil, !progress.isComplete,
-           let ep = episodes.first(where: { ep in
-               let s = ep.season_number ?? season
-               return !watchedKeys.contains("\(s)-\(ep.episode_number)")
-           }) {
-            progress.next = EpisodePointer(
-                season: ep.season_number ?? season,
-                episode: ep.episode_number,
-                name: ep.name
-            )
-        }
-        return progress
-    }
 }
 
 private func positive(_ value: Int?) -> Int? {

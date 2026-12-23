@@ -8,7 +8,7 @@ struct BestEpisodesCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            SectionKicker(text: "Your best episodes")
+            SectionHeading("Your best episodes")
             ForEach(entries, id: \.key) { entry in
                 Button { onSelect(entry) } label: {
                     HStack(spacing: 12) {

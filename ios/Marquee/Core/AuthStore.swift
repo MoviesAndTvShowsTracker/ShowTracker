@@ -174,14 +174,6 @@ final class AuthStore {
         )
     }
 
-    func resetPassword(token: String, password: String) async throws {
-        let _: SuccessMessage = try await APIClient.shared.post(
-            "/users/reset-password",
-            body: ["token": token, "password": password],
-            auth: false
-        )
-    }
-
     func refreshProfile() async throws {
         guard let userId = session?.userId else { return }
         let envelope: UserEnvelope = try await APIClient.shared.get("/users/getUser/\(userId)")

@@ -140,18 +140,6 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(HomeFeedLogic.trailing(for: item("1", status: "rewatching"), today: today, calendar: cal), .chevron)
     }
 
-    func testAgendaRows() {
-        func ep(_ id: Int, _ day: String, _ kind: String = "airing") -> AgendaEpisode {
-            AgendaEpisode(tvId: id, title: "T", posterPath: nil, season: 1, episode: id, episodeName: nil, airDate: day, kind: kind)
-        }
-        let rows = HomeFeedLogic.agendaRows(
-            [ep(1, "2026-11-26"), ep(2, "2026-11-24"), ep(3, "2026-11-24"), ep(4, "2026-12-05"), ep(5, "2026-12-10", "returning"), ep(6, "2026-11-20")],
-            today: today, calendar: cal
-        )
-        XCTAssertEqual(rows.map(\.episode.tvId), [2, 3, 1, 5])
-        XCTAssertEqual(rows.map(\.dayLabel), ["Tonight", nil, "Thu 26", "Dec 10"])
-    }
-
     func testSecondMarkWhileInFlightIsIgnoredAndUndoRestores() async {
         var calls = 0
         var undone: [String] = []
@@ -215,7 +203,6 @@ final class HomeTests: XCTestCase {
         let progress = ShowProgress.from(track: track)
         XCTAssertFalse(progress.isComplete)
         XCTAssertEqual(progress.next, EpisodePointer(season: 2, episode: 5))
-        XCTAssertEqual(HomeFeedLogic.progressCaption(progress), "14 of 20")
         let item = UpNextItem(track: track, nextAirDate: "2026-11-29")
         XCTAssertEqual(HomeFeedLogic.trailing(for: item, today: today, calendar: cal), .airs("In 5 days"))
         let far = UpNextItem(track: track, nextAirDate: "2026-12-10")

@@ -8,7 +8,7 @@ struct LogSheetPreviewHost: View {
     @State private var presented = true
 
     var body: some View {
-        theme.surface
+        theme.ground
             .ignoresSafeArea()
             .sheet(isPresented: $presented) { sheet }
     }

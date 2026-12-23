@@ -12,7 +12,7 @@ struct FilmWatches: View {
     var body: some View {
         if let title = FilmPageLogic.seenTitle(count) {
             VStack(alignment: .leading, spacing: 4) {
-                SectionKicker(text: title)
+                SectionHeading(title)
                 ForEach(all ? plays : Array(plays.prefix(short))) { play in
                     row(play)
                 }

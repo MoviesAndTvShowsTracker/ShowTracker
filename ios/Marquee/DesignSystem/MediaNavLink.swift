@@ -1,46 +1,5 @@
 import SwiftUI
 
-struct PosterTile: View {
-    @Environment(\.marqueeTheme) private var theme
-    let title: String
-    let posterPath: String?
-    var width: CGFloat = 110
-    var year: String? = nil
-    /// Fixed caption band so rails don’t bounce when titles wrap unevenly.
-    var captionLines: Int = 2
-
-    private var posterHeight: CGFloat { width * 1.5 }
-    private var captionHeight: CGFloat { year == nil ? 36 : 52 }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CachedAsyncImage(url: AppConfig.posterURL(path: posterPath))
-                .frame(width: width, height: posterHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityLabel(title)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(theme.ink)
-                    .lineLimit(captionLines)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-
-                if let year {
-                    Text(year)
-                        .font(.caption2)
-                        .foregroundStyle(theme.inkMuted)
-                        .lineLimit(1)
-                }
-            }
-            .frame(width: width, height: captionHeight, alignment: .topLeading)
-        }
-        .frame(width: width, alignment: .top)
-        .accessibilityIdentifier("posterTile")
-    }
-}
-
 struct CastBubble: View {
     @Environment(\.marqueeTheme) private var theme
     let name: String

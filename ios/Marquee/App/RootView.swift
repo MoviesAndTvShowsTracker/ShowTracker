@@ -12,7 +12,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             ZStack {
-                theme.surface.ignoresSafeArea()
+                theme.ground.ignoresSafeArea()
                 destination
             }
             .modifier(LaunchRevealMask(revealed: revealed))

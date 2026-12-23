@@ -97,7 +97,7 @@ struct WatchProvidersRow: View {
         if !providers.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
-                    SectionKicker(text: "Where to watch")
+                    SectionHeading("Where to watch")
                     Spacer()
                     if let region {
                         Text(WatchProviderService.regionDisplayName(region)).houseText(.caption).foregroundStyle(theme.muted)

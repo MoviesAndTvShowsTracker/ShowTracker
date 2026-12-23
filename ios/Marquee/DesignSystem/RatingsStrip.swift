@@ -25,7 +25,7 @@ struct RatingsStrip: View {
             let chips = ratings.chips
             if !chips.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionKicker(text: "Scores")
+                    SectionHeading("Scores")
                     // Typographic, in our palette: each source named in plain text, no third-party marks.
                     // One row when it fits; otherwise two columns, so nothing truncates at any text size.
                     ViewThatFits(in: .horizontal) {

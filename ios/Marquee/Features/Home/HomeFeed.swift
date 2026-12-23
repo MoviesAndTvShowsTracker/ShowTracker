@@ -43,12 +43,6 @@ enum UpNextTrailing: Equatable {
     case chevron
 }
 
-struct AgendaRow: Identifiable, Equatable {
-    var id: String { episode.id }
-    let dayLabel: String?
-    let episode: AgendaEpisode
-}
-
 enum HomeFeedLogic {
     static func trailing(for item: UpNextItem, today: Date, calendar: Calendar = .current) -> UpNextTrailing {
         if item.track.status == "rewatching" { return .chevron }
@@ -57,10 +51,6 @@ enum HomeFeedLogic {
         let start = calendar.startOfDay(for: today)
         if air <= start { return .mark }
         return .airs(shortDay(air, today: start, calendar: calendar, tonight: "Tonight"))
-    }
-
-    static func progressCaption(_ p: ShowProgress) -> String? {
-        p.total > 0 ? "\(p.watched) of \(p.total)" : nil
     }
 
     /// "Tonight", "Tomorrow", "Thu 26".
@@ -74,38 +64,6 @@ enum HomeFeedLogic {
         let d = calendar.component(.day, from: air)
         if diff < 7 { return "\(air.formatted(f)) \(d)" }
         return air.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.abbreviated).day())
-    }
-
-    static func agendaRows(_ eps: [AgendaEpisode], today: Date, calendar: Calendar = .current) -> [AgendaRow] {
-        let start = calendar.startOfDay(for: today)
-        let kept = eps.filter { ep in
-            guard let air = day(ep.airDate, calendar), air >= start else { return false }
-            let diff = calendar.dateComponents([.day], from: start, to: air).day ?? 0
-            return diff <= (ep.kind == "returning" ? 30 : 7)
-        }
-        .sorted { $0.airDate < $1.airDate }
-        .prefix(8)
-
-        var lastDay: String?
-        return kept.map { ep in
-            defer { lastDay = ep.airDate }
-            let label = ep.airDate == lastDay ? nil : dayLabel(ep.airDate, today: today, calendar: calendar)
-            return AgendaRow(dayLabel: label, episode: ep)
-        }
-    }
-
-    static func headerSubtitle(_ feed: HomeFeed, today: Date, calendar: Calendar = .current) -> String {
-        let todayKey = key(today, calendar)
-        let tonight = feed.thisWeek.first { $0.kind == "airing" && $0.airDate == todayKey }?.title
-        let n = feed.upNext.count
-        if n > 0 {
-            let waiting = "\(n) show\(n == 1 ? "" : "s") waiting"
-            return tonight.map { "\(waiting) · \($0) airs tonight" } ?? "\(waiting)."
-        }
-        if let tonight { return "\(tonight) airs tonight." }
-        if !feed.thisWeek.isEmpty { return "New episodes this week." }
-        if !feed.films.isEmpty || !feed.tv.isEmpty { return "Your watchlist is waiting." }
-        return "Let’s start your diary."
     }
 
     static func isStarter(_ feed: HomeFeed) -> Bool {

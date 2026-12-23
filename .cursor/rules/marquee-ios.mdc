@@ -1,5 +1,5 @@
 ---
-description: Marquee iOS Lobby Light design, Liquid Glass limits, and API conventions
+description: Marquee iOS House design, Liquid Glass limits, and API conventions
 globs: ios/**/*
 alwaysApply: false
 ---
@@ -8,13 +8,12 @@ alwaysApply: false
 
 Native SwiftUI app under `ios/`. Reuses Express JWT API in `backend-server/`. See `ios/DESIGN.md`.
 
-## Palette (locked — Lobby Light)
+## Design (the House)
 
-- Salt Grey `#E5E5DE` — light surface
-- Deep Olive `#3D3B2E` — ink / dark chrome
-- Hibiscus Pink `#FF4F8B` — actions only (CTAs, mark, rate, progress)
-- Dark surface `#1C1B16`, elevated `#2A281F`; dark text uses Salt Grey
-- Never introduce Butter Yellow, Acid Citron, Haze Lavender, purple/indigo gradients, or a second accent
+- Colours come from `MarqueeTheme` tokens only: `ground`, `soft`, `line`, `ink`, `muted`, `fill`, `onFill`, `seat`, `seatOff`, `tint`
+- `seat` is for shapes, never text. One `tint` card per screen. No second accent, decorative gradients or glows
+- Type is Figtree through `.houseText(role)`; system fonts are for SF Symbols only
+- No capital-letter labels, no facts strung together with dots, no greeting headlines
 
 ## Liquid Glass
 
@@ -27,8 +26,9 @@ Native SwiftUI app under `ios/`. Reuses Express JWT API in `backend-server/`. Se
 
 - SwiftUI + `@Observable`; async/await networking; Keychain for JWT
 - Bearer token on all protected routes; clear session on 401
-- Image loading: cached/downsampled posters (not raw `AsyncImage` for rails)
-- Motion: 100–250ms springs; Reduce Motion respected
+- Image loading: `CachedAsyncImage`, never raw `AsyncImage`
+- Diary changes go through `DiaryService`, which queues them in `Outbox` without a signal
+- Motion: the `MarqueeMotion` tokens; only `seat` bounces; Reduce Motion respected
 - Copy: short diary voice; no AI filler
 
 ## API

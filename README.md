@@ -71,22 +71,23 @@ Most trackers are a checklist. Marquee is a **diary**. Every watch gets a date, 
 | | |
 |---|---|
 | **Diary** | Dated logs for films and episodes, rewatches kept as separate entries, half-star ratings, and notes. A diary calendar and a searchable notes journal. |
-| **TV tracking** | Watching, paused and finished shelves. Up next per show. Batch-mark a season, rate single episodes, see season averages and your best episodes. |
+| **TV tracking** | Watching, paused and finished shows. Up next per show. Batch-mark a season, rate single episodes, see season averages and your best episodes. |
 | **Stats** | Screen time split between TV and films, week, month and year views, streaks based on your time zone, and a viewing persona. |
 | **Discover** | Trending and top 10 this week, trailers, cast and crew pages, and search across films, shows and people. Filter by your streaming services. |
-| **Widgets** | *Up Next* jumps to the episode you're on. *This Week* shows films, episodes, time watched and your streak. |
+| **Widgets** | *Up next* opens the episode you're on. *This week* shows what's on in the next seven days, or how much you've watched. *Streak* counts days in a row. |
 | **Your data** | Sign in with Apple, Google or email. Import from TV Time, export your full diary, and delete your account from the app. |
 
 ## Design
 
-The iOS app uses a fixed palette called **Lobby Light**, based on a cinema lobby: warm grey walls, olive velvet, and one pink light for the thing you should tap.
+The iOS app's design is called **the House**: a small cinema with velvet seats that light up as you watch. By day the lights are up; at night they're down.
 
-| | Name | Hex | Used for |
-|---|---|---|---|
-| ![](https://img.shields.io/badge/-%20%20%20%20-E5E5DE?style=flat-square) | Salt Grey | `#E5E5DE` | The canvas |
-| ![](https://img.shields.io/badge/-%20%20%20%20-3D3B2E?style=flat-square) | Deep Olive | `#3D3B2E` | Text, and panels showing *your* numbers |
-| ![](https://img.shields.io/badge/-%20%20%20%20-FF4F8B?style=flat-square) | Hibiscus Pink | `#FF4F8B` | Actions only: log, rate, continue, progress |
-| ![](https://img.shields.io/badge/-%20%20%20%20-5C6B4A?style=flat-square) | Olive Leaf | `#5C6B4A` | Completed and dark-mode accents |
+| | Name | Day | Night | Used for |
+|---|---|---|---|---|
+| ![](https://img.shields.io/badge/-%20%20%20%20-FFFFFF?style=flat-square) | Ground | `#FFFFFF` | `#22080F` | The canvas |
+| ![](https://img.shields.io/badge/-%20%20%20%20-24141A?style=flat-square) | Ink | `#24141A` | `#FFEEE7` | Text |
+| ![](https://img.shields.io/badge/-%20%20%20%20-6B1230?style=flat-square) | Velvet | `#6B1230` | `#FFB8A0` | The main button and what's chosen |
+| ![](https://img.shields.io/badge/-%20%20%20%20-D8412F?style=flat-square) | Seat red | `#D8412F` | `#FF5C43` | Lit seats: ratings and progress |
+| ![](https://img.shields.io/badge/-%20%20%20%20-FFE3D9?style=flat-square) | Tint | `#FFE3D9` | `#571527` | One highlighted card per screen |
 
 Liquid Glass is used only on chrome (tab bar, toolbars, sheets). Posters and content stay solid. Read the full system in [`ios/DESIGN.md`](ios/DESIGN.md).
 

@@ -170,13 +170,4 @@ extension View {
         )
     }
 
-    /// The same menu for something already in your diary. No seat: you know you've seen it.
-    @ViewBuilder
-    func diaryQuickActions(id: String, title: String, posterPath: String?, kind: MediaKind) -> some View {
-        if let number = Int(id) {
-            posterActions(LibraryEntry(kind: kind == .movie ? .movie : .tv, id: number, title: title, posterPath: posterPath))
-        } else {
-            self
-        }
-    }
 }

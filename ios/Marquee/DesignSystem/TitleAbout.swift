@@ -65,7 +65,7 @@ struct TitleAbout<Extra: View>: View {
         let makers = Self.makers(credits, kind: kind)
         if !cast.isEmpty || !makers.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                SectionKicker(text: "Cast and makers")
+                SectionHeading("Cast and makers")
                 if !cast.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
