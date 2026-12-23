@@ -39,7 +39,7 @@ enum HomeSurfaces {
 }
 
 extension WidgetSnapshot {
-    init(feed: HomeFeed, now: Date = .now, calendar: Calendar = .current) {
+    init(feed: HomeFeed, now: Date = .now, calendar: Calendar = .house) {
         let watchable = feed.upNext.first { HomeFeedLogic.trailing(for: $0, today: now, calendar: calendar) == .mark }
         upNext = watchable.flatMap { item in
             guard let id = Int(item.track.tvId), let next = ShowProgress.from(track: item.track).next else { return nil }

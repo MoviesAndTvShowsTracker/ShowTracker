@@ -106,7 +106,7 @@ struct LogDetailsSheet: View {
             .onChange(of: draft.note) { if noteFocused { showSave(proxy) } }
         }
         .onChange(of: draft.day) { _, day in
-            if case .custom(let date) = day, !Calendar.current.isDate(date, inSameDayAs: pickedDate) { pickedDate = date }
+            if case .custom(let date) = day, !Calendar.house.isDate(date, inSameDayAs: pickedDate) { pickedDate = date }
         }
         .onChange(of: pickedDate) { _, date in draft.day = WatchDay.from(date) }
         .onChange(of: stars) { _, value in draft.rating = value > 0 ? value : nil }

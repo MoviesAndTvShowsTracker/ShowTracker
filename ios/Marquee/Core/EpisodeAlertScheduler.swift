@@ -19,7 +19,7 @@ enum EpisodeAlertScheduler {
 
         guard enabled, [.authorized, .provisional].contains(await center.notificationSettings().authorizationStatus) else { return }
 
-        let calendar = Calendar.current
+        let calendar = Calendar.house
         for episode in episodes.filter({ $0.kind == "airing" }).prefix(20) {
             guard let day = HomeFeedLogic.day(episode.airDate, calendar),
                   let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > .now else { continue }

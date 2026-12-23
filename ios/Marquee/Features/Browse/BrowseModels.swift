@@ -95,7 +95,7 @@ struct BrowseQuery: Equatable {
             // One person's 10 isn't the best there is.
             case .topRated: params["vote_count.gte"] = "300"
             case .newest:
-                params["\(date).lte"] = HomeFeedLogic.key(.now, .current)
+                params["\(date).lte"] = HomeFeedLogic.key(.now, .house)
                 params["vote_count.gte"] = "5"
             }
         }

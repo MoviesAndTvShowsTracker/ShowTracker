@@ -44,7 +44,7 @@ struct DiscoverShelfRow: View {
     /// A saved copy of this week may include days that have passed.
     private var shown: [MediaItem]? {
         guard shelf == .comingThisWeek else { return items }
-        let today = HomeFeedLogic.key(.now, .current)
+        let today = HomeFeedLogic.key(.now, .house)
         return items?.filter { ($0.release_date ?? $0.first_air_date ?? "") > today }
             .sorted { ($0.release_date ?? $0.first_air_date ?? "") < ($1.release_date ?? $1.first_air_date ?? "") }
     }
@@ -196,7 +196,7 @@ private struct PosterRow: View {
     }
 
     private func caption(_ item: MediaItem) -> String {
-        guard dated, let day = (item.release_date ?? item.first_air_date).flatMap({ HomeFeedLogic.day($0, .current) }) else { return item.year ?? "" }
+        guard dated, let day = (item.release_date ?? item.first_air_date).flatMap({ HomeFeedLogic.day($0, .house) }) else { return item.year ?? "" }
         return day.formatted(.dateTime.day().month(.wide))
     }
 }

@@ -56,8 +56,8 @@ struct FilmWatches: View {
     /// The day where you are, not where the server is.
     static func day(_ date: Date?) -> String {
         guard let date else { return "Before Marquee" }
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        if Calendar.house.isDateInToday(date) { return "Today" }
+        if Calendar.house.isDateInYesterday(date) { return "Yesterday" }
         return date.formatted(.dateTime.day().month(.wide).year())
     }
 }

@@ -56,7 +56,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     let updatedAt: Date
 
     /// Nothing a person would see is different.
-    func looksLike(_ other: WidgetSnapshot, calendar: Calendar = .current) -> Bool {
+    func looksLike(_ other: WidgetSnapshot, calendar: Calendar = .house) -> Bool {
         upNext == other.upNext && week == other.week && watched == other.watched && streak == other.streak
             && calendar.isDate(updatedAt, inSameDayAs: other.updatedAt)
     }
@@ -64,7 +64,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     // MARK: - As the days pass
 
     /// The seven days from `date`.
-    func days(from date: Date, calendar: Calendar = .current) -> [Square] {
+    func days(from date: Date, calendar: Calendar = .house) -> [Square] {
         let landing = Set(week.map(\.key))
         let style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
         return (0..<7).compactMap { offset in
@@ -76,7 +76,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     /// "Thursday: The Pitt, S2 E3", the first thing to land in the seven days from `date`.
-    func next(from date: Date, calendar: Calendar = .current) -> String? {
+    func next(from date: Date, calendar: Calendar = .house) -> String? {
         let days = days(from: date, calendar: calendar)
         guard let at = days.firstIndex(where: \.lands), let day = week.first(where: { $0.key == days[at].id }) else { return nil }
         let when = at == 0 ? "Tonight" : at == 1 ? "Tomorrow" : days[at].name
@@ -84,13 +84,13 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     /// A streak can only be vouched for on the day it was counted and the next.
-    func streak(on date: Date, calendar: Calendar = .current) -> Int {
+    func streak(on date: Date, calendar: Calendar = .house) -> Int {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: updatedAt), to: calendar.startOfDay(for: date)).day ?? 0
         return days <= 1 ? streak : 0
     }
 
     /// Weeks start on Monday, as they do in Stats. Nil once the week it was counted in is over.
-    func watched(on date: Date, calendar: Calendar = .current) -> Watched? {
+    func watched(on date: Date, calendar: Calendar = .house) -> Watched? {
         var calendar = calendar
         calendar.firstWeekday = 2
         return calendar.isDate(date, equalTo: updatedAt, toGranularity: .weekOfYear) ? watched : nil

@@ -21,7 +21,7 @@ struct WeekModel {
 
     let days: [Day]
 
-    init(agenda: [AgendaEpisode], today: Date, calendar: Calendar = .current) {
+    init(agenda: [AgendaEpisode], today: Date, calendar: Calendar = .house) {
         let byDay = Dictionary(grouping: agenda) { String($0.airDate.prefix(10)) }
         // Noon, so adding days never trips over a clock change.
         let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: today) ?? today

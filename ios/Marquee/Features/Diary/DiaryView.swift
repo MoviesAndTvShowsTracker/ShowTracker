@@ -38,7 +38,7 @@ private struct CalendarView: View {
     private static let years = 60
     private var month: Int { shown ?? now }
     private var motion: Animation { reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.settle }
-    private var today: Int { Calendar.current.component(.day, from: .now) }
+    private var today: Int { Calendar.house.component(.day, from: .now) }
 
     var body: some View {
         let page = model.month(month)
@@ -136,8 +136,8 @@ private struct CalendarView: View {
     }
 
     private var weekdays: some View {
-        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
-        let first = Calendar.current.firstWeekday - 1
+        let symbols = Calendar.house.veryShortStandaloneWeekdaySymbols
+        let first = Calendar.house.firstWeekday - 1
         return HStack(spacing: MonthGrid.gap) {
             ForEach(0..<7, id: \.self) { Text(symbols[($0 + first) % 7]).houseText(.small).frame(maxWidth: .infinity) }
         }
@@ -185,7 +185,7 @@ private struct CalendarView: View {
     @ViewBuilder
     private func rows(_ page: MonthModel, _ day: Int) -> some View {
         let rows = page.rows(on: day)
-        Text(month == now && day == today ? "Today" : page.date(day, .current).formatted(.dateTime.weekday(.wide).day()))
+        Text(month == now && day == today ? "Today" : page.date(day, .house).formatted(.dateTime.weekday(.wide).day()))
             .houseText(.heading)
             .foregroundStyle(theme.ink)
             .accessibilityAddTraits(.isHeader)

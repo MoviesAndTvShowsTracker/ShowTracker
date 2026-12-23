@@ -21,8 +21,8 @@ struct SnapshotProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let first = entry(.now)
-        let today = Calendar.current.startOfDay(for: .now)
-        let midnights = (1...7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
+        let today = Calendar.house.startOfDay(for: .now)
+        let midnights = (1...7).compactMap { Calendar.house.date(byAdding: .day, value: $0, to: today) }
         let later = midnights.map { SnapshotEntry(date: $0, snapshot: first.snapshot, picture: first.picture) }
         completion(Timeline(entries: [first] + later, policy: .atEnd))
     }

@@ -166,7 +166,7 @@ extension View {
     func catalogQuickActions(_ item: MediaItem, kind: MediaKind) -> some View {
         seenSeat(item.id, kind: kind).posterActions(
             LibraryEntry(kind: kind == .movie ? .movie : .tv, id: item.id, title: item.displayTitle, posterPath: item.poster_path),
-            released: !FilmPageLogic.isUnreleased(item.release_date, today: .now, calendar: .current)
+            released: !FilmPageLogic.isUnreleased(item.release_date, today: .now, calendar: .house)
         )
     }
 

@@ -81,7 +81,7 @@ struct PersonView: View {
                     MediaNavLink(id: credit.id, kind: credit.kind) { CreditTile(credit: credit) }
                         .posterActions(
                             LibraryEntry(kind: credit.kind == .movie ? .movie : .tv, id: credit.id, title: credit.displayTitle, posterPath: credit.poster_path),
-                            released: !FilmPageLogic.isUnreleased(credit.release_date, today: .now, calendar: .current)
+                            released: !FilmPageLogic.isUnreleased(credit.release_date, today: .now, calendar: .house)
                         )
                 }
             }

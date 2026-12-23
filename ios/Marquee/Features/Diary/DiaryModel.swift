@@ -8,9 +8,9 @@ final class DiaryModel {
     private(set) var months: [Int: MonthModel] = [:]
     private(set) var error: String?
     @ObservationIgnored private var items: [Int: [DiaryActivityItem]] = [:]
-    @ObservationIgnored private let calendar = Calendar.current
+    @ObservationIgnored private let calendar = Calendar.house
 
-    static func index(of date: Date, _ calendar: Calendar = .current) -> Int {
+    static func index(of date: Date, _ calendar: Calendar = .house) -> Int {
         let c = calendar.dateComponents([.year, .month], from: date)
         return (c.year ?? 0) * 12 + (c.month ?? 1) - 1
     }

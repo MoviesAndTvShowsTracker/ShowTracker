@@ -15,7 +15,7 @@ struct MovieDetailView: View {
 
     private var entry: LibraryEntry? { LibraryStore.shared.entry(LibraryEntry.key(.movie, String(movieId))) }
     private var name: String { model.detail?.displayTitle ?? entry?.title ?? " " }
-    private var unreleased: Bool { FilmPageLogic.isUnreleased(model.detail?.release_date, today: .now, calendar: .current) }
+    private var unreleased: Bool { FilmPageLogic.isUnreleased(model.detail?.release_date, today: .now, calendar: .house) }
 
     var body: some View {
         PicturePage(title: name, height: 340, refresh: { await model.load() }) {

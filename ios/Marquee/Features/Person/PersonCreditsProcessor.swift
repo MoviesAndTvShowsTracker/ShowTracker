@@ -45,7 +45,7 @@ enum PersonCreditsProcessor {
         guard let role else { return "" }
         guard let born, born.count >= 4 else { return role }
         if let died, died.count >= 4 { return "\(role), \(born.prefix(4)) to \(died.prefix(4))" }
-        guard let day = HomeFeedLogic.day(born, .current) else { return "\(role), born \(born.prefix(4))" }
+        guard let day = HomeFeedLogic.day(born, .house) else { return "\(role), born \(born.prefix(4))" }
         let city = place?.split(separator: ",").first.map(String.init)
         return "\(role), born \(day.formatted(.dateTime.day().month(.wide).year().locale(locale)))" + (city.map { " in \($0)" } ?? "")
     }

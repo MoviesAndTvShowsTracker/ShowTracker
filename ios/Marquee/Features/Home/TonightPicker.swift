@@ -37,7 +37,7 @@ enum TonightPicker {
     private static let band = 15
 
     /// Shows by when you last watched, then films by when you saved them. Aired, with a known length, only.
-    static func candidates(feed: HomeFeed, today: Date, calendar: Calendar = .current) -> [TonightCandidate] {
+    static func candidates(feed: HomeFeed, today: Date, calendar: Calendar = .house) -> [TonightCandidate] {
         let episodes = feed.upNext.compactMap { item -> TonightCandidate? in
             guard HomeFeedLogic.trailing(for: item, today: today, calendar: calendar) == .mark,
                   let minutes = item.minutes, let next = item.track.showProgress.next

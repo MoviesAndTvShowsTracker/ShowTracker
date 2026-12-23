@@ -158,8 +158,8 @@ struct TVEpisode: Codable, Identifiable, Hashable, Sendable{
         comps.year = y
         comps.month = m
         comps.day = d
-        guard let date = Calendar.current.date(from: comps) else { return true }
-        return Calendar.current.startOfDay(for: date) <= Calendar.current.startOfDay(for: Date())
+        guard let date = Calendar.house.date(from: comps) else { return true }
+        return Calendar.house.startOfDay(for: date) <= Calendar.house.startOfDay(for: Date())
     }
 }
 

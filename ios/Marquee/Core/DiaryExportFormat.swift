@@ -29,7 +29,7 @@ enum DiaryExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    func fileName(on date: Date = .now, calendar: Calendar = .current) -> String {
+    func fileName(on date: Date = .now, calendar: Calendar = .house) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         let stamp = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
         return "marquee-diary-\(stamp).\(rawValue)"

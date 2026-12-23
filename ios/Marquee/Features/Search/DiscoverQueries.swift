@@ -37,7 +37,7 @@ enum DiscoverShelf: String, CaseIterable {
     }
 
     /// Dates are days on the phone's calendar, not the server's.
-    func requests(type: LibraryType, region: String, services: Set<Int>, now: Date = .now, calendar: Calendar = .current) -> [DiscoverRequest] {
+    func requests(type: LibraryType, region: String, services: Set<Int>, now: Date = .now, calendar: Calendar = .house) -> [DiscoverRequest] {
         func day(_ offset: Int) -> String {
             HomeFeedLogic.key(calendar.date(byAdding: .day, value: offset, to: now) ?? now, calendar)
         }
@@ -121,7 +121,7 @@ enum FilmCollection: String, CaseIterable {
                     "vote_average.gte": "7.2", "vote_count.gte": "1500"]
         case .hiddenGems:
             // Loved by hundreds, not thousands, and out long enough for the score to mean something.
-            let settled = HomeFeedLogic.key(Calendar.current.date(byAdding: .day, value: -180, to: .now) ?? .now, .current)
+            let settled = HomeFeedLogic.key(Calendar.house.date(byAdding: .day, value: -180, to: .now) ?? .now, .house)
             return films
                 ? ["sort_by": "popularity.desc", "vote_average.gte": "7.3", "vote_count.gte": "300", "vote_count.lte": "2500",
                    "primary_release_date.gte": "1990-01-01", "primary_release_date.lte": settled, "without_genres": "99,10402"]

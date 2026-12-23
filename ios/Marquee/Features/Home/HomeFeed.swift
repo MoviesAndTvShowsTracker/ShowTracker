@@ -44,7 +44,7 @@ enum UpNextTrailing: Equatable {
 }
 
 enum HomeFeedLogic {
-    static func trailing(for item: UpNextItem, today: Date, calendar: Calendar = .current) -> UpNextTrailing {
+    static func trailing(for item: UpNextItem, today: Date, calendar: Calendar = .house) -> UpNextTrailing {
         if item.track.status == "rewatching" { return .chevron }
         if ShowProgress.from(track: item.track).next == nil { return .chevron }
         guard let raw = item.nextAirDate, let air = day(raw, calendar) else { return .mark }
@@ -54,7 +54,7 @@ enum HomeFeedLogic {
     }
 
     /// "Tonight", "Tomorrow", "Thu 26".
-    static func dayLabel(_ airDate: String, today: Date, calendar: Calendar = .current) -> String {
+    static func dayLabel(_ airDate: String, today: Date, calendar: Calendar = .house) -> String {
         guard let air = day(airDate, calendar) else { return airDate }
         let start = calendar.startOfDay(for: today)
         let diff = calendar.dateComponents([.day], from: start, to: air).day ?? 0

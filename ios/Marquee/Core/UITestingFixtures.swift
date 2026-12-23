@@ -150,14 +150,14 @@ enum UITestingFixtures {
     static func weekAhead(from today: Date) -> [AgendaEpisode] {
         [(0, 95480, "Slow Horses", 6, 4, nil), (1, 110492, "Peacemaker", 2, 8, nil), (1, 90228, "Dune: Prophecy", 2, 3, nil),
          (3, 136315, "The Bear", 5, 1, 8), (5, 94997, "House of the Dragon", 3, 1, nil)].compactMap { days, id, title, season, episode, count in
-            guard let date = Calendar.current.date(byAdding: .day, value: days, to: today) else { return nil }
+            guard let date = Calendar.house.date(byAdding: .day, value: days, to: today) else { return nil }
             return AgendaEpisode(tvId: id, title: title, posterPath: nil, season: season, episode: episode, episodeName: nil,
-                                 airDate: HomeFeedLogic.key(date, .current), kind: "airing", dayCount: count)
+                                 airDate: HomeFeedLogic.key(date, .house), kind: "airing", dayCount: count)
         }
     }
 
     static var diaryItems: [DiaryActivityItem] {
-        let cal = Calendar.current
+        let cal = Calendar.house
         let today = cal.startOfDay(for: Date())
         func day(_ offset: Int) -> String {
             let d = cal.date(byAdding: .day, value: offset, to: today) ?? today

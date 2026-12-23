@@ -66,7 +66,7 @@ struct TopResultCard: View {
             } else {
                 MediaNavLink(id: item.id, kind: item.kind) { card }.posterActions(
                     LibraryEntry(kind: item.kind == .movie ? .movie : .tv, id: item.id, title: item.displayTitle, posterPath: item.poster_path),
-                    released: !FilmPageLogic.isUnreleased(item.release_date, today: .now, calendar: .current)
+                    released: !FilmPageLogic.isUnreleased(item.release_date, today: .now, calendar: .house)
                 )
             }
         }

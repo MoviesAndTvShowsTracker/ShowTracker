@@ -19,7 +19,7 @@ enum TVShowPageLogic {
         firstAirDate: String?,
         showStatus: String?,
         today: Date,
-        calendar: Calendar = .current
+        calendar: Calendar = .house
     ) -> TVHeaderState {
         switch status {
         case nil:

@@ -92,6 +92,7 @@ targets:
     sources:
       - path: MarqueeWidgets
       - path: Marquee/Resources/Fonts
+      - path: Marquee/Core/HouseCalendar.swift
       - path: Marquee/Core/WidgetSnapshot.swift
       - path: Marquee/Core/WidgetSnapshotStore.swift
       - path: Marquee/DesignSystem/Theme.swift

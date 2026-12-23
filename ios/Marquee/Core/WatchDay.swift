@@ -9,7 +9,7 @@ enum WatchDay: Hashable, Sendable {
     /// The moment to store. Past days keep the current time of day so logs stay in a natural order;
     /// nothing is ever in the future.
     /// `timeOf`: keep that moment's time of day (when moving an existing log to another day).
-    func date(now: Date = .now, calendar: Calendar = .current, timeOf: Date? = nil) -> Date {
+    func date(now: Date = .now, calendar: Calendar = .house, timeOf: Date? = nil) -> Date {
         switch self {
         case .today:
             return now
@@ -29,7 +29,7 @@ enum WatchDay: Hashable, Sendable {
     }
 
     /// The pill an existing log's date belongs to.
-    static func from(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> WatchDay {
+    static func from(_ date: Date, now: Date = .now, calendar: Calendar = .house) -> WatchDay {
         if calendar.isDate(date, inSameDayAs: now) { return .today }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
            calendar.isDate(date, inSameDayAs: yesterday) { return .yesterday }
@@ -37,7 +37,7 @@ enum WatchDay: Hashable, Sendable {
     }
 
     /// "Today", "Yesterday", "Sat, Mar 7" (this year) or "Feb 14, 2024".
-    func label(now: Date = .now, calendar: Calendar = .current) -> String {
+    func label(now: Date = .now, calendar: Calendar = .house) -> String {
         switch self {
         case .today: return "Today"
         case .yesterday: return "Yesterday"

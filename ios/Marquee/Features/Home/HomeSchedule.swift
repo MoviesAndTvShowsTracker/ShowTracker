@@ -13,8 +13,8 @@ struct ScheduleEpisode: Identifiable, Hashable {
 
 enum HomeScheduleBuilder {
     static func upcoming(from tracks: [TrackingRecord], withinDays: Int = 14) async -> [ScheduleEpisode] {
-        let today = Calendar.current.startOfDay(for: Date())
-        let end = Calendar.current.date(byAdding: .day, value: withinDays, to: today) ?? today
+        let today = Calendar.house.startOfDay(for: Date())
+        let end = Calendar.house.date(byAdding: .day, value: withinDays, to: today) ?? today
         var out: [ScheduleEpisode] = []
 
         await withTaskGroup(of: [ScheduleEpisode].self) { group in
@@ -48,8 +48,8 @@ enum HomeScheduleBuilder {
 
     /// Next season premieres / returns for paused, finished, or caught-up shows.
     static func returningSoon(from tracks: [TrackingRecord], withinDays: Int = 45) async -> [ScheduleEpisode] {
-        let today = Calendar.current.startOfDay(for: Date())
-        let end = Calendar.current.date(byAdding: .day, value: withinDays, to: today) ?? today
+        let today = Calendar.house.startOfDay(for: Date())
+        let end = Calendar.house.date(byAdding: .day, value: withinDays, to: today) ?? today
         var out: [ScheduleEpisode] = []
 
         await withTaskGroup(of: ScheduleEpisode?.self) { group in
@@ -100,6 +100,6 @@ enum HomeScheduleBuilder {
         let parts = raw.split(separator: "-")
         guard parts.count >= 3,
               let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else { return nil }
-        return Calendar.current.date(from: DateComponents(year: y, month: m, day: d))
+        return Calendar.house.date(from: DateComponents(year: y, month: m, day: d))
     }
 }

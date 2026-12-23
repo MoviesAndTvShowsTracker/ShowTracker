@@ -24,7 +24,7 @@ struct WatchDayPills: View {
             calendarOpen = false
         }
         pill(day.isCustom ? day.label() : "Pick a day", on: day.isCustom) {
-            if !day.isCustom { day = .custom(Calendar.current.date(byAdding: .day, value: -2, to: .now) ?? .now) }
+            if !day.isCustom { day = .custom(Calendar.house.date(byAdding: .day, value: -2, to: .now) ?? .now) }
             calendarOpen.toggle()
         }
     }
