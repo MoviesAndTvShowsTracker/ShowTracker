@@ -54,6 +54,15 @@ enum TonightPicker {
         return episodes + films
     }
 
+    /// Only the shows you're both on the same episode of.
+    @MainActor
+    static func together(_ all: [TonightCandidate], _ pair: PairStore) -> [TonightCandidate] {
+        all.filter {
+            guard case .episode(let item) = $0.source else { return false }
+            return pair.isInStep(item.id, next: item.track.showProgress.next)
+        }
+    }
+
     static func result(minutes: Int, from all: [TonightCandidate]) -> TonightResult {
         let noLimit = minutes >= range.upperBound
         let fits = noLimit ? all : all.filter { $0.minutes <= minutes }

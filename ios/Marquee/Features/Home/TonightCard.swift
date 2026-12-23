@@ -7,6 +7,10 @@ struct TonightSection: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("home.minutes") private var minutes = 60
     let candidates: [TonightCandidate]
+    /// Who you watch with, when there's someone.
+    var name: String?
+    /// You're choosing for the two of you.
+    @Binding var together: Bool
     let isDone: (TonightCandidate) -> Bool
     let onLog: (TonightCandidate) -> Void
 
@@ -17,6 +21,34 @@ struct TonightSection: View {
                 .houseText(.title)
                 .foregroundStyle(theme.ink)
                 .accessibilityAddTraits(.isHeader)
+            if let name {
+                HouseSegments(selection: $together, options: [(false, "Just me"), (true, "With \(name)")]).padding(.top, 10)
+            }
+            if !candidates.isEmpty { dial(result) }
+            if let pick = result.pick {
+                TonightCard(pick: pick, done: isDone(pick), pair: together) { onLog(pick) }
+                also(result.also)
+            } else if let quickest = result.quickest {
+                nothing(quickest)
+            } else {
+                Text(together ? "Nothing left in step tonight." : "Nothing ready to watch tonight.")
+                    .houseText(.row)
+                    .foregroundStyle(theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+                    .background(theme.tint, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .padding(.top, 16)
+            }
+        }
+        .padding(.horizontal, 20)
+        .task(id: candidates.map(\.id)) {
+            // Look up the pictures the dial is most likely to land on before it gets there.
+            for candidate in candidates.prefix(24) { _ = await TitleArt.shared.path(for: candidate.route) }
+        }
+    }
+
+    private func dial(_ result: TonightResult) -> some View {
+        VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(TonightPicker.label(minutes))
                     .houseText(.section)
@@ -28,26 +60,15 @@ struct TonightSection: View {
                     .foregroundStyle(theme.muted)
                     .monospacedDigit()
             }
-            .padding(.top, 8)
+            .padding(.top, name == nil ? 8 : 16)
             TimeDial(minutes: $minutes)
                 .padding(.top, 8)
                 .padding(.bottom, 16)
-            if let pick = result.pick {
-                TonightCard(pick: pick, done: isDone(pick)) { onLog(pick) }
-                also(result.also)
-            } else if let quickest = result.quickest {
-                nothing(quickest)
-            }
-        }
-        .padding(.horizontal, 20)
-        .task(id: candidates.map(\.id)) {
-            // Look up the pictures the dial is most likely to land on before it gets there.
-            for candidate in candidates.prefix(24) { _ = await TitleArt.shared.path(for: candidate.route) }
         }
     }
 
     private func count(_ n: Int) -> String {
-        n == 0 ? "Nothing fits" : n == 1 ? "1 title fits" : "\(n) titles fit"
+        n == 0 ? "Nothing fits" : (n == 1 ? "1 title fits" : "\(n) titles fit") + (together ? " you both" : "")
     }
 
     @ViewBuilder
@@ -94,6 +115,7 @@ private struct TonightCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let pick: TonightCandidate
     let done: Bool
+    let pair: Bool
     let onLog: () -> Void
 
     var body: some View {
@@ -137,7 +159,7 @@ private struct TonightCard: View {
         }
         .buttonStyle(PressablePosterStyle())
         .overlay(alignment: .bottomTrailing) {
-            LogCheck(done: done, label: "Mark \(pick.title) watched", large: true, action: onLog)
+            LogCheck(done: done, label: pair ? "We watched \(pick.title)" : "Mark \(pick.title) watched", large: true, pair: pair, action: onLog)
                 .padding(14)
         }
         .animation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.settle, value: pick)

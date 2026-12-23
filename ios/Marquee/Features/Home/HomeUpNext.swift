@@ -130,7 +130,7 @@ struct UpNextRow: View {
             LogCheck(
                 done: model.justMarked.contains(item.id),
                 label: "Mark \(name) season \(progress.next?.season ?? 0) episode \(progress.next?.episode ?? 0) watched"
-            ) { Task { await model.mark(item) } }
+            ) { Task { await model.tap(item) } }
         case .airs(let when):
             Text(when)
                 .houseText(.caption)

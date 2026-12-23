@@ -9,7 +9,7 @@ final class UpNextModel {
     typealias Toast = UndoToast
 
     private enum LastLog {
-        case episode(index: Int, item: UpNextItem, body: MarkEpisodeBody)
+        case episode(index: Int, item: UpNextItem, body: MarkEpisodeBody, together: Bool)
         case film(index: Int, film: FavoriteMovieDoc, clientId: String)
     }
 
@@ -19,18 +19,21 @@ final class UpNextModel {
     private(set) var justMarked: Set<String> = []
     var toast: Toast?
     var errorMessage: String?
+    /// You're both on this one: did you watch it together?
+    var ask: UpNextItem?
 
     @ObservationIgnored private let markAction: (TrackingRecord) async throws -> EpisodeMarker.Result
     @ObservationIgnored private let undoAction: (MarkEpisodeBody) async throws -> Void
     @ObservationIgnored private let previewAction: (UpNextItem) async -> UpNextItem?
     @ObservationIgnored private let logFilmAction: (FavoriteMovieDoc, _ clientId: String) async throws -> Void
     @ObservationIgnored private let undoFilmAction: (FavoriteMovieDoc, _ clientId: String) async throws -> Void
+    @ObservationIgnored private let pair: PairStore
     @ObservationIgnored var onChange: () -> Void
     @ObservationIgnored private var lastLog: LastLog?
     /// Rows already showing the episode after the one being saved.
     @ObservationIgnored private var ahead: Set<String> = []
-    /// Taps on that next episode, made while the first was still saving.
-    @ObservationIgnored private var waiting: [String: Int] = [:]
+    /// Taps on that next episode, made while the first was still saving, and whether each was for the two of you.
+    @ObservationIgnored private var waiting: [String: [Bool]] = [:]
 
     init(
         items: [UpNextItem] = [],
@@ -40,6 +43,7 @@ final class UpNextModel {
         preview: @escaping (UpNextItem) async -> UpNextItem? = { _ in nil },
         logFilm: @escaping (FavoriteMovieDoc, _ clientId: String) async throws -> Void = { _, _ in },
         undoFilm: @escaping (FavoriteMovieDoc, _ clientId: String) async throws -> Void = { _, _ in },
+        pair: PairStore = .shared,
         onChange: @escaping () -> Void = {}
     ) {
         self.items = items
@@ -49,6 +53,7 @@ final class UpNextModel {
         self.previewAction = preview
         self.logFilmAction = logFilm
         self.undoFilmAction = undoFilm
+        self.pair = pair
         self.onChange = onChange
     }
 
@@ -65,23 +70,37 @@ final class UpNextModel {
         }
     }
 
-    func log(_ candidate: TonightCandidate) async {
+    func log(_ candidate: TonightCandidate, together: Bool = false) async {
+        // A double tap would put the next episode in their diary too.
+        if together, isDone(candidate) { return }
         switch candidate.source {
-        case .episode(let item): await mark(item)
+        case .episode(let item): if together { await mark(item, together: true) } else { await tap(item) }
         case .film(let film): await log(film)
         }
     }
 
     // MARK: - Episodes
 
-    func mark(_ item: UpNextItem) async {
+    /// Logs it, or asks who watched when it's the one you're both on.
+    func tap(_ item: UpNextItem) async {
+        if pair.isInStep(item.id, next: item.track.showProgress.next) { ask = item } else { await mark(item) }
+    }
+
+    /// Dropped when the row has moved on since we asked.
+    func answer(_ asked: UpNextItem, both: Bool) async {
+        guard let index = index(of: asked.id), let next = asked.track.showProgress.next,
+              next.isSame(as: items[index].track.showProgress.next) else { return }
+        await mark(asked, together: both)
+    }
+
+    func mark(_ item: UpNextItem, together: Bool = false) async {
         let id = item.id
         guard let index = index(of: id) else { return }
         if marking.contains(id) {
             // The row hasn't moved on yet, so this is the same episode tapped twice.
             guard ahead.contains(id) else { return }
             Haptics.thud()
-            waiting[id, default: 0] += 1
+            waiting[id, default: []].append(together)
             await advance(id)
             return
         }
@@ -92,33 +111,43 @@ final class UpNextModel {
             waiting[id] = nil
         }
         Haptics.thud()
-        var saved = items[index]
+        var saved = items[index], together = together
         await advance(id)
         while true {
             do {
-                let result = try await markAction(saved.track)
+                let result = together ? try await markBoth(saved.track) : try await markAction(saved.track)
                 let before = saved
                 let finished = result.updated?.status == "completed"
                 saved = settled(result.updated ?? advanced(saved.track, by: result.body))
-                lastLog = result.added ? .episode(index: index, item: before, body: result.body) : nil
-                if !finished, saved.track.showProgress.next != nil, let more = waiting[id], more > 0 {
-                    waiting[id] = more - 1
+                lastLog = result.added ? .episode(index: index, item: before, body: result.body, together: together) : nil
+                if !finished, saved.track.showProgress.next != nil, let more = waiting[id]?.first {
+                    waiting[id]?.removeFirst()
+                    together = more
                     continue
                 }
                 if let i = self.index(of: id) {
                     if finished { items.remove(at: i) } else { items[i] = saved }
                 }
                 if !justMarked.contains(id) { flash(id) }
-                announce(before, result, finished: finished)
+                if together, result.added { toast = Toast(title: "Logged for you both") } else { announce(before, result, finished: finished) }
                 onChange()
             } catch {
                 if let i = self.index(of: id) { items[i] = saved }
                 justMarked.remove(id)
                 Haptics.error()
-                errorMessage = "Couldn’t log that. Try again."
+                errorMessage = together ? PairWords.failed(error) : "Couldn’t log that. Try again."
+                // It may have saved after all.
+                if together, Outbox.canWait(error), !Outbox.neverLeft(error) { onChange() }
             }
             return
         }
+    }
+
+    private func markBoth(_ track: TrackingRecord) async throws -> EpisodeMarker.Result {
+        let body = try await EpisodeMarker.nextBody(track)
+        let later = body.nextSeason.flatMap { season in body.nextEpisode.map { EpisodePointer(season: season, episode: $0, name: body.nextEpisodeName) } }
+        let answer = try await pair.watched(body, then: later)
+        return .init(body: body, updated: answer?.tracking, added: answer?.added ?? true)
     }
 
     /// Moves the row to the next episode now; the save confirms it, or we put it back.
@@ -192,8 +221,12 @@ final class UpNextModel {
         Haptics.seat()
         do {
             switch last {
-            case .episode(let index, let item, let body):
-                try await undoAction(body)
+            case .episode(let index, let item, let body, let together):
+                if together {
+                    if try await !pair.unwatched(body).both { toast = Toast(title: "Taken out of yours. \(pair.name)'s stays.", canUndo: false) }
+                } else {
+                    try await undoAction(body)
+                }
                 if let i = self.index(of: item.id) { items[i] = item } else { items.insert(item, at: min(index, items.count)) }
             case .film(let index, let film, let clientId):
                 try await undoFilmAction(film, clientId)

@@ -29,18 +29,23 @@ struct MarqueeApp: App {
                 .task { await Outbox.shared.watchSignal() }
                 .onChange(of: phase) {
                     guard auth.isAuthenticated else { return }
-                    if phase == .active { Task { await Outbox.shared.flush() } }
+                    if phase == .active {
+                        Task { await Outbox.shared.flush() }
+                        Task { await PairStore.shared.refresh() }
+                    }
                     if phase == .background { Task { await HomeSurfaces.catchUp(alerts: preferences.episodeAlertsEnabled) } }
                 }
                 .onChange(of: auth.isAuthenticated) { _, isAuth in
                     TitleArt.shared.reset()
                     if isAuth {
                         Task { await Outbox.shared.flush() }
+                        Task { await PairStore.shared.refresh() }
                         PushRegistration.syncIfAuthorized()
                     } else {
                         LogSheetHost.shared.current = nil
                         AppRouter.shared.reset()
                         LibraryStore.shared.reset()
+                        PairStore.shared.reset()
                         StarterModel.shared.reset()
                         ImportModel.shared.reset()
                         HomeSurfaces.clear()

@@ -5,39 +5,23 @@ var TvShowTracking = require('../models/tvShowTracking');
 var TvEpisodeWatch = require('../models/tvEpisodeWatch');
 var TvRewatchEpisode = require('../models/tvRewatchEpisode');
 var authenticate = require('../authenticate');
-const { syncTrackingCounts, clearWatchlistForShow } = require('./tvtracking');
+const { clearWatchlistForShow } = require('../services/tvWatchlistService');
 const {
   batchEpisodeUpdate,
   findTracking,
   deleteWatchedEpisode,
   deleteWatchedEpisodes,
+  syncTrackingCounts,
 } = require('../services/tvTrackingService');
 const { invalidateUserStats } = require('../services/statsCache');
 const { normalizeRating } = require('../services/ratings');
 const { parseWatchedAt, parseNote } = require('../lib/diaryInput');
 const { mergeEpisodePlaysForTime } = require('../services/userStatsDashboard');
-const { isValidClientId } = require('../services/filmWatchService');
-const { episodeExists, listedEpisode, loadCatalog } = require('../services/tvCatalog');
-
-/** Episodes TMDB doesn't list (e.g. a season that doesn't exist). Specials and an unreachable TMDB pass. */
-async function unknownEpisodes(tvId, episodes) {
-  const catalog = await loadCatalog(tvId);
-  if (!catalog) return [];
-  const checks = await Promise.all(
-    episodes.map(async (ep) => {
-      if (Number(ep.seasonNumber) === 0) return null;
-      const ok = await episodeExists(tvId, catalog, ep.seasonNumber, ep.episodeNumber);
-      return ok ? null : ep;
-    })
-  );
-  return checks.filter(Boolean);
-}
+const { claim } = require('../services/pair');
+const { logEpisode, notListedMessage, unknownEpisodes } = require('../services/episodeLog');
 
 function notListed(res, ep) {
-  return res.status(400).json({
-    success: false,
-    message: `S${ep.seasonNumber}E${ep.episodeNumber} isn't listed for this show.`,
-  });
+  return res.status(400).json({ success: false, message: notListedMessage(ep) });
 }
 
 router.use(bodyParser.json());
@@ -81,95 +65,12 @@ router.get('/:tvId', authenticate.verifyUser, async (req, res, next) => {
 router.post('/mark', authenticate.verifyUser, async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const tvId = String(req.body.tvId);
-    const {
-      seasonNumber,
-      episodeNumber,
-      tmdbEpisodeId,
-      episodeName,
-      runtimeMinutes,
-      tvTitle,
-      tvPosterImage,
-      tvBackdropImage,
-      totalEpisodes,
-      airedEpisodeCount,
-      nextSeason,
-      nextEpisode,
-      nextEpisodeName,
-    } = req.body;
-
-    let rating;
-    let watchedAt;
-    let note;
-    try {
-      rating = normalizeRating(req.body.rating);
-      watchedAt = parseWatchedAt(req.body.watchedAt);
-      note = parseNote(req.body.note);
-    } catch (err) {
-      return res.status(400).json({ success: false, message: err.message });
-    }
-
-    // The phone doesn't wait to look these up before it saves a log.
-    const listed = runtimeMinutes ? null : await listedEpisode(tvId, seasonNumber, episodeNumber);
-    const epSet = {
-      userFrom: userId,
-      tvId,
-      seasonNumber,
-      episodeNumber,
-      tmdbEpisodeId,
-      episodeName: episodeName || listed?.name,
-      runtimeMinutes: runtimeMinutes || listed?.runtime || 0,
-    };
-    if (req.body.rating !== undefined) epSet.rating = rating;
-    if (note !== undefined) epSet.note = note;
-
-    const [missing] = await unknownEpisodes(tvId, [{ seasonNumber, episodeNumber }]);
-    if (missing) return notListed(res, missing);
-
-    // Already in the diary (logged on another device, say)? Its day stays, and so does whose log it is.
-    const clientId = isValidClientId(req.body.clientId) ? req.body.clientId.toLowerCase() : undefined;
-    const row = await TvEpisodeWatch.findOneAndUpdate(
-      { userFrom: userId, tvId, seasonNumber, episodeNumber },
-      { $set: epSet, $setOnInsert: { watchedAt, ...(clientId && { clientId }) } },
-      { upsert: true, new: true }
-    );
-    const added = !clientId || row.clientId === clientId;
-
-    await TvShowTracking.findOneAndUpdate(
-      { userFrom: userId, tvId },
-      {
-        userFrom: userId,
-        tvId,
-        tvTitle,
-        tvPosterImage,
-        tvBackdropImage,
-        totalEpisodes: totalEpisodes || 0,
-        airedEpisodeCount: airedEpisodeCount || 0,
-        status: 'watching',
-        nextSeason,
-        nextEpisode,
-        nextEpisodeName,
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-
-    const [tracking] = await Promise.all([
-      syncTrackingCounts(userId, tvId, {
-        nextSeason,
-        nextEpisode,
-        nextEpisodeName,
-        totalEpisodes,
-        airedEpisodeCount,
-      }),
-      clearWatchlistForShow(userId, tvId),
-      invalidateUserStats(userId),
-    ]);
-
-    const episodes = await TvEpisodeWatch.find({ userFrom: userId, tvId }).sort({
+    const { added, tracking } = await logEpisode(userId, req.body);
+    await claim(userId, req.body.tvId, [req.body]);
+    const episodes = await TvEpisodeWatch.find({ userFrom: userId, tvId: String(req.body.tvId) }).sort({
       seasonNumber: 1,
       episodeNumber: 1,
     });
-
     res.status(200).json({ success: true, added, tracking, episodes });
   } catch (err) {
     next(err);
@@ -258,7 +159,7 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
       episodeNumber: 1,
     });
 
-    await invalidateUserStats(userId);
+    await Promise.all([invalidateUserStats(userId), claim(userId, tvId, episodes)]);
     res.status(200).json({ success: true, tracking, episodes: allEpisodes });
   } catch (err) {
     next(err);

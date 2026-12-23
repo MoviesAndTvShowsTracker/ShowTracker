@@ -27,4 +27,9 @@ const episode = require('../models/tvEpisodeWatch').schema.indexes()
 assert.deepStrictEqual(Object.keys(episode[0]), ['userFrom', 'tvId', 'seasonNumber', 'episodeNumber']);
 assert.strictEqual(episode[1].unique, true);
 
+// Nobody can be in two pairs, and an invite nobody took goes away by itself.
+const pair = require('../models/pair').schema.indexes();
+assert.strictEqual(pair.find(([f]) => 'people' in f)[1].unique, true);
+assert.strictEqual(pair.find(([f]) => 'expiresAt' in f)[1].expireAfterSeconds, 0);
+
 console.log('indexes: all passed');

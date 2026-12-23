@@ -36,6 +36,7 @@ struct UpNextScreen: View {
         .background(theme.ground)
         .toolbarTitleDisplayMode(.inline)
         .undoBar(model)
+        .asksWho(model)
     }
 
     private var sorts: some View {

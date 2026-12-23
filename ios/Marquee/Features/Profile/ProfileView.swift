@@ -126,6 +126,7 @@ struct ProfileView: View {
         let later = WatchlistEnd.films(in: entries)
         if later.count >= 3 { WatchlistEndView(films: later).environment(\.marqueeTheme, .velvet) }
         VStack(alignment: .leading, spacing: 32) {
+            if PairStore.shared.isKnown { WatchingWithRow() }
             if let door = model.door {
                 NavigationLink { StatsView() } label: { StatsDoor(title: door, house: HouseNights(stats?.house)) }
                     .buttonStyle(PressableRowStyle())

@@ -15,7 +15,8 @@ struct ShowHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .frame(height: typeSize.isAccessibilitySize ? 170 : 248)
+                // Shorter with someone, so the button that logs it stays clear of the undo bar.
+                .frame(height: typeSize.isAccessibilitySize || model.shared != nil ? 170 : 248)
                 .overlay { TitleArtImage(title: .show(model.tvId), name: "", posterPath: posterPath, size: "w1280") }
                 .clipped()
                 .allowsHitTesting(false)
@@ -127,7 +128,8 @@ struct SeasonBar: View {
                         .frame(minHeight: 44)
                     }
                 } else {
-                    name
+                    // Words let a swipe through to the list underneath.
+                    name.allowsHitTesting(false)
                 }
                 if !textSize.isAccessibilitySize { Spacer() }
                 Text(count)
@@ -136,6 +138,7 @@ struct SeasonBar: View {
                     .foregroundStyle(theme.muted)
                     .contentTransition(.numericText())
                     .animation(MarqueeMotion.settle, value: count)
+                    .allowsHitTesting(false)
             }
             .padding(.top, 6)
             .padding(.bottom, 8)
@@ -143,8 +146,8 @@ struct SeasonBar: View {
         .padding(.horizontal, 20)
         .padding(.top, strip.style == .strip ? 8 : 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.ground)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+        .background { theme.ground.allowsHitTesting(false) }
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1).allowsHitTesting(false) }
     }
 
     private var name: some View {

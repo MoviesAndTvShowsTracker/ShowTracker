@@ -21,6 +21,7 @@ tmdb.getTvSeason = async () => ({ episodes: [{ episode_number: 5, runtime: 47, n
 const { errorResponse } = require('../lib/errors');
 
 const query = (result) => ({ select: () => query(result), sort: () => query(result), lean: () => query(result), then: (ok, no) => Promise.resolve(result).then(ok, no) });
+require('../models/pair').findOne = () => query(null);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 (async () => {

@@ -8,12 +8,12 @@ const { perUserModels, deleteAccountData } = require('../services/accountDeletio
 const modelsDir = path.join(__dirname, '../models');
 const declaring = fs.readdirSync(modelsDir)
   .filter((f) => f.endsWith('.js'))
-  .filter((f) => /userFrom\s*:/.test(fs.readFileSync(path.join(modelsDir, f), 'utf8')))
+  .filter((f) => /(userFrom|people)\s*:/.test(fs.readFileSync(path.join(modelsDir, f), 'utf8')))
   .map((f) => require(path.join(modelsDir, f)).modelName)
   .sort();
 const covered = perUserModels().map((m) => m.modelName).sort();
 assert.deepStrictEqual(covered, declaring);
-for (const name of ['TvRewatchSession', 'TvRewatchEpisode', 'Device', 'UserStatsCache', 'ImportJob']) {
+for (const name of ['TvRewatchSession', 'TvRewatchEpisode', 'Device', 'UserStatsCache', 'ImportJob', 'Pair']) {
   assert.ok(covered.includes(name), `${name} is deleted with the account`);
 }
 

@@ -7,9 +7,10 @@ struct SeasonEpisodes: View {
 
     var body: some View {
         if let episodes = model.episodes[model.season] {
+            let theirs = Set(model.shared?.theirs?.seen ?? [])
             LazyVStack(spacing: 0) {
                 ForEach(episodes, id: \.diaryKey) { ep in
-                    EpisodeRow(model: model, ep: ep).id(ep.diaryKey)
+                    EpisodeRow(model: model, ep: ep, theySawIt: theirs.contains(ep.diaryKey)).id(ep.diaryKey)
                 }
                 if model.season == model.lastSeason, let specials = model.specials {
                     SpecialsRow(count: specials.episodeCount) { model.choose(0) }
@@ -65,12 +66,17 @@ struct EpisodeRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: ShowModel
     let ep: TVEpisode
+    /// The person you share this show with.
+    var theySawIt = false
 
     private var key: String { ep.diaryKey }
     private var watched: Bool { model.log.watched.contains(key) }
     private var seen: Bool { watched || (model.log.plays[key] ?? 0) > 0 }
     private var name: String { ep.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Episode \(ep.episode_number)" }
     private var stars: Double { (model.log.ratings[key] ?? 0) / 2 }
+
+    /// They have and you haven't.
+    private var theySaw: Bool { !watched && theySawIt }
 
     var body: some View {
         let next = model.isNext(ep)
@@ -91,6 +97,9 @@ struct EpisodeRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if theySaw, !typeSize.isAccessibilitySize {
+                    Text("\(PairStore.shared.name)'s seen it").houseText(.caption).foregroundStyle(theme.muted).lineLimit(1).frame(maxWidth: 130, alignment: .trailing).fixedSize()
+                }
                 if stars > 0, !typeSize.isAccessibilitySize { SeatRow(rating: stars, size: 11) }
                 mark(next: next)
             }
@@ -163,6 +172,7 @@ struct EpisodeRow: View {
         if !ep.hasAired { parts.append("airs \(Self.airDate(ep.air_date))") }
         else if watched { parts.append("watched") }
         else if next { parts.append("up next") }
+        if theySaw { parts.append("\(PairStore.shared.name) has seen it") }
         if stars > 0 { parts.append(SeatScale.spoken(stars)) }
         if let note = model.log.notes[key] { parts.append("note: \(note)") }
         return parts.joined(separator: ", ")

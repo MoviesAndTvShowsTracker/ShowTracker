@@ -33,6 +33,10 @@ struct MainTabView: View {
             }
         }
         .animation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.lights, value: starter.isOpen)
+        // An invite waits until day one is out of the way.
+        .sheet(item: Binding { starter.isOpen ? nil : router.invite.map(OpenInvite.init) } set: { if $0 == nil { router.invite = nil } }) {
+            AcceptSheet(code: $0.id)
+        }
         .task {
             if UITestingFixtures.startTab == "starter" { starter.open() } else if !UITestingFixtures.isEnabled { starter.resume() }
         }
@@ -70,7 +74,9 @@ struct MainTabView: View {
         // Poster badges and long-press menus everywhere read these; keep them current.
         // Cheap when nothing changed (304 / skipped while fresh).
         .task(id: router.tab) {
+            async let pair: Void = PairStore.shared.refreshIfStale()
             await LibraryStore.shared.refresh()
+            await pair
         }
     }
 
@@ -93,3 +99,6 @@ struct MainTabView: View {
         )
     }
 }
+
+/// An invite link someone tapped, by its code.
+private struct OpenInvite: Identifiable { let id: String }
