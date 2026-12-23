@@ -495,8 +495,8 @@ enum DiaryService {
         try await APIClient.shared.get("/api/import/tvtime/status")
     }
 
-    static func uploadTVTime(fileURL: URL) async throws -> ImportStatusResponse {
-        try await APIClient.shared.upload("/api/import/tvtime", fileURL: fileURL)
+    static func uploadTVTime(fileURL: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> ImportStatusResponse {
+        try await APIClient.shared.upload("/api/import/tvtime", fileURL: fileURL, progress: progress)
     }
 }
 

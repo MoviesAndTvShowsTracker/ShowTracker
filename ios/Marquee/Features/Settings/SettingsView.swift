@@ -14,6 +14,8 @@ struct SettingsView: View {
     /// Asked twice, because it can't be undone.
     private enum DeleteStep { case first, second }
 
+    @State private var importing = false
+
     var body: some View {
         @Bindable var preferences = preferences
         ScrollView {
@@ -39,7 +41,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16)
                 }
                 SettingsGroup(title: "Your diary") {
-                    NavigationLink { TVTimeImportView() } label: { SettingsRow("Bring in TV Time", "square.and.arrow.down") }
+                    Button { importing = true } label: { SettingsRow("Bring in TV Time", "square.and.arrow.down") }
                     NavigationLink { ExportDiaryView() } label: { SettingsRow("Export everything", "square.and.arrow.up") }
                     Button {
                         preferences.clearSearchHistory()
@@ -81,6 +83,7 @@ struct SettingsView: View {
         }
         .tint(theme.seat)
         .background(theme.ground)
+        .fullScreenCover(isPresented: $importing) { ImportView() }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .onChange(of: preferences.hapticsEnabled) { if preferences.hapticsEnabled { Haptics.thud() } }

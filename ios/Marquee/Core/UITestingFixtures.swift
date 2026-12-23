@@ -32,7 +32,7 @@ enum UITestingFixtures {
 
     /// `-previewViaSearch` wraps the preview detail under a searchable nav stack
     /// so chrome inherits the same safe-area quirks as Search → movie/TV.
-    /// `-startTab=home|library|diary|search|you|stats|badges|welcome|starter` opens that screen (DEBUG screenshots).
+    /// `-startTab=home|library|diary|search|you|stats|badges|welcome|starter|import` opens that screen (DEBUG screenshots).
     /// `-emptyDiary` shows Home and You as a brand-new user sees them (DEBUG screenshots).
     static var emptyDiary: Bool {
         #if DEBUG
@@ -116,6 +116,17 @@ enum UITestingFixtures {
         TrackingRecord(tvId: "1398", status: "watching", tvTitle: "The Sopranos", nextSeason: 6, nextEpisode: 20, watchedEpisodeCount: 84, totalEpisodes: 86, airedEpisodeCount: 86),
         TrackingRecord(tvId: "1438", status: "watching", tvTitle: "The Wire", nextSeason: 1, nextEpisode: 3, watchedEpisodeCount: 2, totalEpisodes: 60, airedEpisodeCount: 60),
     ]
+
+    /// A whole import in a few seconds, for pictures. `-importStep=done` stops at the end, a number part way.
+    @MainActor static let importModel: ImportModel = {
+        let step = intArgument(prefix: "-importStep=") ?? 100
+        ResponseCache.store(true, key: "import.following")
+        let done = ImportJob.Summary(titles: 1248, minutes: 253_140, earliestYear: 2017, unmatched: ["Gone Show", "The Lost Pilot"])
+        return ImportModel(server: ImportServer(
+            status: { ImportJob(status: step >= 100 ? "completed" : "processing", errorMessage: nil, progress: .init(phase: nil, done: step, total: 100, titles: step * 12), summary: done) },
+            send: { _, _ in nil }
+        ), onDone: {})
+    }()
 
     static var starterShows: [MediaItem] {
         continueItems.compactMap { track in

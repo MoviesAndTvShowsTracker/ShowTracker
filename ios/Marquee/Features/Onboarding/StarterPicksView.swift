@@ -34,6 +34,7 @@ struct StarterPicksView: View {
     /// Found by searching, so they lead the grid.
     @State private var found: [MediaItem] = []
     @State private var failed = false
+    @State private var importing = false
     @State private var search = SearchModel()
 
     private static let request = DiscoverRequest.discover(.tv, [
@@ -54,6 +55,23 @@ struct StarterPicksView: View {
                     Text("Pick a few and Home is ready.").houseText(.body).foregroundStyle(theme.muted)
                 }
                 HouseField(prompt: "Find a show", text: $search.query)
+                if !searching {
+                    Button { importing = true } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Have your TV Time file?").houseText(.row).foregroundStyle(theme.ink)
+                                Text("Bring all your history instead").houseText(.caption).foregroundStyle(theme.muted)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: "chevron.forward").font(.footnote.weight(.bold)).foregroundStyle(theme.muted).accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .background(theme.tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .buttonStyle(PressablePosterStyle())
+                }
                 grid
             }
             .padding(.horizontal, 20)
@@ -62,6 +80,7 @@ struct StarterPicksView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .fullScreenCover(isPresented: $importing) { ImportView() }
         .task { await load() }
         .task(id: search.query) { await search.search() }
     }

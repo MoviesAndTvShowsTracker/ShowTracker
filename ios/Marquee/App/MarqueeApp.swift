@@ -26,6 +26,7 @@ struct MarqueeApp: App {
                         AppRouter.shared.reset()
                         LibraryStore.shared.reset()
                         StarterModel.shared.reset()
+                        ImportModel.shared.reset()
                     }
                 }
         }

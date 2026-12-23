@@ -521,8 +521,10 @@ struct ImportJob: Codable, Sendable, Equatable {
         let unmatched: [String]?
     }
 
+    var _id: String? = nil
     let status: String?
     let errorMessage: String?
     let progress: Progress?
     let summary: Summary?
+    var updatedAt: String? = nil
 }

@@ -6,6 +6,7 @@ struct ProfileView: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var importing = false
     @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
     @State private var colours: [String: UInt32] = [:]
     @State private var loading = true
@@ -71,8 +72,11 @@ struct ProfileView: View {
             Button("Find something to watch") { AppRouter.shared.open(.search) }
                 .buttonStyle(HousePillStyle(wide: true))
                 .padding(.top, 24)
+            Button("Have your TV Time file?") { importing = true }
+                .buttonStyle(HousePillStyle(kind: .soft, wide: true))
+                .padding(.top, 10)
                 .padding(.bottom, 14)
-            PageRow(title: "Coming from TV Time?", detail: "Bring all your history with you") { TVTimeImportView() }
+                .fullScreenCover(isPresented: $importing) { ImportView() }
         }
         if !model.fan.isEmpty { FavouriteFan(entries: model.fan) }
         if model.ribbon.count >= 5 {

@@ -71,7 +71,7 @@ actor APIClient {
         return try Self.decode(raw)
     }
 
-    func upload<T: Decodable & Sendable>(_ path: String, fileURL: URL, fieldName: String = "file", auth: Bool = true) async throws -> T {
+    func upload<T: Decodable & Sendable>(_ path: String, fileURL: URL, fieldName: String = "file", auth: Bool = true, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> T {
         let boundary = "Boundary-\(UUID().uuidString)"
         var urlRequest = try makeURLRequest(path: path, method: "POST", query: [], auth: auth)
         urlRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -85,7 +85,17 @@ actor APIClient {
         body.append(fileData)
         body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
         urlRequest.httpBody = body
-        return try Self.decode(try await perform(urlRequest))
+        return try Self.decode(try await perform(urlRequest, watching: SendProgress(progress)))
+    }
+
+    /// How much of a file has gone.
+    private final class SendProgress: NSObject, URLSessionTaskDelegate, Sendable {
+        let report: @Sendable (Double) -> Void
+        init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+            if totalBytesExpectedToSend > 0 { report(Double(totalBytesSent) / Double(totalBytesExpectedToSend)) }
+        }
     }
 
     private struct EmptyBody: Encodable, Sendable {}
@@ -157,11 +167,11 @@ actor APIClient {
         return request
     }
 
-    private func perform(_ request: URLRequest) async throws -> Raw {
+    private func perform(_ request: URLRequest, watching: SendProgress? = nil) async throws -> Raw {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await (request.httpMethod == "GET" ? session : sender).data(for: request)
+            (data, response) = try await (request.httpMethod == "GET" ? session : sender).data(for: request, delegate: watching)
         } catch {
             throw APIError.transport(error)
         }

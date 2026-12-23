@@ -9,6 +9,7 @@ struct HomeView: View {
     @State private var error: String?
     @State private var upNext = UpNextModel.live()
     private let starter = StarterModel.shared
+    private let importer = ImportModel.shared
 
     var body: some View {
         let today = Date()
@@ -34,6 +35,7 @@ struct HomeView: View {
                                 upNext.errorMessage = nil
                             }
                     }
+                    if importer.state != .idle { ImportCard() }
                     if !starter.failed.isEmpty, starter.saving == nil {
                         let lost = starter.failed.count
                         InlineErrorBanner(message: "Couldn't save \(lost == 1 ? "one of your shows" : "\(lost) of your shows").") {
@@ -41,7 +43,9 @@ struct HomeView: View {
                             Task { await load() }
                         }
                     }
-                    if HomeFeedLogic.isStarter(feed) {
+                    if HomeFeedLogic.isStarter(feed), importer.isRunning {
+                        EmptyState("Your shows are on their way.")
+                    } else if HomeFeedLogic.isStarter(feed) {
                         EmptyState("Nothing on yet. Pick what you're watching and it waits for you here.", button: "Pick your shows") { starter.open() }
                     } else {
                         sections(today)
@@ -57,6 +61,13 @@ struct HomeView: View {
         .undoBar(upNext)
         .navigationDestination(for: HomeRoute.self) { _ in UpNextScreen(model: upNext) }
         .refreshable { await load() }
+        .task(id: importer.isRunning) {
+            await importer.resume()
+            await importer.follow()
+        }
+        .onChange(of: importer.state) { _, now in
+            if case .done = now { Task { await load() } }
+        }
         .onChange(of: starter.isOpen) { _, open in
             guard !open, let picked = HomeService.cached() else { return }
             apply(picked)
