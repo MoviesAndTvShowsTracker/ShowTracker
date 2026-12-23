@@ -52,11 +52,12 @@ final class FilmPageTests: XCTestCase {
         sleep(2)
     }
 
-    /// The film was opened before, so it's on the phone; this time nothing gets through.
+    /// The film was opened before, so it's on the phone; this time the server refuses everything.
+    /// Without a signal the log would wait and send later: see OfflineLogTests.
     @MainActor
     func testAFailedSaveKeepsWhatYouWrote() throws {
         open(api: "http://localhost:5001").terminate()
-        let app = open(api: "http://localhost:9")
+        let app = open(api: "http://localhost:5001/nowhere")
         app.buttons["Watched again"].press(forDuration: 1.2)
         app.buttons["Rate and note"].tap()
         let note = app.descendants(matching: .any)["Note"].firstMatch
