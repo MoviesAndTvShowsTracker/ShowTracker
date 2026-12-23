@@ -42,6 +42,10 @@ const tests = {
     const house = build({ tracks, episodePlays: [ep(1, day, 30), ep(1, day, 30), ep(2, day, 20)], rawFilms: [film(1, day, 50), film(2, day, 140), film(3, '2025-05-02T20:00:00Z')] });
     assert.deepStrictEqual(house.names, { '2026-05-02': ['Film 2', 'Chernobyl', 'Film 1'] });
   },
+  'a week that began last year keeps its names'() {
+    const house = build({ rawFilms: [film(1, '2026-12-29T20:00:00Z'), film(2, '2026-12-20T20:00:00Z')] }, '2027-01-02T18:00:00Z');
+    assert.deepStrictEqual(house.names, { '2026-12-29': ['Film 1'] });
+  },
   'months run from the first to this one'() {
     const house = build({ rawFilms: [film(1, '2026-11-05T20:00:00Z', 100), film(2, null, 80)] });
     assert.deepStrictEqual(house.months, { start: '2026-11', mins: [100, 0] });

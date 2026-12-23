@@ -67,10 +67,12 @@ function buildHouse({ episodePlays, rawFilms, films, tracks, filmMetaMap, tvMeta
 
   const mins = [];
   const names = {};
+  // In early January this week's seats still reach into December.
+  const named = bounds.weekStart < bounds.yearStart ? bounds.weekStart : bounds.yearStart;
   for (let key = start; key <= today; key = addDaysToKey(key, 1)) {
     const day = byDay.get(key);
     mins.push(day?.mins || 0);
-    if (day && key >= bounds.yearStart) {
+    if (day && key >= named) {
       const titles = longestFirst(day).slice(0, NAMES_A_DAY).map((t) => t.title);
       if (titles.length) names[key] = titles;
     }
