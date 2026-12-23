@@ -1,4 +1,5 @@
 const UserStatsCache = require('../models/userStatsCache');
+const { dateKeyInZone } = require('./statsCalendar');
 
 const REBUILD_EVERY_MS = 60 * 1000;
 
@@ -23,7 +24,7 @@ function isStale(cached) {
 }
 
 /**
- * 'serve' (fresh) · 'serve-and-rebuild' (stale: answer now, rebuild behind, at most once a minute)
+ * 'serve' (fresh) · 'serve-and-rebuild' (stale, or built on another day: answer now, rebuild behind, at most once a minute)
  * · 'serve-stale' (stale, a rebuild started under a minute ago: answer now, flagged stale)
  * · 'build' (missing, other timezone or payload version, or a forced refresh).
  */
@@ -31,7 +32,10 @@ function statsCacheDecision({ cached, timeZone, schemaVersion, forceRefresh, now
   if (forceRefresh) return 'build';
   if (!cached?.stats) return 'build';
   if (cached.stats.timeZone !== timeZone || cached.stats.schemaVersion !== schemaVersion) return 'build';
-  if (!isStale(cached)) return 'serve';
+  // Yesterday's answer has the wrong week, streak and night, even with nothing new logged.
+  const today = cached.stats.house?.today;
+  const newDay = Boolean(today) && today !== dateKeyInZone(now, timeZone);
+  if (!isStale(cached) && !newDay) return 'serve';
   if (lastRebuildAt && now - lastRebuildAt < REBUILD_EVERY_MS) return 'serve-stale';
   return 'serve-and-rebuild';
 }

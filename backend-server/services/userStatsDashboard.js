@@ -34,7 +34,7 @@ const {
   attachEpisodePosters,
 } = require('./lobbyDiaryStats');
 const { buildStatsRanges, topRated, ratingDistribution, weekdayTotals } = require('./statsRanges');
-const { topTvIdsByEpisodes } = require('./mediaMeta');
+const { buildHouse } = require('./houseStats');
 const { getTvMetaBatch } = require('../lib/tmdb');
 
 function episodeRuntimeKey(tvId, seasonNumber, episodeNumber) {
@@ -323,7 +323,7 @@ function buildInsight({ overview, activity, year, taste, funFacts, mostWatched }
 }
 
 /** Bump when the payload shape changes so cached snapshots rebuild. */
-const STATS_SCHEMA_VERSION = 13;
+const STATS_SCHEMA_VERSION = 14;
 
 async function buildUserStatsDashboard(userId, options = {}) {
   const timeZone = resolveTimeZone(options.timeZone);
@@ -567,7 +567,7 @@ async function buildUserStatsDashboard(userId, options = {}) {
   const hotTakes = buildHotTakes(films, filmMetaMap, 6);
 
   // Cache-only read: buildTasteProfile already fetched these show metas.
-  const { map: tvMetaMap } = await getTvMetaBatch(topTvIdsByEpisodes(episodePlays), {
+  const { map: tvMetaMap } = await getTvMetaBatch(tracks.map((t) => t.tvId).concat(episodePlays.map((e) => e.tvId)), {
     maxFetches: 0,
   });
   const ranges = buildStatsRanges({
@@ -580,6 +580,7 @@ async function buildUserStatsDashboard(userId, options = {}) {
     timeZone,
     bounds,
   });
+  const house = buildHouse({ episodePlays, rawFilms, films, tracks, filmMetaMap, tvMetaMap, timeZone, bounds });
 
   return {
     schemaVersion: STATS_SCHEMA_VERSION,
@@ -601,6 +602,7 @@ async function buildUserStatsDashboard(userId, options = {}) {
     biggestNight,
     hotTakes,
     ranges,
+    house,
     activity,
     films: {
       count: films.length,
