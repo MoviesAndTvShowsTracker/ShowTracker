@@ -21,14 +21,13 @@ struct ShowHeader: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        title.lineLimit(1)
-                        Spacer(minLength: 0)
-                        corner
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        title.lineLimit(3)
+                // ViewThatFits here reports the wrong height now and then, which left a gap above the page.
+                if typeSize.isAccessibilitySize {
+                    title.lineLimit(3)
+                    corner
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        title.lineLimit(3).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         corner
                     }
                 }
