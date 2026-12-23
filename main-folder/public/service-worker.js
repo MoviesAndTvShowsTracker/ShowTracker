@@ -1,5 +1,5 @@
 /* Marquee — minimal offline shell (production PWA) */
-const CACHE = 'marquee-shell-v1';
+const CACHE = 'marquee-shell-v2';
 const PRECACHE = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (event) => {

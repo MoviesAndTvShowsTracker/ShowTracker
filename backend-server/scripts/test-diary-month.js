@@ -69,6 +69,17 @@ const tests = {
     // The clocks change in March.
     assert.strictEqual(monthRange('2026-03', 'America/New_York').to.toISOString(), '2026-04-01T04:00:00.000Z');
   },
+  'the web says where it is in the address, the app in a header': async () => {
+    const { route } = require('../routes/diary').stack.find((l) => l.route?.path === '/activity');
+    const ask = (query, headers = {}) => new Promise((done, fail) => {
+      const res = { status: () => res, json: (body) => done(body.items.map((i) => i.id)) };
+      route.stack[route.stack.length - 1].handle({ query: { month: '2026-12', ...query }, headers, user: { _id: ME } }, res, fail);
+    });
+    reset({ Watch: [film(1, '2027-01-01T04:30:00Z')] });
+    assert.deepStrictEqual(await ask({}), []);
+    assert.deepStrictEqual(await ask({ tz: 'America/New_York' }), [id(1)]);
+    assert.deepStrictEqual(await ask({}, { 'x-timezone': 'America/New_York' }), [id(1)]);
+  },
   'nonsense months are refused': () => {
     for (const bad of ['', '2026-13', '2026-00', '26-1', '2026-12-01', { $gt: '' }, undefined]) assert.strictEqual(monthRange(bad, 'UTC'), null);
   },

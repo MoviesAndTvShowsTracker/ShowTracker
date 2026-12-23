@@ -1,55 +1,39 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { LEGACY_THEME_STORAGE_KEY, THEME_STORAGE_KEY } from '../config/brand';
 
+const KEY = 'marquee-theme';
+const GROUND = { light: '#ffffff', dark: '#22080f' };
+const night = window.matchMedia('(prefers-color-scheme: dark)');
 const ThemeContext = createContext(null);
 
-function getStoredTheme() {
-  const stored =
-    localStorage.getItem(THEME_STORAGE_KEY) || localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
-  return stored === 'light' || stored === 'dark' ? stored : null;
+function stored() {
+  const choice = localStorage.getItem(KEY) || localStorage.getItem('showtracker-theme');
+  return choice === 'light' || choice === 'dark' ? choice : 'system';
 }
 
-function getSystemTheme() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function applyTheme(resolved) {
-  document.documentElement.classList.remove('light', 'dark');
-  document.documentElement.classList.add(resolved);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute(
-    'content',
-    resolved === 'dark' ? '#121110' : '#f5f2eb'
-  );
-}
-
+/** Day, Night, or whatever the computer is doing. */
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => getStoredTheme() || getSystemTheme());
+  const [choice, setChoice] = useState(stored);
+  const [system, setSystem] = useState(night.matches);
+  const theme = choice === 'system' ? (system ? 'dark' : 'light') : choice;
 
   useEffect(() => {
-    applyTheme(theme);
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  }, [theme]);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => {
-      if (!getStoredTheme()) setTheme(getSystemTheme());
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const follow = (e) => setSystem(e.matches);
+    night.addEventListener('change', follow);
+    return () => night.removeEventListener('change', follow);
   }, []);
 
-  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  useEffect(() => {
+    localStorage.setItem(KEY, choice);
+    localStorage.removeItem('showtracker-theme');
+  }, [choice]);
 
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme, isDark: theme === 'dark' }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  useEffect(() => {
+    document.documentElement.classList.remove('light', 'dark');
+    document.documentElement.classList.add(theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[theme]);
+  }, [theme]);
+
+  return <ThemeContext.Provider value={{ theme, choice, setChoice }}>{children}</ThemeContext.Provider>;
 }
 
-export function useTheme() {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error('useTheme must be used within ThemeProvider');
-  return ctx;
-}
+export const useTheme = () => useContext(ThemeContext);

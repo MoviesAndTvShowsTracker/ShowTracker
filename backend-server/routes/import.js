@@ -176,7 +176,7 @@ router.post(
       // Adds to the diary unless a client asks for `replace` by name.
       const options = {
         replace: req.body.mode === 'replace',
-        timeZone: resolveTimeZone(req.headers['x-timezone']),
+        timeZone: resolveTimeZone(req.query.tz || req.headers['x-timezone']),
       };
       setImmediate(() => processImportJob(job._id, req.user._id, dataDir, workDir, options));
     } catch (err) {
