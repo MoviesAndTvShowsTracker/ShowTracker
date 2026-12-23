@@ -92,6 +92,13 @@ targets:
     sources:
       - path: MarqueeWidgets
       - path: Marquee/Resources/Fonts
+      - path: Marquee/Core/WidgetSnapshot.swift
+      - path: Marquee/Core/WidgetSnapshotStore.swift
+      - path: Marquee/DesignSystem/Theme.swift
+      - path: Marquee/DesignSystem/HouseType.swift
+      - path: Marquee/DesignSystem/HouseMark.swift
+      - path: Marquee/DesignSystem/HouseMarkGeometry.swift
+      - path: Marquee/DesignSystem/Seats/SeatShape.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jimil.marquee.widgets

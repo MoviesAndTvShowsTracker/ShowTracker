@@ -152,6 +152,7 @@ struct HomeView: View {
             feed.films = upNext.films
             HomeService.store(feed)
             LibraryStore.shared.keep()
+            await HomeSurfaces.updateWidgets(feed)
             return
         }
         HomeService.clearCache()
@@ -163,23 +164,6 @@ struct HomeView: View {
     }
 
     private func afterLoad(_ feed: HomeFeed) async {
-        let next = feed.upNext.first?.track
-        let recap = feed.recap
-        WidgetSnapshotStore.save(
-            continueTitle: next?.tvTitle,
-            continueSubtitle: next.map { ShowProgress.from(track: $0).episodeLine },
-            continuePoster: next?.posterPath,
-            weekFilms: recap?.filmsThisWeek,
-            weekEpisodes: recap?.episodesThisWeek,
-            weekMins: recap?.totalMinsThisWeek,
-            weekStreak: recap?.streak
-        )
-        let schedule = feed.thisWeek.filter { $0.kind == "airing" }.map {
-            ScheduleEpisode(
-                tvId: $0.tvId, title: $0.title, posterPath: $0.posterPath,
-                season: $0.season, episode: $0.episode, episodeName: $0.episodeName, airDate: $0.airDate
-            )
-        }
-        await EpisodeAlertScheduler.refresh(schedule: schedule, enabled: preferences.episodeAlertsEnabled)
+        await HomeSurfaces.update(feed, alerts: preferences.episodeAlertsEnabled)
     }
 }

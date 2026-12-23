@@ -22,6 +22,8 @@ final class AppRouter {
     var libraryList: LibraryList?
     /// Diary shows Notes instead of the calendar.
     var diaryNotes = false
+    /// You opens Stats as soon as it can.
+    var stats = false
     /// Goes up by one each time a tab should scroll to its top.
     private(set) var toTop: [AppTab: Int] = [:]
 
@@ -34,6 +36,9 @@ final class AppRouter {
         case .diary: show(.diary)
         case .search: show(.search)
         case .you: show(.you)
+        case .stats:
+            stats = true
+            show(.you)
         case .show(let id): show(.library, NavigationPath([TitleRoute.show(id)]))
         case .film(let id): show(.library, NavigationPath([TitleRoute.film(id)]))
         }
@@ -54,6 +59,7 @@ final class AppRouter {
         paths = [:]
         libraryList = nil
         diaryNotes = false
+        stats = false
     }
 
     private func show(_ tab: AppTab, _ path: NavigationPath = NavigationPath()) {

@@ -21,7 +21,11 @@ struct MarqueeApp: App {
                     if let link = DeepLink(url: url) { AppRouter.shared.open(link) }
                 }
                 .task { await Outbox.shared.watchSignal() }
-                .onChange(of: phase) { if phase == .active { Task { await Outbox.shared.flush() } } }
+                .onChange(of: phase) {
+                    guard auth.isAuthenticated else { return }
+                    if phase == .active { Task { await Outbox.shared.flush() } }
+                    if phase == .background { Task { await HomeSurfaces.catchUp(alerts: preferences.episodeAlertsEnabled) } }
+                }
                 .onChange(of: auth.isAuthenticated) { _, isAuth in
                     if isAuth {
                         Task { await Outbox.shared.flush() }
@@ -31,6 +35,7 @@ struct MarqueeApp: App {
                         LibraryStore.shared.reset()
                         StarterModel.shared.reset()
                         ImportModel.shared.reset()
+                        HomeSurfaces.clear()
                     }
                 }
         }

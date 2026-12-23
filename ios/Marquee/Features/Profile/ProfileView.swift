@@ -49,6 +49,11 @@ struct ProfileView: View {
         .background(theme.ground)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showStats) { StatsView() }
+        .onChange(of: AppRouter.shared.stats, initial: true) {
+            guard AppRouter.shared.stats else { return }
+            AppRouter.shared.stats = false
+            showStats = true
+        }
         .navigationDestination(isPresented: $showBadges) { BadgesView(stats: stats) }
         .task { if stats == nil || Freshness.shared.isStale("you") { await load() } else { loading = false } }
         .task(id: entries.count) { await mixColours() }

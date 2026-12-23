@@ -15,7 +15,9 @@ struct SettingsView: View {
     private enum DeleteStep { case first, second }
 
     @State private var importing = false
+    @Environment(\.openURL) private var openURL
     @State private var unsent = 0
+    @State private var alertsBlocked = false
 
     var body: some View {
         @Bindable var preferences = preferences
@@ -91,7 +93,20 @@ struct SettingsView: View {
         .onChange(of: preferences.appearance) { Haptics.seat() }
         .onChange(of: preferences.episodeAlertsEnabled) { _, on in
             Haptics.seat()
-            if on { PushRegistration.requestAndRegister() } else { Task { await EpisodeAlertScheduler.refresh(schedule: [], enabled: false) } }
+            Task {
+                guard on else { return await EpisodeAlertScheduler.refresh([], enabled: false) }
+                guard await !PushRegistration.turnOnAlerts() else { return }
+                preferences.episodeAlertsEnabled = false
+                alertsBlocked = true
+            }
+        }
+        .alert("Alerts are off for Marquee", isPresented: $alertsBlocked) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+            }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("Allow notifications in your phone's Settings, then turn this on.")
         }
         .alert("Sign out?", isPresented: $signingOut) {
             Button(unsent > 0 ? "Sign out anyway" : "Sign out", role: unsent > 0 ? .destructive : nil) { Task { await auth.signOut() } }

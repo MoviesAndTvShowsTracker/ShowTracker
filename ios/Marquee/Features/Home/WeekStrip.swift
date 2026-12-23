@@ -82,8 +82,7 @@ struct WeekStrip: View {
                 .foregroundStyle(theme.ink)
             HStack(spacing: 10) {
                 Button("Yes") {
-                    preferences.episodeAlertsEnabled = true
-                    PushRegistration.requestAndRegister()
+                    Task { preferences.episodeAlertsEnabled = await PushRegistration.turnOnAlerts() }
                     answer()
                 }
                 .buttonStyle(HousePillStyle())

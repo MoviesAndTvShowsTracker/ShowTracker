@@ -2,7 +2,7 @@ import Foundation
 
 /// A place in the app that a widget, an alert or a link can open: `marquee://show/1396`.
 enum DeepLink: Equatable {
-    case home, library(LibraryList?), diary, search, you, show(Int), film(Int)
+    case home, library(LibraryList?), diary, search, you, stats, show(Int), film(Int)
 
     init?(url: URL) {
         guard url.scheme == "marquee" else { return nil }
@@ -13,6 +13,7 @@ enum DeepLink: Equatable {
         case "diary": self = .diary
         case "search": self = .search
         case "you": self = .you
+        case "stats": self = .stats
         case "show":
             guard let id = Self.titleID(detail) else { return nil }
             self = .show(id)
