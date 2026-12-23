@@ -37,6 +37,8 @@ const TESTS = {
   $exists: (v, want) => (v !== undefined) === want,
   $size: (v, want) => Array.isArray(v) && v.length === want,
   $elemMatch: (v, want) => list(v || []).some((x) => matches(x, want)),
+  $regex: (v, want) => typeof v === 'string' && new RegExp(want, 'i').test(v),
+  $options: () => true,
   $all: (v, want) => want.every((x) => TESTS.$eq(v, x)),
 };
 
@@ -156,4 +158,4 @@ function install() {
   };
 }
 
-module.exports = { install, rowsOf: (model) => table(model), clear: () => rows.clear() };
+module.exports = { install, rowsOf: (model) => table(model), clearAllBut: (keep) => { for (const name of [...rows.keys()]) if (!keep.includes(name)) rows.delete(name); } };

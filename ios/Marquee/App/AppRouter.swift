@@ -24,6 +24,8 @@ final class AppRouter {
     var diaryNotes = false
     /// You opens Stats as soon as it can.
     var stats = false
+    /// The code from an invite link, kept until there's a screen to answer it on.
+    var invite: String?
     /// Goes up by one each time a tab should scroll to its top.
     private(set) var toTop: [AppTab: Int] = [:]
 
@@ -39,6 +41,7 @@ final class AppRouter {
         case .stats:
             stats = true
             show(.you)
+        case .with(let code): invite = code
         case .show(let id): show(.library, NavigationPath([TitleRoute.show(id)]))
         case .film(let id): show(.library, NavigationPath([TitleRoute.film(id)]))
         }
@@ -60,6 +63,7 @@ final class AppRouter {
         libraryList = nil
         diaryNotes = false
         stats = false
+        invite = nil
     }
 
     private func show(_ tab: AppTab, _ path: NavigationPath = NavigationPath()) {
