@@ -8,6 +8,7 @@ import { candidates } from '../lib/tonight';
 import { episodeLine } from '../lib/words';
 import { Bone, Check, Empty, Failed, Loading, Poster, Segments, Stale, titleLink, To, useTitle } from '../house/parts';
 import { News } from '../house/Together';
+import Room from '../house/Room';
 import Tonight, { Still } from '../house/Tonight';
 
 /** One show on the go: open it, or tick what's next. */
@@ -56,35 +57,32 @@ export default function Home() {
   const change = (m) => { setMinutes(m); localStorage.setItem('marquee-minutes', m); };
 
   if (!feed) return <div className="page wrap">{error ? <Failed retry={reload} /> : <Loading><HomeBones /></Loading>}</div>;
+  if (isNewDiary(feed)) return <><Fresh />{sheets}</>;
   return (
     <div className="page wrap">
       <News />
-      {isNewDiary(feed) ? <Fresh /> : (
-        <>
-          <div className="home">
-            <section>
-              <div className="between">
-                <h1>What fits tonight?</h1>
-                {sharedShows(pair).length > 0 && <Segments label="Who's watching" value={both} onChange={(b) => setParams(b ? { with: '1' } : {}, { replace: true })} options={[[false, 'Just me'], [true, `With ${pair.name}`]]} />}
-              </div>
-              {error && <Stale retry={reload} />}
-              {all.length
-                ? <Tonight all={all} minutes={minutes} onMinutes={change} both={both} onLog={(c) => (c.kind === 'tv' ? logShow(c.item, both || undefined) : logFilm(c.film))} />
-                : <Empty title={both ? 'Nothing left in step tonight.' : 'Nothing ready to watch tonight.'} detail={both ? 'Once you\'re both on the same episode of something, it\'s here.' : 'Save something for a rainy night.'} to={both ? '/together' : '/search'} action={both ? 'Shows you share' : 'Find something'} />}
-            </section>
-            <section>
-              <div className="between" style={{ margin: '9px 0 8px' }}>
-                <h2 className="heading">Up next</h2>
-                {upNext.length > 6 && <To to="/up-next" className="link num">All {upNext.length}</To>}
-              </div>
-              {upNext.length
-                ? <ul>{upNext.slice(0, 6).map((item) => <UpRow key={item.track.tvId} item={item} saving={saving[`tv${item.track.tvId}`]} onLog={(i) => logShow(i)} />)}</ul>
-                : <Empty title="Nothing on the go." detail={feed.pausedCount ? 'What you\'ve paused is waiting in your library.' : undefined} to="/search?type=shows" action="Find a show" />}
-            </section>
+      <div className="home">
+        <section>
+          <div className="between">
+            <h1>What fits tonight?</h1>
+            {sharedShows(pair).length > 0 && <Segments label="Who's watching" value={both} onChange={(b) => setParams(b ? { with: '1' } : {}, { replace: true })} options={[[false, 'Just me'], [true, `With ${pair.name}`]]} />}
           </div>
-          <Week agenda={feed.thisWeek} />
-        </>
-      )}
+          {error && <Stale retry={reload} />}
+          {all.length
+            ? <Tonight all={all} minutes={minutes} onMinutes={change} both={both} onLog={(c) => (c.kind === 'tv' ? logShow(c.item, both || undefined) : logFilm(c.film))} />
+            : <Empty title={both ? 'Nothing left in step tonight.' : 'Nothing ready to watch tonight.'} detail={both ? 'Once you\'re both on the same episode of something, it\'s here.' : 'Save something for a rainy night.'} to={both ? '/together' : '/search'} action={both ? 'Shows you share' : 'Find something'} />}
+        </section>
+        <section>
+          <div className="between" style={{ margin: '9px 0 8px' }}>
+            <h2 className="heading">Up next</h2>
+            {upNext.length > 6 && <To to="/up-next" className="link num">All {upNext.length}</To>}
+          </div>
+          {upNext.length
+            ? <ul>{upNext.slice(0, 6).map((item) => <UpRow key={item.track.tvId} item={item} saving={saving[`tv${item.track.tvId}`]} onLog={(i) => logShow(i)} />)}</ul>
+            : <Empty title="Nothing on the go." detail={feed.pausedCount ? 'What you\'ve paused is waiting in your library.' : undefined} to="/search?type=shows" action="Find a show" />}
+        </section>
+      </div>
+      <Week agenda={feed.thisWeek} />
       {sheets}
     </div>
   );
@@ -115,10 +113,16 @@ function Week({ agenda }) {
 /** The first evening: nothing logged, nothing saved. */
 function Fresh() {
   return (
-    <section style={{ maxWidth: 640 }}>
-      <h1>Your seats are waiting</h1>
-      <p className="m" style={{ margin: '14px 0 26px', fontSize: 19 }}>Log something you&apos;ve seen, or start the show you&apos;re watching. What&apos;s next waits for you here.</p>
-      <div className="row" style={{ flexWrap: 'wrap' }}><To to="/search" className="pill">Find something you&apos;ve seen</To><To to="/import" className="pill soft">Bring your TV Time diary</To></div>
+    <section className="hero stage">
+      <Room />
+      <div className="notice">
+        <h1 style={{ fontSize: 'clamp(34px, 4vw, 46px)' }}>Your seats are waiting</h1>
+        <p className="m" style={{ margin: '12px 0 22px' }}>Log something you&apos;ve seen, or start the show you&apos;re watching. What&apos;s next waits for you here.</p>
+        <div className="stack">
+          <To to="/search" className="pill">Find something you&apos;ve seen</To>
+          <To to="/import" className="pill soft">Bring your TV Time diary</To>
+        </div>
+      </div>
     </section>
   );
 }

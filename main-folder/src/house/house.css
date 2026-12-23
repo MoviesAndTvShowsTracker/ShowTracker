@@ -490,5 +490,8 @@ button.svc[aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--seat); }
   .few.six { grid-template-columns: repeat(3, 1fr); }
   .notice { bottom: 120px; }
 }
-.centred { justify-items: center; text-align: center; padding-top: 130px; }
+.centred { justify-items: center; align-content: start; text-align: center; padding-top: 130px; }
 @media (max-width: 760px) { .centred { padding-top: 60px; } }
+textarea.box { margin-top: 10px; }
+.tonight > .card:only-child { grid-column: 1 / -1; }
+.tonight > .card:only-child .art { aspect-ratio: 2.1; }

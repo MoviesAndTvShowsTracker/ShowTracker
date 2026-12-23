@@ -39,7 +39,7 @@ export default function You() {
 
   const name = [profile?.firstName ?? user.firstName, profile?.lastName].filter(Boolean).join(' ');
   const since = stats?.house?.months?.start?.slice(0, 4), empty = library && !library.length;
-  const words = headline(stats, empty);
+  const words = headline(stats, empty), seen = countIn(items, 'watched') + countIn(items, 'watching') + countIn(items, 'paused');
   if (!stats && error) return <div className="page wrap"><Failed retry={reload} /><Line to="/settings" title="Settings" /></div>;
   return (
     <>
@@ -80,7 +80,7 @@ export default function You() {
           <div>
             <With />
             <Line to="/diary?view=notes" title="Notes" detail="Everything you've written" />
-            <Line to="/library?list=watched" title="Everything you've watched" detail={library ? plural(countIn(items, 'watched') + countIn(items, 'watching') + countIn(items, 'paused'), 'title') : undefined} />
+            <Line to="/library?list=watched" title="Everything you've watched" detail={seen > 0 ? plural(seen, 'title') : undefined} />
             <Line to="/settings" title="Settings" detail="Look, account, import and export" />
           </div>
         </div>

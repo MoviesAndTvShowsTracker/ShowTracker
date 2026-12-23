@@ -97,7 +97,7 @@ Liquid Glass is used only on chrome (tab bar, toolbars, sheets). Posters and con
 ┌──────────────┐   ┌──────────────┐
 │  iOS app     │   │  Web app     │
 │  SwiftUI     │   │  React 18    │
-│  + widgets   │   │  + Tailwind  │
+│  + widgets   │   │              │
 └──────┬───────┘   └──────┬───────┘
        │   JWT over HTTPS │
        └────────┬─────────┘
@@ -114,7 +114,7 @@ Liquid Glass is used only on chrome (tab bar, toolbars, sheets). Posters and con
 | Folder | What it is |
 |---|---|
 | [`ios/`](ios) | Native SwiftUI app for iOS 26, using `@Observable`, async/await, a widget extension and UI tests. The project is generated with XcodeGen. |
-| [`main-folder/`](main-folder) | React 18 web client (Create React App + Tailwind), deployed on Vercel. |
+| [`main-folder/`](main-folder) | React 18 web client (Create React App), deployed on Vercel. |
 | [`backend-server/`](backend-server) | Express + Mongoose API with JWT auth, deployed on Render. Holds all diary, stats and import logic. |
 
 All TMDB calls go through the API, which rate-limits them and caches results in memory and in MongoDB. API keys never ship inside a client.
