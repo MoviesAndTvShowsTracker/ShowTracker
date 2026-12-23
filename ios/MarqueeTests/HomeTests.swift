@@ -19,24 +19,150 @@ final class HomeTests: XCTestCase {
                         tvTitle: nil, tvPosterImage: nil, nextSeason: 1, nextEpisode: 6)
     }
 
+    /// The same show, one episode on.
+    private func advance(_ t: TrackingRecord) -> TrackingRecord {
+        let n = t.nextEpisode ?? 1
+        return EpisodeMarker.advanced(t, watched: EpisodePointer(season: 1, episode: n), next: EpisodePointer(season: 1, episode: n + 1))
+    }
+
+    func testSecondTapOnTheNextEpisodeIsKept() async throws {
+        var saved: [Int] = []
+        let model = UpNextModel(
+            items: [item("1")],
+            mark: { track in
+                try await Task.sleep(for: .milliseconds(60))
+                saved.append(track.nextEpisode ?? 0)
+                return .init(body: self.body(track.tvId), updated: self.advance(track))
+            },
+            undo: { _ in },
+            preview: { UpNextItem(track: self.advance($0.track)) }
+        )
+        let first = Task { await model.mark(model.items[0]) }
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(model.items[0].track.nextEpisode, 6)
+        await model.mark(model.items[0])
+        XCTAssertEqual(model.items[0].track.nextEpisode, 7)
+        await first.value
+        XCTAssertEqual(saved, [5, 6])
+        XCTAssertEqual(model.items[0].track.nextEpisode, 7)
+    }
+
+    func testASecondSaveFailingKeepsTheFirst() async throws {
+        var calls = 0
+        let model = UpNextModel(
+            items: [item("1")],
+            mark: { track in
+                calls += 1
+                try await Task.sleep(for: .milliseconds(60))
+                if calls == 2 { throw APIError.empty }
+                return .init(body: self.body(track.tvId), updated: self.advance(track))
+            },
+            undo: { _ in },
+            preview: { UpNextItem(track: self.advance($0.track)) }
+        )
+        let first = Task { await model.mark(model.items[0]) }
+        try await Task.sleep(for: .milliseconds(20))
+        await model.mark(model.items[0])
+        await first.value
+        XCTAssertEqual(model.items[0].track.nextEpisode, 6)
+        XCTAssertNotNil(model.errorMessage)
+    }
+
+    func testUndoTakesBackOnlyTheLastLog() async {
+        var undone: [String] = []
+        let model = UpNextModel(
+            items: [item("1"), item("2")],
+            mark: { .init(body: self.body($0.tvId), updated: self.advance($0)) },
+            undo: { undone.append($0.tvId) }
+        )
+        await model.mark(model.items[0])
+        await model.mark(model.items[1])
+        await model.undoLast()
+        await model.undoLast()
+        XCTAssertEqual(undone, ["2"])
+        XCTAssertEqual(model.items.map(\.track.nextEpisode), [6, 5])
+    }
+
+    func testOneLoggedSomewhereElseHasNoUndo() async {
+        var undone = 0
+        let model = UpNextModel(
+            items: [item("1")],
+            mark: { .init(body: self.body($0.tvId), updated: self.advance($0), added: false) },
+            undo: { _ in undone += 1 }
+        )
+        await model.mark(model.items[0])
+        XCTAssertEqual(model.toast?.canUndo, false)
+        XCTAssertEqual(model.toast?.title, "Show 1, S1 E5 was already in your diary")
+        await model.undoLast()
+        XCTAssertEqual(undone, 0)
+        XCTAssertEqual(model.items[0].track.nextEpisode, 6)
+    }
+
+    func testALogNeverWaitsForTheEpisodeList() {
+        let track = item("1").track
+        let next = EpisodePointer(season: 1, episode: 5, name: "Five")
+        let body = EpisodeMarker.body(track: track, next: next, season: nil)
+        XCTAssertEqual([body.seasonNumber, body.episodeNumber], [1, 5])
+        XCTAssertNil(body.nextEpisode, "the server says what's next")
+        XCTAssertFalse(body.clientId.isEmpty)
+    }
+
+    func testLoggingTonightsPickMovesTheSameShowInUpNext() async {
+        let model = UpNextModel(
+            items: [UpNextItem(track: item("1").track, nextAirDate: nil, nextRuntime: 50)],
+            mark: { .init(body: self.body($0.tvId), updated: self.advance($0)) },
+            undo: { _ in }
+        )
+        let pick = TonightPicker.candidates(feed: HomeFeed(upNext: model.items), today: today, calendar: cal)[0]
+        await model.log(pick)
+        XCTAssertEqual(model.items[0].track.nextEpisode, 6)
+    }
+
+    func testLoggingAFilmTakesItOffTheListAndUndoPutsItBack() async {
+        let film = FavoriteMovieDoc(movieId: "7", movieTitle: "Heat", moviePost: nil, moviePosterImage: nil, movieImage: nil, runtime: 170)
+        var calls: [String] = []
+        var log = ""
+        let model = UpNextModel(
+            films: [film],
+            mark: { _ in throw APIError.empty },
+            undo: { _ in },
+            logFilm: { calls.append("log \($0.movieId)"); log = $1 },
+            undoFilm: { calls.append("undo \($0.movieId)"); XCTAssertEqual($1, log, "that very log, not the newest") }
+        )
+        await model.log(TonightPicker.candidates(feed: HomeFeed(films: model.films), today: today, calendar: cal)[0])
+        XCTAssertEqual(model.films.count, 0)
+        XCTAssertEqual(model.toast?.title, "Logged Heat")
+        await model.undoLast()
+        XCTAssertEqual(model.films.map(\.movieId), ["7"])
+        XCTAssertEqual(calls, ["log 7", "undo 7"])
+    }
+
+    func testUpNextSorts() {
+        func show(_ id: String, _ watched: Int, of total: Int?) -> UpNextItem {
+            UpNextItem(track: TrackingRecord(tvId: id, status: "watching", nextSeason: 1, nextEpisode: 5, watchedEpisodeCount: watched, totalEpisodes: total))
+        }
+        let list = [show("half", 5, of: 10), show("unknown", 3, of: nil), show("nearly", 9, of: 10), show("new", 1, of: 10), show("half2", 10, of: 20)]
+        XCTAssertEqual(UpNextSort.recent.apply(list).map(\.id), list.map(\.id))
+        XCTAssertEqual(UpNextSort.nearlyDone.apply(list).map(\.id), ["nearly", "half", "half2", "new", "unknown"])
+        XCTAssertEqual(UpNextSort.justStarted.apply(list).map(\.id), ["new", "half", "half2", "nearly", "unknown"])
+        XCTAssertEqual(UpNextSort.recent.apply([]).count, 0)
+    }
+
+    func testTwoHundredShowsStayQuick() {
+        let many = (0..<200).map { UpNextItem(track: TrackingRecord(tvId: "\($0)", status: "watching", nextSeason: 1, nextEpisode: 5, watchedEpisodeCount: $0, totalEpisodes: 200), nextRuntime: 20 + $0 % 60) }
+        let start = Date()
+        let all = TonightPicker.candidates(feed: HomeFeed(upNext: many), today: today, calendar: cal)
+        for minutes in stride(from: 30, through: 180, by: 5) { _ = TonightPicker.result(minutes: minutes, from: all) }
+        XCTAssertEqual(all.count, 200)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.5)
+    }
+
     func testTrailing() {
         XCTAssertEqual(HomeFeedLogic.trailing(for: item("1"), today: today, calendar: cal), .mark)
         XCTAssertEqual(HomeFeedLogic.trailing(for: item("1", air: "2026-11-24"), today: today, calendar: cal), .mark)
         XCTAssertEqual(HomeFeedLogic.trailing(for: item("1", air: "2026-11-25"), today: today, calendar: cal), .airs("Tomorrow"))
         XCTAssertEqual(HomeFeedLogic.trailing(for: item("1", air: "2026-11-27"), today: today, calendar: cal), .airs("In 3 days"))
         XCTAssertEqual(HomeFeedLogic.trailing(for: item("1", status: "rewatching"), today: today, calendar: cal), .chevron)
-    }
-
-    func testAgendaRows() {
-        func ep(_ id: Int, _ day: String, _ kind: String = "airing") -> AgendaEpisode {
-            AgendaEpisode(tvId: id, title: "T", posterPath: nil, season: 1, episode: id, episodeName: nil, airDate: day, kind: kind)
-        }
-        let rows = HomeFeedLogic.agendaRows(
-            [ep(1, "2026-11-26"), ep(2, "2026-11-24"), ep(3, "2026-11-24"), ep(4, "2026-12-05"), ep(5, "2026-12-10", "returning"), ep(6, "2026-11-20")],
-            today: today, calendar: cal
-        )
-        XCTAssertEqual(rows.map(\.episode.tvId), [2, 3, 1, 5])
-        XCTAssertEqual(rows.map(\.dayLabel), ["Tonight", nil, "Thu 26", "Dec 10"])
     }
 
     func testSecondMarkWhileInFlightIsIgnoredAndUndoRestores() async {
@@ -57,7 +183,6 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(calls, 1)
         XCTAssertEqual(model.items.map(\.id), ["1", "3"])
         XCTAssertEqual(model.toast?.title, "Finished Show 2.")
-        XCTAssertEqual(model.toast?.finished, true)
 
         await model.undoLast()
         XCTAssertEqual(undone, ["2"])
@@ -75,7 +200,7 @@ final class HomeTests: XCTestCase {
                 throw APIError.empty
             },
             undo: { _ in },
-            preview: { EpisodeMarker.advanced($0, watched: EpisodePointer(season: 1, episode: 5), next: EpisodePointer(season: 1, episode: 6)) }
+            preview: { UpNextItem(track: self.advance($0.track)) }
         )
         await model.mark(model.items[0])
         XCTAssertEqual(seenDuringMark, 6)
@@ -103,7 +228,6 @@ final class HomeTests: XCTestCase {
         let progress = ShowProgress.from(track: track)
         XCTAssertFalse(progress.isComplete)
         XCTAssertEqual(progress.next, EpisodePointer(season: 2, episode: 5))
-        XCTAssertEqual(HomeFeedLogic.progressCaption(progress), "14 of 20")
         let item = UpNextItem(track: track, nextAirDate: "2026-11-29")
         XCTAssertEqual(HomeFeedLogic.trailing(for: item, today: today, calendar: cal), .airs("In 5 days"))
         let far = UpNextItem(track: track, nextAirDate: "2026-12-10")

@@ -1,102 +1,90 @@
-# Marquee iOS — Design System
+# Marquee for iPhone: the House
 
-**Direction:** Lobby Light  
-**Product:** Personal film & TV watch diary  
-**Platform:** Native SwiftUI, **iOS 26** minimum (Liquid Glass on system chrome — no older deployment target)
+The short, working version.
+Native SwiftUI, iOS 26 and later. The web app has its own look.
 
-## Brand triad (locked)
+**The idea:** a small cinema with velvet seats. Your seats light up as you watch. By day the lights are up; at night they are down.
 
-| Role | Name | Hex | Use |
-|------|------|-----|-----|
-| Ground | Salt Grey | `#E5E5DE` | Light canvas, soft surfaces behind glass |
-| Ink | Deep Olive | `#3D3B2E` | Primary text, icons, dark chrome |
-| Accent | Hibiscus Pink | `#FF4F8B` | CTAs, mark/rate only |
-| Leaf | Olive Leaf | `#5C6B4A` | Dark-mode olive / progress / completed |
+## Colour (`MarqueeTheme`)
 
-Deep Olive must be **visible** as brand green (chips, hero panels, kickers, avatars) — not only body text. Web layout is inspiration; prefer native iOS patterns when better.
+| Token | Day | Night | Use |
+|---|---|---|---|
+| `ground` | `#FFFFFF` | `#22080F` | Screen background |
+| `soft` | `#F7EFF0` | `#3B1320` | Controls, grouped rows |
+| `line` | `#F0E5E7` | `#451A28` | Hairlines only |
+| `ink` | `#24141A` | `#FFEEE7` | Text |
+| `muted` | `#66525A` | `#D3AAA9` | Secondary text |
+| `fill` / `onFill` | `#6B1230` / `#FFFFFF` | `#FFB8A0` / `#3D0A1B` | Main button, selected control |
+| `seat` | `#D8412F` | `#FF5C43` | Lit seats, progress, the dial. **Shapes only, never text** |
+| `seatOff` | `#F5DFDC` | `#54202E` | Unlit seats, empty progress |
+| `tint` | `#FFE3D9` | `#571527` | One highlighted card per screen |
 
-## Derived tokens
+**Rooms.** You opens on `.stage(scheme)`: apricot by day, velvet by night. The top of Stats, the end of the watchlist and
+the last line of Stats use `.velvet` at any hour. A room is a whole section, edge to edge, with its own ink. Never a card.
 
-### Light
+First-day screens use `RoomColours`: apricot by day, velvet by night. No second accent, decorative gradients, glows or tinted posters.
 
-| Token | Value |
-|-------|--------|
-| `surface` | `#E5E5DE` |
-| `surfaceElevated` | `#F3F3EE` |
-| `ink` | `#3D3B2E` |
-| `inkMuted` | Deep Olive @ 55% |
-| `accent` | `#FF4F8B` |
-| `onAccent` | `#FFFFFF` |
+## Type (`.houseText(role)`, Figtree)
 
-### Dark
+`display` 46, `title` 32, `heading` 23, `section` 19, `row` 17, `body` 17, `caption` 15, `small` 13. Nothing smaller.
+Every role follows the phone's text size and Bold Text. At accessibility sizes, rows stack instead of cutting words off.
+Dates in words use `.house`, not `.dateTime`, so they agree with the rest on any phone's calendar.
+Numbers that change in place use `.monospacedDigit()`. System fonts are for SF Symbols only.
 
-| Token | Value |
-|-------|--------|
-| `surface` | `#1C1B16` |
-| `surfaceElevated` | `#2A281F` |
-| `ink` | `#E5E5DE` |
-| `inkMuted` | Salt Grey @ 55% |
-| `accent` | `#FF4F8B` |
-| `onAccent` | `#FFFFFF` |
+## Shape
 
-## Design language (the three surfaces)
+- Side margins 20. Steps 4, 8, 12, 16, 24, 32. Sections 32 apart. Text columns stop at 620.
+- Corners: posters 7, 10 or 14; cards 26; sheets 34; controls are full pills. Touch targets at least 44 × 44.
+- Shadows only on things that float: tab bar, undo bar, menus.
+- **Glass on chrome only:** tab bar, floating buttons, menus, sheet backgrounds. Never on posters, rows or whole screens.
 
-| Surface | What lives there | Token |
-|---------|------------------|-------|
-| **Olive panel** | *Your* numbers — screen time, this week, stats hero | `OlivePanel` (Deep Olive light / `olivePanelDark` dark), Salt Grey text |
-| **Salt canvas + cards** | The catalogue and everything browsable | `surface`, `surfaceElevated`, `GlassCard` |
-| **Hibiscus** | What to tap or look at — CTAs, mark/rate, progress, the one highlighted bar | `accent` for fills, `accentInk` for pink text/icons on light |
+## Motion (`MarqueeMotion`)
 
-Never: pink section labels, pink as a plain data series, a kicker that repeats its title.
+| Token | For |
+|---|---|
+| `press` | Touch-down |
+| `seat` | A seat lights, a check lands. The only one that bounces |
+| `settle` | Sheets, image swaps, bars, menus |
+| `glide` | Library tiles changing places |
+| `lights` | Light spreading across the auditorium |
+| `reduced` | What movement becomes under Reduce Motion |
 
-## Contrast (measured, WCAG AA)
+The new state is saved and tappable before the animation starts. Everything can be interrupted. Nothing loops, and nothing
+moves that the person didn't cause, except launch and the import.
 
-- `inkMuted` light = Deep Olive @ 75% → 4.6:1 on Salt Grey (55% was 2.8:1).
-- Hibiscus `#FF4F8B` as text on Salt Grey is 2.5:1 → use `accentInk` `#B8205A` (4.9:1). Bright hibiscus is for fills.
-- White on hibiscus buttons is 3.1:1 → button labels stay semibold/bold.
+**Things you push.** `Glide` holds one moving number: it follows the finger, keeps the speed you let go with, and can be
+caught mid-flight. The favourites and their colour ribbon use it. `SidewaysPan` is the only sideways drag:
+it waits until the finger has clearly gone sideways, so the page still scrolls. Don't write another.
 
-## Typography
+## Pictures made of numbers
 
-- UI: **SF Pro** (system) only — no Rounded
-- Uppercase labels: `.tracking(MarqueeType.labelTracking)`; big figures use `@ScaledMetric` so they follow Dynamic Type
-- Brand wordmark: logo asset moments only — no decorative display fonts in chrome
+- One seat is one night or one month. Brighter means longer. The same seats move when you sort them; they never fade out and back.
+- The heading says the finding ("40 hours ahead of last year"), the picture proves it, and touching it changes the heading.
+- Draw many seats in one `Canvas`, never as hundreds of views. Give VoiceOver one adjustable element.
+- A section with too little behind it isn't shown. A day over 18 hours or 30 logs is an import: it counts in totals, never as a record.
 
-## Materials (Liquid Glass)
+## Touch (`Haptics`)
 
-- Glass on **chrome only**: tab bar, toolbars, sheets, search field, FABs
-- Never glass on poster tiles, list rows, or full-screen backgrounds
-- `.regular` over Salt Grey content; `.clear` over rich media heroes (dim if needed)
-- Group nearby custom glass in `GlassEffectContainer`
+`tick` a step, `seat` a pick or a list, `thud` something enters the diary, `ripple` a season finished, `fullHouse` an import
+finished, `error` a failure. On the same frame as the change.
 
-## Motion
+## States
 
-- Micro-interactions: 100–250ms, interruptible springs
-- Shared morph only for mark / rate / continue
-- Respect Reduce Motion
+- **First load:** `SkeletonBlock` in the shape of what's coming. **Later loads:** the saved copy at once, refreshed quietly.
+- **Slow server:** `SlowServerLine`. **Old copy:** `StaleLine`. **Nothing to show:** `EmptyState` with one way forward.
+- **Couldn't load:** `ErrorStateView`, or `InlineErrorBanner` when there's something to keep on screen.
+- **No signal:** logs, favourites, watchlist and ratings go to `Outbox` and are sent later. Say so once.
 
-## Anti-slop
+## Words
 
-- No Butter Yellow, Acid Citron, Haze Lavender, purple/indigo gradients
-- No second accent; hibiscus is actions only (not pink borders on cards)
-- No glow stacks, emoji decoration, or dashboard stat strips in the first viewport
-- Prefer system `TabView`, `ToolbarItem`, `sheet`, `searchable`
+Short, warm, plain. Sentence case. No exclamation marks, no capital-letter labels, no facts strung together with dots.
+"Paused. Find it in Library.", not "Status updated".
 
-## Signature moment
+## Never ship
 
-Continue Watching rail — next-episode CTA with hibiscus + confident mark spring; everything else Salt/Olive quiet.
+- A greeting headline, a wall of number tiles, a card inside a card
+- A seat used as an ornament
+- Popcorn, clapperboards, film reels, film grain, confetti
+- Raw `AsyncImage`: use `CachedAsyncImage`
 
-## Logo
-
-**Mark:** Theater-facade **M** (two pillars + peak, like a marquee canopy) with **three hibiscus marquee bulbs**. Salt ground, olive stroke. Not a film strip, clapper, or play button.
-
-Assets in `ios/Brand/` (SVG mark, dark, lockup) + AppIcon / `MarqueeMark` in Assets. SwiftUI: `BrandMark`.
-
-## Screen map
-
-| Tab | Screens |
-|-----|---------|
-| Home | Dashboard, continue, week recap, watchlist rails |
-| Films | Landing → Movie detail |
-| TV | Landing → Show detail → episodes → Continue → Library |
-| Search | Multi / film / TV |
-| You | Profile, lists, stats, settings |
+**Last check on each screen:** hide the logo. If it could belong to another tracker, it isn't finished.

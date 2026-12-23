@@ -1,9 +1,16 @@
 import Foundation
 
-struct EpisodePointer: Hashable {
+struct EpisodePointer: Hashable, Codable, Sendable {
     let season: Int
     let episode: Int
     var name: String?
+
+    /// "S1 E5, Forks"
+    var line: String {
+        let code = "S\(season) E\(episode)"
+        guard let name, !name.isEmpty else { return code }
+        return "\(code), \(name)"
+    }
 }
 
 struct ShowProgress {
@@ -23,10 +30,10 @@ struct ShowProgress {
     var episodeLine: String {
         if isComplete { return "Finished" }
         if let next {
-            return "Season \(next.season) · Episode \(next.episode)"
+            return "Season \(next.season), episode \(next.episode)"
         }
         if let last {
-            return "Season \(last.season) · Episode \(last.episode) watched"
+            return "Season \(last.season), episode \(last.episode) watched"
         }
         return "In progress"
     }
@@ -84,36 +91,6 @@ struct ShowProgress {
         )
     }
 
-    /// First unwatched episode in an ordered season list, used on the show page.
-    static func nextInSeason(
-        track: TrackingRecord?,
-        season: Int,
-        episodes: [TVEpisode],
-        watchedKeys: Set<String>,
-        catalogTotal: Int? = nil
-    ) -> ShowProgress {
-        let count = track?.status == "rewatching"
-            ? watchedKeys.count
-            : max(track?.watchedEpisodeCount ?? 0, watchedKeys.count)
-        var progress = from(track: track, catalogTotal: catalogTotal, watchedCount: count)
-        if let existing = progress.next,
-           let match = episodes.first(where: { ($0.season_number ?? season) == existing.season && $0.episode_number == existing.episode }) {
-            progress.next?.name = match.name
-            return progress
-        }
-        if progress.next == nil, !progress.isComplete,
-           let ep = episodes.first(where: { ep in
-               let s = ep.season_number ?? season
-               return !watchedKeys.contains("\(s)-\(ep.episode_number)")
-           }) {
-            progress.next = EpisodePointer(
-                season: ep.season_number ?? season,
-                episode: ep.episode_number,
-                name: ep.name
-            )
-        }
-        return progress
-    }
 }
 
 private func positive(_ value: Int?) -> Int? {

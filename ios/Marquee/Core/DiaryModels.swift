@@ -22,7 +22,7 @@ struct RateMovieBody: Encodable, Sendable{
 
 struct RateTVBody: Encodable, Sendable{
     let tvId: String
-    let rating: Double
+    let rating: Double?
 }
 
 struct FavoritedResponse: Decodable, Sendable{
@@ -73,6 +73,8 @@ struct FavoriteMovieDoc: Codable, Identifiable, Sendable{
     let moviePost: String?
     let moviePosterImage: String?
     let movieImage: String?
+    /// Minutes, once the server knows.
+    var runtime: Int? = nil
 
     var posterPath: String? { moviePost ?? moviePosterImage ?? movieImage }
 }
@@ -150,6 +152,11 @@ struct MarkEpisodeBody: Encodable, Sendable{
     var note: String? = nil
     /// Stars (0.5–5); the server stores them doubled.
     var rating: Double? = nil
+    /// This phone's own id for the log, so its undo only ever takes back this one.
+    var clientId = UUID().uuidString.lowercased()
+
+    /// The same words for marking and unmarking, so one can cancel the other.
+    var subject: String { "episodes:\(tvId):\(seasonNumber)-\(episodeNumber)" }
 }
 
 struct BatchEpisodesBody: Encodable, Sendable{
@@ -163,6 +170,10 @@ struct BatchEpisodesBody: Encodable, Sendable{
     var nextSeason: Int? = nil
     var nextEpisode: Int? = nil
     var nextEpisodeName: String? = nil
+    /// Watched before Marquee, on a day nobody remembers.
+    var undated: Bool? = nil
+
+    var subject: String { "episodes:\(tvId):" + episodes.map { "\($0.seasonNumber)-\($0.episodeNumber)" }.joined(separator: ",") }
 }
 
 struct EpisodeRef: Encodable, Sendable{
@@ -219,6 +230,8 @@ struct TrackingStopBody: Encodable, Sendable{
 struct TrackingShowResponse: Decodable, Sendable{
     let success: Bool?
     let tracking: TrackingRecord?
+    /// False when it was in the diary already.
+    var added: Bool? = nil
 }
 
 struct TrackingStartResponse: Decodable, Sendable {
@@ -244,6 +257,7 @@ struct TrackingRecord: Codable, Identifiable, Sendable{
     let airedEpisodeCount: Int?
     let timesCompleted: Int?
     let activeRewatchSessionId: String?
+    var nextEpisodeRuntime: Int? = nil
 
     init(
         tvId: String,
@@ -381,23 +395,12 @@ struct RewatchMutationResponse: Decodable, Sendable {
     let removedRewatch: Bool?
 }
 
-struct ContinueResponse: Decodable, Sendable{
+struct LibraryTabResponse: Decodable, Sendable{
     let success: Bool?
     let tracks: [TrackingRecord]?
 }
 
-struct LibraryCounts: Decodable, Sendable{
-    let watching: Int?
-    let paused: Int?
-    let completed: Int?
-}
-
-struct LibrarySummaryResponse: Decodable, Sendable{
-    let success: Bool?
-    let counts: LibraryCounts?
-}
-
-struct LibraryTabResponse: Decodable, Sendable{
+struct ContinueResponse: Decodable, Sendable{
     let success: Bool?
     let tracks: [TrackingRecord]?
 }

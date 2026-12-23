@@ -19,7 +19,7 @@ final class EpisodeRatingsSummaryTests: XCTestCase {
         XCTAssertEqual(best.map(\.key), ["1-2", "2-1", "1-3"])
         XCTAssertEqual(best.first?.stars, 5)
         XCTAssertEqual(best.first?.name, "Cat's in the Bag")
-        XCTAssertEqual(best.first?.label, "S1 · E2")
+        XCTAssertEqual(best.first?.label, "S1 E2")
     }
 
     func testOnlyShownWithEnoughRatings() {

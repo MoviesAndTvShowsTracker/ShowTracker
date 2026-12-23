@@ -1,293 +1,152 @@
 import SwiftUI
 
+/// Someone who makes films and shows, and how much of their work you've seen.
 struct PersonView: View {
     @Environment(\.marqueeTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+    @Environment(\.dynamicTypeSize) private var typeSize
     let personId: Int
 
     @State private var person: PersonDetail?
-    @State private var segment: PersonFilmographySegment = .knownFor
-    @State private var segments: [PersonFilmographySegment] = []
-    @State private var loading = true
     @State private var error: String?
-    @State private var watchedMovieIds: Set<Int> = []
-    @State private var watchedMovieCounts: [Int: Int] = [:]
-    @State private var watchlistMovieIds: Set<Int> = []
-    @State private var watchedTVIds: Set<Int> = []
-    @State private var watchlistTVIds: Set<Int> = []
+    @State private var work: PersonCreditsProcessor.Work?
+    @State private var showing = Self.page
+    private static let page = 30
 
-    private var credits: PersonCombinedCredits? { person?.combined_credits }
-
-    private var gridItems: [PersonCredit] {
-        guard let person else { return [] }
-        return PersonCreditsProcessor.credits(for: segment, person: person, credits: credits)
-    }
-
-    private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12),
-    ]
+    private var store: LibraryStore { .shared }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                if loading && person == nil {
-                    personSkeleton
-                } else if let error, person == nil {
-                    ErrorStateView(message: error) {
-                        Task { await load() }
-                    }
-                    .padding(.top, 24)
-                } else if let person {
-                    header(person)
-
-                    if segments.count > 1 {
-                        Picker("Credits", selection: $segment) {
-                            ForEach(segments) { item in
-                                Text(item.label).tag(item)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.horizontal, 20)
-                        .animation(reduceMotion ? nil : MarqueeMotion.micro, value: segment)
-                    } else if let only = segments.first {
-                        Text(only.label)
-                            .font(.caption.weight(.bold))
-                            .tracking(MarqueeType.labelTracking)
-                            .textCase(.uppercase)
-                            .foregroundStyle(theme.olive)
-                            .padding(.horizontal, 20)
-                    }
-
-                    if gridItems.isEmpty {
-                        Text(emptyCopy)
-                            .font(.subheadline)
-                            .foregroundStyle(theme.inkMuted)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 14) {
-                            ForEach(gridItems, id: \.stableId) { credit in
-                                MediaNavLink(id: credit.id, kind: credit.kind) {
-                                    PersonCreditTile(
-                                        credit: credit,
-                                        diary: diaryMark(for: credit),
-                                        showRole: segment != .knownFor
-                                    )
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                        .animation(reduceMotion ? nil : MarqueeMotion.micro, value: segment)
-                    }
-                }
+        PicturePage(title: person?.displayName ?? " ", height: 372, refresh: load) {
+            CachedAsyncImage(url: AppConfig.posterURL(path: person?.profile_path, size: "h632"))
+                .frame(maxHeight: .infinity, alignment: .top)
+        } content: {
+            if let person {
+                about(person)
+                if let work, !work.credits.isEmpty { filmography(work) }
+            } else if let error {
+                ErrorStateView(message: error) { Task { await load() } }.padding(.horizontal, -20)
+            } else {
+                skeleton
             }
-            .padding(.vertical, 16)
-            .padding(.bottom, 28)
         }
-        .marqueeCanvas()
-        .navigationTitle(person?.displayName ?? "")
-        .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("personView")
         .task { await load() }
+        // What you've seen can change while this page is open underneath a film.
+        .onChange(of: store.filmPlays.count) { sort() }
+        .onChange(of: store.showsSeen) { sort() }
     }
 
-    private var emptyCopy: String {
-        switch segment {
-        case .knownFor: return "No standout credits yet."
-        case .acting: return "No acting credits."
-        case .directing: return "No directing credits."
+    // MARK: - Parts
+
+    @ViewBuilder
+    private func about(_ person: PersonDetail) -> some View {
+        Text(person.displayName)
+            .houseText(.title)
+            .foregroundStyle(theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+        let line = PersonCreditsProcessor.about(role: person.roleLabel, born: person.birthday, died: person.deathday, place: person.place_of_birth)
+        if !line.isEmpty {
+            Text(line).houseText(.body).foregroundStyle(theme.muted).padding(.top, 2)
+        }
+        if let work, store.isLoaded, work.total > 0 { count(work).padding(.top, 16) }
+        if let story = person.biography?.trimmingCharacters(in: .whitespacesAndNewlines), !story.isEmpty {
+            ReadMore(text: story, lines: 3).padding(.top, 16)
         }
     }
 
-    private func header(_ person: PersonDetail) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 16) {
-                CachedAsyncImage(url: AppConfig.posterURL(path: person.profile_path, size: "w185"))
-                    .frame(width: 96, height: 96)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(theme.border, lineWidth: 1)
-                    )
-
-                VStack(alignment: .leading, spacing: 6) {
-                    // Nav title already carries the name; keep body focus on role + lifespan.
-                    if !person.metaLine.isEmpty {
-                        Text(person.metaLine)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(theme.ink)
-                    }
-                    if let place = person.place_of_birth, !place.isEmpty {
-                        Text(place)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(theme.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
-            }
-
-            if let bio = person.biography?.trimmingCharacters(in: .whitespacesAndNewlines), !bio.isEmpty {
-                ExpandableText(text: bio, lineLimit: 3)
-            }
+    private func count(_ work: PersonCreditsProcessor.Work) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            Text("\(work.seen) of \(work.total)")
+                .houseText(.heading)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .fixedSize()
+            Text(PersonCreditsProcessor.line(seen: work.seen, total: work.total)).houseText(.caption)
         }
+        .foregroundStyle(theme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(theme.tint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PersonCreditsProcessor.line(seen: work.seen, total: work.total))
     }
 
-    private var personSkeleton: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 16) {
-                SkeletonBlock(height: 96, width: 96, radius: 18)
-                VStack(alignment: .leading, spacing: 8) {
-                    SkeletonBlock(height: 22, width: 160)
-                    SkeletonBlock(height: 14, width: 100)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 20)
-            SkeletonBlock(height: 32, radius: 8)
-                .padding(.horizontal, 20)
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(0..<9, id: \.self) { _ in
-                    SkeletonBlock(height: 170, radius: 12)
+    private func filmography(_ work: PersonCreditsProcessor.Work) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 3)
+        return VStack(spacing: 20) {
+            LazyVGrid(columns: columns, spacing: 18) {
+                ForEach(work.credits.prefix(showing), id: \.stableId) { credit in
+                    MediaNavLink(id: credit.id, kind: credit.kind) { CreditTile(credit: credit) }
+                        .posterActions(
+                            LibraryEntry(kind: credit.kind == .movie ? .movie : .tv, id: credit.id, title: credit.displayTitle, posterPath: credit.poster_path),
+                            released: !FilmPageLogic.isUnreleased(credit.release_date, today: .now, calendar: .house)
+                        )
                 }
             }
-            .padding(.horizontal, 20)
+            if work.credits.count > showing {
+                Button("Show \(min(60, work.credits.count - showing)) more") { showing += 60 }
+                    .buttonStyle(HousePillStyle(kind: .soft))
+            }
+        }
+        .padding(.top, 20)
+    }
+
+    private var skeleton: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SkeletonBlock(height: 32, width: 210, radius: 8)
+            SkeletonBlock(height: 16, width: 260, radius: 6)
+            SkeletonBlock(height: 60, radius: 24)
+            HStack(spacing: 12) { ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 172, radius: 12) } }
+            SlowServerLine()
         }
     }
 
-    private func diaryMark(for credit: PersonCredit) -> DiaryStatusMark? {
-        switch credit.kind {
-        case .movie:
-            if watchedMovieIds.contains(credit.id) {
-                return .watched(times: watchedMovieCounts[credit.id] ?? 1)
-            }
-            if watchlistMovieIds.contains(credit.id) { return .watchlist }
-        case .tv:
-            if watchedTVIds.contains(credit.id) { return .watched(times: 1) }
-            if watchlistTVIds.contains(credit.id) { return .watchlist }
-        }
-        return nil
-    }
+    // MARK: - Loading
 
     private func load() async {
-        error = nil
-        loading = true
-        async let personTask = TMDBService.person(id: personId)
-        async let diaryTask: Void = loadDiaryMarks()
-
+        async let diary: Void = store.refresh()
         do {
-            let loaded = try await personTask
-            _ = await diaryTask
-            person = loaded
-            let available = PersonCreditsProcessor.availableSegments(
-                person: loaded,
-                credits: loaded.combined_credits
-            )
-            segments = available
-            if !available.contains(segment) {
-                segment = available.first ?? .knownFor
-            }
-            loading = false
+            person = try await TMDBService.person(id: personId)
+            error = nil
         } catch {
-            if person == nil {
-                self.error = error.localizedDescription
-            }
-            loading = false
+            if person == nil, !Task.isCancelled { self.error = error.localizedDescription }
         }
+        await diary
+        sort()
     }
 
-    private func loadDiaryMarks() async {
-        async let films = DiaryService.watchedMovies()
-        async let filmList = DiaryService.movieWatchlist()
-        async let shows = DiaryService.watchedTV()
-        async let showList = DiaryService.tvWatchlist()
-
-        if let watched = try? await films {
-            watchedMovieIds = Set(watched.compactMap { Int($0.movieId) })
-            watchedMovieCounts = Dictionary(uniqueKeysWithValues: watched.compactMap { doc in
-                guard let id = Int(doc.movieId) else { return nil }
-                return (id, max(1, doc.watchCount ?? 1))
-            })
-        }
-        if let list = try? await filmList {
-            watchlistMovieIds = Set(list.compactMap { Int($0.movieId) })
-        }
-        if let watched = try? await shows {
-            watchedTVIds = Set(watched.compactMap { Int($0.tvId) })
-        }
-        if let list = try? await showList {
-            watchlistTVIds = Set(list.compactMap { Int($0.tvId) })
-        }
+    private func sort() {
+        guard let person else { return }
+        work = PersonCreditsProcessor.work(
+            cast: person.combined_credits?.cast ?? [], crew: person.combined_credits?.crew ?? [], department: person.known_for_department,
+            films: Set(store.filmPlays.keys), shows: store.showsSeen, today: Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        )
     }
 }
 
-private struct PersonCreditTile: View {
+private struct CreditTile: View {
     @Environment(\.marqueeTheme) private var theme
     let credit: PersonCredit
-    var diary: DiaryStatusMark? = nil
-    var showRole: Bool = true
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Color.clear
-                .aspectRatio(2 / 3, contentMode: .fit)
-                .overlay {
-                    CachedAsyncImage(url: AppConfig.posterURL(path: credit.poster_path))
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    if let diary {
-                        DiaryStatusBadge(mark: diary, compact: true)
-                            .padding(6)
-                    }
-                }
-                .overlay(alignment: .bottomLeading) {
-                    Text(credit.kind == .movie ? "Film" : "TV")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(.black.opacity(0.55), in: Capsule())
-                        .padding(6)
-                }
-
-            Text(credit.displayTitle)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(theme.ink)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-
-            HStack(spacing: 4) {
-                if let year = credit.year {
-                    Text(year)
-                        .font(.caption2)
-                        .foregroundStyle(theme.inkMuted)
-                }
-                if showRole {
-                    if let character = credit.character, !character.isEmpty, credit.job == nil || segmentLooksLikeActing {
-                        Text("· \(character)")
-                            .font(.caption2)
-                            .foregroundStyle(theme.inkMuted)
-                            .lineLimit(1)
-                    } else if let job = credit.job, !job.isEmpty {
-                        Text("· \(job)")
-                            .font(.caption2)
-                            .foregroundStyle(theme.inkMuted)
-                            .lineLimit(1)
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
+    private var role: String? {
+        let role = credit.character?.isEmpty == false ? credit.character : credit.job
+        return role?.replacingOccurrences(of: " (voice)", with: "")
     }
 
-    private var segmentLooksLikeActing: Bool {
-        credit.character != nil && (credit.job == nil || credit.job?.isEmpty == true)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Color.clear
+                .aspectRatio(2 / 3, contentMode: .fit)
+                .overlay { CachedAsyncImage(url: AppConfig.posterURL(path: credit.poster_path), title: credit.displayTitle) }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .seenSeat(credit.id, kind: credit.kind)
+                .padding(.bottom, 5)
+            Text(credit.displayTitle).houseText(.caption).fontWeight(.semibold).foregroundStyle(theme.ink).lineLimit(2)
+            Text(role ?? credit.year ?? " ").houseText(.small).fontWeight(.regular).foregroundStyle(theme.muted).lineLimit(1)
+        }
+        .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
     }
 }

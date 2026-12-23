@@ -22,4 +22,23 @@ final class FilmPlayTests: XCTestCase {
         XCTAssertNil(plays[1].noteText, "empty notes read as none")
         XCTAssertTrue(plays[1].isRewatch == true)
     }
+
+    func testSeenTitle() {
+        XCTAssertNil(FilmPageLogic.seenTitle(0))
+        XCTAssertEqual(FilmPageLogic.seenTitle(1), "You've seen it once")
+        XCTAssertEqual(FilmPageLogic.seenTitle(2), "You've seen it twice")
+        XCTAssertEqual(FilmPageLogic.seenTitle(3), "You've seen it three times")
+        XCTAssertEqual(FilmPageLogic.seenTitle(9), "You've seen it nine times")
+        XCTAssertEqual(FilmPageLogic.seenTitle(12), "You've seen it 12 times")
+    }
+
+    func testAnUnreleasedFilmCantBeWatchedYet() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let today = cal.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 9))!
+        XCTAssertTrue(FilmPageLogic.isUnreleased("2026-12-23", today: today, calendar: cal))
+        XCTAssertFalse(FilmPageLogic.isUnreleased("2026-12-22", today: today, calendar: cal))
+        XCTAssertFalse(FilmPageLogic.isUnreleased(nil, today: today, calendar: cal), "no date: don't block logging it")
+        XCTAssertFalse(FilmPageLogic.isUnreleased("", today: today, calendar: cal))
+    }
 }

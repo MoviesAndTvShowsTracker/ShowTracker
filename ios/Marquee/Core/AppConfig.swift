@@ -35,8 +35,6 @@ enum AppConfig {
         return googleWebClientID
     }
 
-    static var googleClientID: String { googleIOSClientID }
-
     static var googleURLScheme: String {
         if let reversed = googleServiceInfo["REVERSED_CLIENT_ID"], !reversed.isEmpty {
             return reversed
@@ -50,7 +48,6 @@ enum AppConfig {
     static var termsURL: URL { apiBaseURL.appending(path: "terms.html") }
     static var tmdbAttributionURL: URL { URL(string: "https://www.themoviedb.org/")! }
     static var feedbackEmail: URL { URL(string: "mailto:jprajapati2014@gmail.com?subject=Marquee%20Feedback")! }
-    static var appStoreURL: URL { URL(string: "https://apps.apple.com/app/id0000000000")! }
 
     static let tmdbImageBase = URL(string: "https://image.tmdb.org/t/p/")!
 

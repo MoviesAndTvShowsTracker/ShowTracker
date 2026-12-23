@@ -7,13 +7,12 @@ enum PushRegistration {
     private static let tokenKey = "marquee.apns.token"
 
     /// Explicit opt-in (e.g. Settings). Avoid calling from Home onAppear.
-    static func requestAndRegister() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
-            guard granted else { return }
-            DispatchQueue.main.async {
-                UIApplication.shared.registerForRemoteNotifications()
-            }
-        }
+    /// False when iOS won't allow alerts: that can only be changed in the phone's Settings.
+    static func turnOnAlerts() async -> Bool {
+        guard (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])) == true else { return false }
+        UIApplication.shared.registerForRemoteNotifications()
+        await EpisodeAlertScheduler.refresh(HomeService.cached()?.thisWeek ?? [], enabled: true)
+        return true
     }
 
     static func syncIfAuthorized() {

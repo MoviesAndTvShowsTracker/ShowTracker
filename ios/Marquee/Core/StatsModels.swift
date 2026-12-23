@@ -49,6 +49,53 @@ struct DashboardStats: Codable, Sendable{
     var ranges: StatsRanges? = nil
     var tv: StatsTVBlock? = nil
     var weekday: [StatsWeekdayBucket]? = nil
+    /// One true line about how you watch.
+    var tasteHeadline: String? = nil
+    var house: StatsHouse? = nil
+}
+
+/// What You and Stats draw: a seat for every night, other years, genres by year, everyone's scores.
+struct StatsHouse: Codable, Sendable {
+    /// Minutes one after another from `start`: a day ("2025-01-01") or a month ("2017-03").
+    struct Run: Codable, Sendable {
+        let start: String?
+        let mins: [Int]?
+    }
+
+    let today: String?
+    /// Last year and this one, up to today.
+    let days: Run?
+    /// What you watched, by day, this year.
+    let names: [String: [String]]?
+    let months: Run?
+    let then: [StatsOtherYear]?
+    let genres: [StatsGenreYear]?
+    /// Out of 10, by library key, for what you rated.
+    let everyone: [String: Double]?
+}
+
+extension DashboardStats {
+    /// False while the server is still working out the new day. An older server doesn't say, so its answer is taken as it is.
+    func isToday(_ now: Date = .now, _ calendar: Calendar = .house) -> Bool {
+        guard let day = house?.today else { return true }
+        return day == HomeFeedLogic.key(now, calendar)
+    }
+}
+
+struct StatsOtherYear: Codable, Sendable {
+    let date: String?
+    let kind: String?
+    let id: String?
+    let title: String?
+    let poster: String?
+    let episodes: Int?
+    let mins: Int?
+}
+
+struct StatsGenreYear: Codable, Sendable {
+    let year: Int?
+    let mins: Int?
+    let by: [String: Int]?
 }
 
 struct StatsTVBlock: Codable, Sendable {
@@ -103,7 +150,7 @@ enum StatsRangeKey: String, CaseIterable, Identifiable, Sendable {
         case .week: "Week"
         case .month: "Month"
         case .year: "Year"
-        case .all: "All"
+        case .all: "All time"
         }
     }
 
@@ -503,8 +550,26 @@ struct ImportStatusResponse: Codable, Sendable{
     let job: ImportJob?
 }
 
-struct ImportJob: Codable, Sendable{
+struct ImportJob: Codable, Sendable, Equatable {
+    /// Counted across the whole import.
+    struct Progress: Codable, Sendable, Equatable {
+        let phase: String?
+        let done: Int?
+        let total: Int?
+        let titles: Int?
+    }
+
+    struct Summary: Codable, Sendable, Equatable {
+        let titles: Int
+        let minutes: Int
+        let earliestYear: Int?
+        let unmatched: [String]?
+    }
+
+    var _id: String? = nil
     let status: String?
-    let message: String?
-    let report: String?
+    let errorMessage: String?
+    let progress: Progress?
+    let summary: Summary?
+    var updatedAt: String? = nil
 }

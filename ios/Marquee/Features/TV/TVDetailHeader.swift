@@ -1,236 +1,163 @@
 import SwiftUI
 
-/// The block under the hero: where you are with the show, and the one thing to do next.
-extension TVDetailView {
-    static func episodeRowID(_ key: String) -> String { "ep-\(key)" }
-    static let paneSwitcherID = "tv-pane-switcher"
+enum ShowPane: Hashable { case episodes, about }
 
-    var headerState: TVHeaderState {
-        TVShowPageLogic.headerState(
-            status: tracking?.status,
-            showRating: showRating,
-            seasons: (detail?.seasons ?? []).map(\.season_number),
-            firstAirDate: detail?.first_air_date,
-            showStatus: detail?.status,
-            today: Date()
-        )
-    }
+/// Picture, name and your rating, how far you are, and the Episodes and About switch.
+struct ShowHeader: View {
+    @Environment(\.marqueeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let model: ShowModel
+    let name: String
+    let posterPath: String?
+    let state: TVHeaderState
+    @Binding var pane: ShowPane
 
-    func header(_ detail: TVDetail) -> some View {
-        let state = headerState
-        return VStack(alignment: .leading, spacing: 12) {
-            if let tracking {
-                statusCard(detail, tracking: tracking, state: state)
-            }
-            HStack(spacing: 10) {
-                primaryAction(detail, state: state)
-                iconActions(detail, state: state)
-            }
-            .disabled(busy)
-        }
-        .animation(reduceMotion ? nil : MarqueeMotion.standard, value: state)
-    }
-
-    // MARK: Status
-
-    @ViewBuilder
-    private func statusCard(_ detail: TVDetail, tracking: TrackingRecord, state: TVHeaderState) -> some View {
-        let progress = showProgress(detail: detail, tracking: tracking)
-        GlassCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(statusLabel(tracking, state: state))
-                    .font(.caption.weight(.bold))
-                    .tracking(MarqueeType.labelTracking)
-                    .textCase(.uppercase)
-                    .foregroundStyle(theme.olive)
-
-                if case .finished = state {
-                    finishedSummary(progress)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(height: typeSize.isAccessibilitySize ? 170 : 248)
+                .overlay { TitleArtImage(title: .show(model.tvId), name: "", posterPath: posterPath, size: "w1280") }
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                // ViewThatFits here reports the wrong height now and then, which left a gap above the page.
+                if typeSize.isAccessibilitySize {
+                    title.lineLimit(3)
+                    corner
                 } else {
-                    Text(episodeTitle(progress.next, fallback: progress.episodeLine))
-                        .font(.headline)
-                        .foregroundStyle(theme.ink)
-                        .lineLimit(2)
-                    HStack(spacing: 10) {
-                        ProgressTrack(progress: progress.fraction, completed: false)
-                        if progress.total > 0 {
-                            Text("\(progress.watched) of \(progress.total) · \(progress.percent)%")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(theme.inkMuted)
-                                .monospacedDigit()
-                                .fixedSize()
-                        }
-                    }
-                    if state == .rewatching {
-                        Text("Original history kept.")
-                            .font(.caption)
-                            .foregroundStyle(theme.inkMuted)
+                    HStack(alignment: .top, spacing: 12) {
+                        title.lineLimit(3).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        corner
                     }
                 }
+                Text(line)
+                    .houseText(.body)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.muted)
+                    .contentTransition(.numericText())
+                    .animation(MarqueeMotion.settle, value: line)
+                    .allowsHitTesting(false)
+                HouseSegments(selection: $pane, options: [(.episodes, "Episodes"), (.about, "About")])
+                    .padding(.top, 10)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
         }
-        .accessibilityElement(children: .combine)
     }
 
+    private var title: some View {
+        Text(name)
+            .houseText(.title)
+            .foregroundStyle(theme.ink)
+            .allowsHitTesting(false)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Your rating once you've started. Before that, a way to save it for later.
     @ViewBuilder
-    private func finishedSummary(_ progress: ShowProgress) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(rewatchPlayTotal > 0
-                 ? "\(progress.caption) · \(rewatchPlayTotal) rewatch play\(rewatchPlayTotal == 1 ? "" : "s")"
-                 : progress.caption)
-                .font(.subheadline)
-                .foregroundStyle(theme.inkMuted)
-            if showRating > 0 {
-                Button { showRatingSheet = true } label: {
-                    StarRatingView(rating: $showRating, editable: false, size: .body)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Your rating, \(showRating.formatted()) stars. Edit")
-            }
-        }
-    }
-
-    private func statusLabel(_ tracking: TrackingRecord, state: TVHeaderState) -> String {
-        switch state {
-        case .rewatching: return "Rewatch #\(rewatchSession?.sessionNumber ?? 1)"
-        case .paused: return tracking.status == "dropped" ? "Stopped" : "Paused"
-        case .finished:
-            let times = tracking.timesCompleted ?? 1
-            return times > 1 ? "Finished ×\(times)" : "Finished"
-        default: return "Up next"
-        }
-    }
-
-    private func episodeTitle(_ pointer: EpisodePointer?, fallback: String) -> String {
-        guard let pointer else { return fallback }
-        let code = "S\(pointer.season) · E\(pointer.episode)"
-        if let name = pointer.name, !name.isEmpty { return "\(code)  \(name)" }
-        return code
-    }
-
-    // MARK: Actions
-
-    @ViewBuilder
-    private func primaryAction(_ detail: TVDetail, state: TVHeaderState) -> some View {
-        switch state {
-        case .notStarted(let season):
-            Button {
-                Task { await startWatching(season: season) }
-            } label: {
-                Text("Start with S\(season) · E1")
-            }
-            .buttonStyle(PrimaryButtonStyle())
-        case .premieres(let label):
-            Text(label)
-                .font(.headline)
-                .foregroundStyle(theme.inkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        case .watching, .rewatching:
-            NavigationLink {
-                TVContinueView(tvId: tvId, seed: tracking)
-            } label: {
-                Text(state == .rewatching ? "Continue rewatch" : "Continue")
-            }
-            .buttonStyle(PrimaryButtonStyle())
-        case .paused:
-            Button("Resume") { Task { await resume() } }
-                .buttonStyle(PrimaryButtonStyle())
-        case .finished(let rated):
-            if rated {
-                Spacer(minLength: 0)
-            } else {
-                Button("Rate the show") { showRatingSheet = true }
-                    .buttonStyle(PrimaryButtonStyle())
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func iconActions(_ detail: TVDetail, state: TVHeaderState) -> some View {
-        HeaderIconButton(
-            systemImage: favorited ? "heart.fill" : "heart",
-            label: favorited ? "Favorited" : "Favorite",
-            active: favorited
-        ) { Task { await toggleFavorite(detail) } }
-
+    private var corner: some View {
         switch state {
         case .notStarted, .premieres:
-            HeaderIconButton(
-                systemImage: watchlisted ? "bookmark.fill" : "bookmark",
-                label: watchlisted ? "On watchlist" : "Add to watchlist",
-                active: watchlisted
-            ) { Task { await toggleWatchlist(detail) } }
-        default:
-            Menu {
-                if state != .finished(rated: false) {
-                    Button(showRating > 0 ? "Change rating" : "Rate show", systemImage: "star") {
-                        showRatingSheet = true
-                    }
-                }
-                if state == .watching {
-                    Button("Pause", systemImage: "pause.circle") { Task { await pause() } }
-                }
-                if case .finished = state {
-                    Button("Start rewatch", systemImage: "arrow.clockwise") { showStartRewatchConfirm = true }
-                }
-                if state == .rewatching {
-                    Button("Cancel rewatch", systemImage: "xmark.circle", role: .destructive) {
-                        showCancelRewatchConfirm = true
-                    }
-                }
-            } label: {
-                HeaderIconLabel(systemImage: "ellipsis", active: false)
+            let saved = model.log.onWatchlist
+            Button { Task { await model.watchlist(!saved) } } label: {
+                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(saved ? theme.seat : theme.ink)
+                    .frame(width: 44, height: 44)
+                    .background(theme.soft, in: Circle())
+                    .contentTransition(.symbolEffect(.replace))
             }
-            .accessibilityLabel("More actions")
+            .buttonStyle(PressablePosterStyle())
+            .disabled(model.detail == nil)
+            .accessibilityLabel(saved ? "On your watchlist" : "Add to watchlist")
+        default:
+            Button { model.sheet = .rateShow } label: {
+                SeatRow(rating: model.log.rating, size: 17)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressablePosterStyle())
+            .accessibilityLabel(model.log.rating > 0 ? "Your rating, \(SeatScale.spoken(model.log.rating))" : "Rate this show")
+            .accessibilityHint("Opens the rating sheet")
         }
     }
 
-    /// Opens Episodes on the first episode and points at it; marking stays the user's tap.
-    func startWatching(season: Int) async {
-        Haptics.light()
-        if selectedSeason != season || episodes.isEmpty {
-            selectedSeason = season
-            await loadSeason()
-        }
-        withAnimation(reduceMotion ? nil : MarqueeMotion.micro) { pane = .episodes }
-        // Let the list exist before asking the scroll view to find the row.
-        await Task.yield()
-        let key = "\(season)-1"
-        flashEpisodeKey = key
-        // E1 is the first row: land on the tabs so the season row stays in view above it.
-        scrollTarget = Self.paneSwitcherID
+    private var line: String {
+        guard let detail = model.detail else { return " " }
+        let facts = TVShowPageLogic.factsLine(
+            seasons: detail.number_of_seasons, first: detail.first_air_date, last: detail.last_air_date,
+            ended: ["Ended", "Canceled"].contains(detail.status ?? "")
+        )
+        if case .premieres(let label) = state { return label }
+        if pane == .about, !facts.isEmpty { return facts }
+        return TVShowPageLogic.progressLine(
+            state: state, watched: model.watchedCount, total: model.total, rewatch: model.log.rewatchNumber ?? 1,
+            timesCompleted: model.log.tracking?.timesCompleted ?? 1, dropped: model.log.tracking?.status == "dropped", facts: facts
+        )
     }
 }
 
-private struct HeaderIconLabel: View {
+/// The strip, and which season you're looking at. Stays put while the picture folds away.
+struct SeasonBar: View {
     @Environment(\.marqueeTheme) private var theme
-    let systemImage: String
-    let active: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+    let model: ShowModel
 
     var body: some View {
-        Image(systemName: systemImage)
-            .font(.body.weight(.semibold))
-            .foregroundStyle(active ? theme.accentInk : theme.olive)
-            .frame(width: 50, height: 50)
-            .background(theme.oliveSoft, in: Circle())
-            .contentShape(Circle())
-    }
-}
-
-private struct HeaderIconButton: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let systemImage: String
-    let label: String
-    let active: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HeaderIconLabel(systemImage: systemImage, active: active)
-                .contentTransition(.symbolEffect(.replace))
+        let strip = model.strip
+        VStack(alignment: .leading, spacing: 0) {
+            if strip.style == .strip {
+                SeasonStrip(model: strip, selected: Binding { model.season } set: { model.choose($0) }, finished: model.finished)
+                    .dynamicTypeSize(.large)
+            }
+            // Side by side while they fit, one above the other when the text is large.
+            let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            row {
+                if strip.style == .menu {
+                    Menu {
+                        Picker("Season", selection: Binding { model.season } set: { model.choose($0) }) {
+                            ForEach(strip.bars, id: \.season) { Text("Season \($0.season)").tag($0.season) }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            name
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(theme.muted)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                } else {
+                    name
+                }
+                if !textSize.isAccessibilitySize { Spacer() }
+                Text(count)
+                    .houseText(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.muted)
+                    .contentTransition(.numericText())
+                    .animation(MarqueeMotion.settle, value: count)
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 8)
         }
-        .buttonStyle(PressablePosterStyle())
-        .accessibilityLabel(label)
-        .sensoryFeedback(.selection, trigger: active)
+        .padding(.horizontal, 20)
+        .padding(.top, strip.style == .strip ? 8 : 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.ground)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+    }
+
+    private var name: some View {
+        Text(seasonName).houseText(.section).foregroundStyle(theme.ink).lineLimit(1)
+    }
+
+    private var seasonName: String {
+        if model.season == 0 { return "Specials" }
+        return model.detail?.seasons?.first { $0.season_number == model.season }?.name ?? "Season \(model.season)"
+    }
+
+    private var count: String {
+        let total = model.seasons.first { $0.number == model.season }?.episodeCount ?? 0
+        return total > 0 ? "\(min(model.watched(in: model.season), total)) of \(total)" : ""
     }
 }

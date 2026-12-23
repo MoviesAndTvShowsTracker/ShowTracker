@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the show page's header offers: one primary action per state.
+/// Where you are with a show.
 enum TVHeaderState: Equatable {
     case notStarted(season: Int)
     case premieres(label: String)
@@ -19,7 +19,7 @@ enum TVShowPageLogic {
         firstAirDate: String?,
         showStatus: String?,
         today: Date,
-        calendar: Calendar = .current
+        calendar: Calendar = .house
     ) -> TVHeaderState {
         switch status {
         case nil:
@@ -39,14 +39,74 @@ enum TVShowPageLogic {
         seasons.filter { $0 > 0 }.min() ?? 1
     }
 
-    static func seasonCountLine(watched: Int, aired: Int, total: Int) -> String {
-        let line = "\(watched) of \(aired) watched"
-        return total > aired ? "\(line) · \(total - aired) to air" : line
+    static func actions(
+        state: TVHeaderState, season: Int, seasonCount: Int, seasonDone: Bool = false, isFavourite: Bool, onWatchlist: Bool
+    ) -> [ShowAction] {
+        let markSeason: ShowAction = seasonDone ? .unmarkSeason(season) : .markSeason(season)
+        let marks = seasonCount > 1 ? [markSeason, .markShow] : [markSeason]
+        let favourite = ShowAction.favourite(!isFavourite)
+        // Something you're in the middle of can come off the watchlist, but there's no point adding it.
+        let off: [ShowAction] = onWatchlist ? [.watchlist(false)] : []
+        switch state {
+        case .notStarted: return marks + [favourite, .watchlist(!onWatchlist), .share]
+        case .premieres: return [favourite, .watchlist(!onWatchlist), .share]
+        case .watching: return marks + [.pause, favourite] + off + [.share]
+        case .rewatching: return [markSeason, .cancelRewatch, favourite] + off + [.share]
+        case .paused: return [.resume] + marks + [favourite] + off + [.share]
+        case .finished: return [.startRewatch, markSeason, favourite, .watchlist(!onWatchlist), .share]
+        }
     }
 
-    /// On a one-season show, "whole show" is the same as "season", so it isn't offered.
-    static func offersWholeShow(seasonCount: Int, canMarkWholeShow: Bool) -> Bool {
-        seasonCount > 1 && canMarkWholeShow
+    /// The one line under the title: how far you are.
+    static func progressLine(
+        state: TVHeaderState, watched: Int, total: Int, rewatch: Int, timesCompleted: Int, dropped: Bool, facts: String
+    ) -> String {
+        let far = total > 0 ? "\(watched) of \(total) episodes" : "\(watched) episodes"
+        switch state {
+        case .notStarted: return facts
+        case .premieres(let label): return label
+        case .watching: return "\(far) watched"
+        case .paused: return "\(dropped ? "Stopped" : "Paused"), \(far) watched"
+        case .rewatching: return "Rewatch \(rewatch), \(far)"
+        case .finished:
+            let all = "All \(max(watched, total)) episodes watched"
+            return timesCompleted > 1 ? "\(all), \(timesCompleted) times" : all
+        }
+    }
+
+    /// "5 seasons, 2008 to 2013"
+    static func factsLine(seasons: Int?, first: String?, last: String?, ended: Bool) -> String {
+        let from = first.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil }
+        let to = last.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil }
+        let years: String? = from.map { ended ? (to == nil || to == $0 ? $0 : "\($0) to \(to!)") : "since \($0)" }
+        let count = seasons.map { "\($0) season\($0 == 1 ? "" : "s")" }
+        return [count, years].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    enum Tap: Equatable {
+        case log([TVEpisode])
+        /// Already watched: open its log.
+        case open
+        /// Already ticked in this rewatch: untick it.
+        case takeBack
+        case notYet
+        /// Some earlier season didn't load, so we can't say what "up to here" covers.
+        case unknown
+    }
+
+    /// What tapping an episode does. `catalog` is nil when an earlier season is missing.
+    static func tap(_ ep: TVEpisode, next: EpisodePointer?, catalog: [TVEpisode]?, watched: Set<String>, rewatching: Bool) -> Tap {
+        if watched.contains(ep.diaryKey) { return rewatching ? .takeBack : .open }
+        guard ep.hasAired else { return .notYet }
+        guard isAhead(ep, of: next) else { return .log([ep]) }
+        guard let catalog else { return .unknown }
+        return .log(EpisodeOrder.upTo(season: ep.season_number ?? 0, episode: ep.episode_number, catalog: catalog, watched: watched))
+    }
+
+    /// Specials are never "ahead": they aren't part of the run.
+    static func isAhead(_ ep: TVEpisode, of next: EpisodePointer?) -> Bool {
+        guard let next, let season = ep.season_number, season > 0 else { return false }
+        return (season, ep.episode_number) > (next.season, next.episode)
     }
 
     private static func premiereLabel(firstAirDate: String?, showStatus: String?, today: Date, calendar: Calendar) -> String? {

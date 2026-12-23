@@ -78,6 +78,19 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.count, 1)
     }
 
+    func testAnAnswerForSomeoneWhoSignedOutIsDropped() async throws {
+        StubURLProtocol.handler = { _ in (200, Data(#"{"success":true}"#.utf8), 0.1) }
+        let api = client()
+        api.use(userId: "ann")
+        let load = Task { let _: SuccessMessage = try await api.get("/api/home") }
+        try await Task.sleep(for: .milliseconds(30))
+        api.use(userId: "bob")
+        do { try await load.value; XCTFail("that was Ann's Home") } catch is CancellationError {}
+        api.use(userId: "bob")
+        let mine: SuccessMessage = try await api.get("/api/home")
+        XCTAssertEqual(mine.success, true)
+    }
+
     func testClearingCachedResponsesEmptiesTheHTTPCache() async throws {
         let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0)
         let config = URLSessionConfiguration.ephemeral
@@ -125,5 +138,31 @@ final class APIClientTests: XCTestCase {
             XCTFail("should throw")
         } catch {}
         XCTAssertEqual(StubURLProtocol.count, 1)
+    }
+
+    /// With no way through, a page says so in seconds instead of blaming a slow server.
+    func testAReadWithNoWayThroughFailsQuickly() async {
+        UserDefaults.standard.set("http://localhost:9", forKey: "apiBaseURL")
+        defer { UserDefaults.standard.removeObject(forKey: "apiBaseURL") }
+        let start = Date()
+        do {
+            let _: [String: String] = try await APIClient.shared.get("/api/tmdb/offline-test", auth: false)
+            XCTFail("nothing is listening")
+        } catch {}
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
+
+    /// Reads can wait for a signal. A save must say so at once, or your note sits in limbo.
+    func testASaveWithNoConnectionFailsStraightAway() async {
+        let old = UserDefaults.standard.string(forKey: "apiBaseURL")
+        UserDefaults.standard.set("http://127.0.0.1:9", forKey: "apiBaseURL")
+        defer { UserDefaults.standard.set(old, forKey: "apiBaseURL") }
+        let client = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(limit: 300))
+        let start = Date()
+        do {
+            let _: SuccessMessage = try await client.post("/api/watch/addToWatch", body: ["movieId": "1"])
+            XCTFail("nothing is listening there")
+        } catch {}
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 }

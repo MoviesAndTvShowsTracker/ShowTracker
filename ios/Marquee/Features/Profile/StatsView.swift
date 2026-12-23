@@ -1,362 +1,156 @@
 import SwiftUI
 
-/// All-time diary stats. One "Lately" card carries the week/month/year view;
-/// everything else is the whole diary: screen time, TV, films, habits, badges.
+/// Your nights as seats, then what they say about you.
 struct StatsView: View {
-    @Environment(AuthStore.self) private var auth
     @Environment(\.marqueeTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var stats: DashboardStats? = DiaryService.cachedDashboardStats()
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.scenePhase) private var phase
+    @State private var stats: DashboardStats? = UITestingFixtures.emptyDiary ? nil : DiaryService.cachedDashboardStats()
+    @State private var range: StatsRangeKey?
     @State private var loading = true
-    @State private var error: String?
-    @State private var rangeKey: StatsRangeKey = .week
-    @State private var decadeRoom: Room = .films
-    @State private var didPickInitialRange = false
-    @State private var shareImage: Image?
-
-    private enum Room: String, CaseIterable, Identifiable {
-        case films = "Films"
-        case tv = "TV"
-        var id: String { rawValue }
-    }
+    @State private var failed = false
+    @State private var sharing = false
+    /// The velvet has scrolled away, so the bar goes back to the page's colours.
+    @State private var pastHero = false
 
     var body: some View {
+        let ready = stats.flatMap { StatsPage.enough($0) ? $0 : nil }
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if loading && stats == nil {
-                    skeleton
-                } else if let error, stats == nil {
-                    ErrorStateView(message: error) {
-                        Task { await load(refresh: true) }
-                    }
-                } else if isEmpty {
-                    EmptyDiaryCard(
-                        title: "The house lights are still up",
-                        message: "Mark a film or an episode and your screen time, top shows and favorite genres start filling in here.",
-                        cta: nil
-                    )
-                } else if let stats {
-                    ScreenTimeHero(overview: stats.overview, since: sinceLabel)
-
-                    if let type = stats.lobbyType, type.label?.isEmpty == false {
-                        ViewerTypeCard(type: type)
-                            .stageIn(reduceMotion)
-                    }
-
-                    if let ranges = stats.ranges {
-                        LatelyCard(ranges: ranges, rangeKey: $rangeKey)
-                            .stageIn(reduceMotion)
-                    }
-
-                    if let year = stats.year, let previous = stats.previousYear, (previous.totalMins ?? 0) > 0 {
-                        YearCompareCard(year: year, previous: previous)
-                            .stageIn(reduceMotion)
-                    }
-
-                    TicketStubRow(activity: stats.activity, memberSince: stats.memberSince)
-                        .stageIn(reduceMotion)
-
-                    tvChapter(stats)
-                    filmsChapter(stats)
-                    habitsChapter(stats)
-
-                    BadgeCabinet(badges: BadgeCatalog.badges(from: stats))
-                        .padding(.top, 8)
-                        .stageIn(reduceMotion)
-                }
+            if let ready {
+                let key = range ?? StatsPage.opening(ready)
+                content(ready, StatsPage(key, ready), key)
+            } else if stats == nil, loading {
+                waiting
+            } else if stats == nil, failed {
+                ErrorStateView(message: "Check your connection and try again.") { Task { await load() } }
+            } else {
+                EmptyState("Log three things and this fills up.").padding(.top, 12)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 40)
         }
-        .scrollIndicators(.hidden)
-        .marqueeCanvas()
+        .background(theme.ground)
         .navigationTitle("Stats")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        // A coloured bar is what turns the clock white too.
+        .toolbarBackground(ready != nil && !pastHero ? MarqueeTheme.velvet.ground : theme.ground, for: .navigationBar)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .toolbarColorScheme(ready != nil && !pastHero ? .dark : scheme, for: .navigationBar)
         .toolbar {
-            if let shareImage {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(
-                        item: shareImage,
-                        preview: SharePreview("My screen time on Marquee", image: shareImage)
-                    ) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Share my stats")
-                }
+            if ready != nil {
+                ToolbarItem(placement: .topBarTrailing) { Button("Share", systemImage: "square.and.arrow.up") { sharing = true } }
             }
         }
+        .sheet(isPresented: $sharing) {
+            if let stats { ShareCardSheet(headline: stats.tasteHeadline ?? "Your diary so far", page: shared(stats)) }
+        }
+        .task { if stats == nil || Freshness.shared.isStale("stats") { await load() } else { loading = false } }
+        // Left open overnight, it comes back to today.
+        .onChange(of: phase) { if phase == .active, Freshness.shared.isStale("stats") { Task { await load() } } }
         .refreshable { await load(refresh: true) }
-        .task { await load(refresh: false) }
-        .task(id: stats?.overview?.episodeCount ?? -1) {
-            guard let stats, !isEmpty else { return }
-            let name = auth.profile?.firstName ?? auth.session?.firstName ?? ""
-            shareImage = StatsShareCard.image(name: name, stats: stats)
-        }
     }
 
-    // MARK: TV
+    /// What you're looking at, or everything when that has nothing in it.
+    private func shared(_ stats: DashboardStats) -> StatsPage {
+        let page = StatsPage(range ?? StatsPage.opening(stats), stats)
+        return page.quiet ? StatsPage(.all, stats) : page
+    }
 
-    @ViewBuilder
-    private func tvChapter(_ stats: DashboardStats) -> some View {
-        let o = stats.overview
-        if (o?.episodeCount ?? 0) > 0 || (stats.library?.totalTracked ?? 0) > 0 {
-            StatsChapterHeader(
-                icon: "tv",
-                title: "TV",
-                summary: "\((o?.tvShowCount ?? 0).formatted()) shows · \((o?.episodeCount ?? 0).formatted()) episodes"
-            )
-
-            FactGrid(facts: [
-                StatsFact(label: "Watch time", value: StatsFormat.span(o?.tvMins ?? 0)),
-                StatsFact(label: "Avg episode", value: "\(stats.tv?.avgEpisodeMins ?? stats.funFacts?.avgEpisodeMins ?? 0)", unit: "min"),
-                StatsFact(label: "Finished", value: "\(stats.library?.finished ?? 0)", unit: "shows"),
-                (stats.ratings?.shows?.count ?? 0) > 0
-                    ? StatsFact(label: "Your rating", value: ratingValue(stats.ratings?.shows), unit: ratingUnit(stats.ratings?.shows))
-                    : StatsFact(label: "Watching", value: "\(stats.library?.watching ?? 0)", unit: "shows"),
-            ])
-            .stageIn(reduceMotion)
-
-            if let shows = stats.ranges?.all?.topShows, !shows.isEmpty {
-                TopBillingList(shows: shows)
-                    .stageIn(reduceMotion)
-            }
-
-            if let library = stats.library, (library.totalTracked ?? 0) > 0 {
-                ShowProgressBar(library: library)
-                    .stageIn(reduceMotion)
-            }
-
-            if let genres = stats.taste?.tv?.genreByEpisodes, !genres.isEmpty {
-                GlassCard(padding: 18) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            SectionKicker(text: "TV genres")
-                            Text("By episodes watched")
-                                .font(.headline)
-                                .foregroundStyle(theme.ink)
-                        }
-                        GenreMeterList(items: Array(genres.prefix(6)), tint: theme.olive)
-                    }
+    private func content(_ stats: DashboardStats, _ page: StatsPage, _ key: StatsRangeKey) -> some View {
+        let entries = LibraryStore.shared.entries, taste = TasteYears(stats.house?.genres)
+        return VStack(alignment: .leading, spacing: 0) {
+            StatsHero(page: page, house: HouseNights(stats.house), range: Binding { key } set: { range = $0 }, failed: failed)
+                // Pulling down shows more velvet, not a white gap.
+                .background(alignment: .bottom) { MarqueeTheme.velvet.ground.frame(height: 2000) }
+                .environment(\.marqueeTheme, .velvet)
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { pastHero = $0 }
+            if !page.shows.isEmpty {
+                VStack(alignment: .leading, spacing: 16) {
+                    title("Most watched")
+                    shows(page.shows)
                 }
-                .stageIn(reduceMotion)
+                .padding(.horizontal, 20)
+                .padding(.top, 32)
             }
-
-            if let rated = stats.tv?.topRated, !rated.isEmpty {
-                RatedPosterRail(kicker: "Your top-rated shows", title: "Five-star television", items: rated, isTV: true)
-            }
-        }
-    }
-
-    // MARK: Films
-
-    @ViewBuilder
-    private func filmsChapter(_ stats: DashboardStats) -> some View {
-        let o = stats.overview
-        if (o?.filmCount ?? 0) > 0 {
-            StatsChapterHeader(
-                icon: "film",
-                title: "Films",
-                summary: "\((o?.filmCount ?? 0).formatted()) films · \((stats.films?.thisYear ?? 0).formatted()) this year"
-            )
-
-            FactGrid(facts: [
-                StatsFact(label: "Watch time", value: StatsFormat.span(o?.filmMins ?? 0)),
-                StatsFact(label: "Avg runtime", value: "\(stats.films?.avgRuntime ?? 0)", unit: "min"),
-                StatsFact(label: "This year", value: "\(stats.films?.thisYear ?? 0)", unit: "films"),
-                (stats.ratings?.films?.count ?? 0) > 0
-                    ? StatsFact(label: "Your rating", value: ratingValue(stats.ratings?.films), unit: ratingUnit(stats.ratings?.films))
-                    : StatsFact(label: "Total plays", value: "\((o?.filmPlayCount ?? o?.filmCount ?? 0).formatted())"),
-            ])
-            .stageIn(reduceMotion)
-
-            if let rated = stats.films?.topRated, !rated.isEmpty {
-                RatedPosterRail(kicker: "Your top-rated films", title: "The ones you'd see again", items: rated, isTV: false)
-            }
-
-            if let dist = stats.films?.ratingDistribution, dist.contains(where: { ($0.count ?? 0) > 0 }) {
-                RatingHistogram(
-                    buckets: dist,
-                    average: stats.ratings?.films?.average,
-                    count: stats.ratings?.films?.count
-                )
-                .stageIn(reduceMotion)
-            }
-
-            if let takes = stats.hotTakes, !takes.isEmpty {
-                HotTakesList(takes: takes)
-                    .stageIn(reduceMotion)
-            }
-
-            if let genres = stats.taste?.films?.genreByCount, !genres.isEmpty {
-                GenreStack(kicker: "Film genres", genres: genres)
-                    .stageIn(reduceMotion)
-            }
-
-            if stats.films?.longest != nil || stats.films?.shortest != nil {
-                DoubleFeature(longest: stats.films?.longest, shortest: stats.films?.shortest)
-                    .stageIn(reduceMotion)
-            }
-
-            if let films = stats.ranges?.all?.films, !films.isEmpty {
-                FilmsOnMarqueeRail(films: films, total: o?.filmCount ?? films.count)
-            }
-        }
-    }
-
-    // MARK: Habits
-
-    @ViewBuilder
-    private func habitsChapter(_ stats: DashboardStats) -> some View {
-        let weekday = stats.weekday ?? []
-        let night = stats.biggestNight
-        let tvDecades = stats.taste?.tv?.decades ?? []
-        let filmDecades = stats.taste?.films?.decades ?? []
-        let hasWeekday = weekday.contains { $0.totalMins > 0 }
-        let hasNight = (night?.count ?? 0) > 1
-        let hasDecades = !tvDecades.isEmpty || !filmDecades.isEmpty
-
-        if hasWeekday || hasNight || hasDecades {
-            StatsChapterHeader(icon: "calendar", title: "Habits", summary: habitsSummary(stats))
-
-            if hasWeekday {
-                WeekdayBars(days: weekday)
-                    .stageIn(reduceMotion)
-            }
-
-            if let rhythm = stats.rhythm, (rhythm.byHour ?? []).contains(where: { ($0.mins ?? 0) > 0 }) {
-                HourBars(rhythm: rhythm)
-                    .stageIn(reduceMotion)
-            }
-
-            if let night, hasNight {
-                BiggestNightStrip(night: night)
-            }
-
-            if hasDecades {
-                let room: Room = filmDecades.isEmpty ? .tv : (tvDecades.isEmpty ? .films : decadeRoom)
-                GlassCard(padding: 18) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .center) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                SectionKicker(text: "Decades")
-                                Text(topDecadeLine(room == .films ? filmDecades : tvDecades))
-                                    .font(.headline)
-                                    .foregroundStyle(theme.ink)
-                            }
-                            Spacer()
-                            if !tvDecades.isEmpty && !filmDecades.isEmpty {
-                                Picker("Decades", selection: $decadeRoom.animation(MarqueeMotion.standard)) {
-                                    ForEach(Room.allCases) { Text($0.rawValue).tag($0) }
-                                }
-                                .pickerStyle(.segmented)
-                                .frame(width: 130)
-                            }
-                        }
-                        DecadeMeterList(
-                            title: "",
-                            decades: topDecades(room == .films ? filmDecades : tvDecades),
-                            tint: theme.olive
-                        )
-                        .id(room)
-                        .transition(.opacity)
-                    }
+            if let race = YearRace(stats.house) { YearRaceView(race: race) }
+            if let room = TheRoom(entries, everyone: stats.house?.everyone) { TheRoomView(room: room) }
+            if let taste {
+                TasteStream(taste: taste)
+            } else if !page.genres.isEmpty {
+                VStack(alignment: .leading, spacing: 16) {
+                    title("What you watch")
+                    GenreBars(genres: page.genres)
                 }
-                .stageIn(reduceMotion)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 32)
+            }
+            if let out = WalkOuts(entries) { WalkOutsView(out: out) }
+            if let all = BackToBack(minutes: stats.overview?.totalMins ?? 0) { last(all) }
+        }
+    }
+
+    private func last(_ all: BackToBack) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(all.big).houseText(.display).foregroundStyle(MarqueeTheme.velvet.ink).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+            Text(all.line).houseText(.body).foregroundStyle(MarqueeTheme.velvet.muted).fixedSize(horizontal: false, vertical: true)
+            Button("Share your stats") { sharing = true }.buttonStyle(HousePillStyle(wide: true)).padding(.top, 14)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 36)
+        .padding(.bottom, 40)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The velvet runs on under the tab bar and past the end.
+        .background(alignment: .top) { MarqueeTheme.velvet.ground.frame(height: 2000) }
+        .environment(\.marqueeTheme, .velvet)
+    }
+
+    private func title(_ words: String) -> some View {
+        Text(words).houseText(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
+    }
+
+    private func shows(_ shows: [StatsTopShow]) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: textSize.isAccessibilitySize ? 2 : 3)
+        return LazyVGrid(columns: columns, spacing: 18) {
+            ForEach(shows) { show in
+                let plays = show.plays ?? 0
+                MediaNavLink(id: Int(show.tvId?.stringValue ?? "") ?? 0, kind: .tv) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear
+                            .aspectRatio(2 / 3, contentMode: .fit)
+                            .overlay { CachedAsyncImage(url: AppConfig.posterURL(path: show.tvPosterImage), title: show.tvTitle ?? "") }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .padding(.bottom, 6)
+                        Text(show.tvTitle ?? "").houseText(.caption).foregroundStyle(theme.ink).lineLimit(textSize.isAccessibilitySize ? 4 : 1)
+                        Text("\(plays.formatted()) \(plays == 1 ? "episode" : "episodes")").houseText(.small).foregroundStyle(theme.muted).lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
     }
 
-    /// The six biggest decades, shown in date order.
-    private func topDecades(_ decades: [TasteDecade]) -> [TasteDecade] {
-        decades
-            .sorted { ($0.count ?? 0) > ($1.count ?? 0) }
-            .prefix(6)
-            .sorted { ($0.decade ?? "") < ($1.decade ?? "") }
-    }
-
-    private func habitsSummary(_ stats: DashboardStats) -> String? {
-        guard let avg = stats.funFacts?.avgMinsPerActiveDay, avg > 0 else { return nil }
-        return "\(StatsFormat.minutes(avg)) on an average watching day"
-    }
-
-    private func topDecadeLine(_ decades: [TasteDecade]) -> String {
-        guard let top = decades.max(by: { ($0.count ?? 0) < ($1.count ?? 0) }), let d = top.decade else {
-            return "Across the eras"
+    private var waiting: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SkeletonBlock(height: 46, radius: 23)
+            SkeletonBlock(height: 46, width: 220)
+            SkeletonBlock(height: 150, radius: 18)
+            SkeletonBlock(height: 120, radius: 18)
+            SlowServerLine()
         }
-        return "Most at home in the \(d)"
+        .padding(20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
     }
 
-    // MARK: Helpers
-
-    private func ratingValue(_ summary: StatsRatingSummary?) -> String {
-        guard let avg = summary?.average, avg > 0 else { return "—" }
-        return String(format: "%.1f", avg)
-    }
-
-    private func ratingUnit(_ summary: StatsRatingSummary?) -> String? {
-        guard let n = summary?.count, n > 0 else { return nil }
-        return "★ · \(n)"
-    }
-
-    private var sinceLabel: String? {
-        let raw = stats?.activity?.firstLoggedOn ?? stats?.memberSince
-        guard let raw, let date = StatsDates.date(fromKey: raw) else { return nil }
-        return date.formatted(.dateTime.month(.abbreviated).year())
-    }
-
-    private var skeleton: some View {
-        VStack(spacing: 16) {
-            SkeletonBlock(height: 300, radius: 28)
-            SkeletonBlock(height: 240, radius: 20)
-            HStack(spacing: 10) {
-                SkeletonBlock(height: 72, radius: 14)
-                SkeletonBlock(height: 72, radius: 14)
-                SkeletonBlock(height: 72, radius: 14)
-            }
-        }
-        .accessibilityLabel("Loading stats")
-    }
-
-    private var isEmpty: Bool {
-        let o = stats?.overview
-        return (o?.episodeCount ?? 0) == 0 && (o?.filmCount ?? 0) == 0
-            && (stats?.library?.totalTracked ?? 0) == 0
-    }
-
-    private func load(refresh: Bool) async {
-        if stats == nil { loading = true }
-        error = nil
+    private func load(refresh: Bool = false) async {
         defer { loading = false }
+        if UITestingFixtures.emptyDiary { return }
         do {
             let fresh = try await DiaryService.dashboardStats(refresh: refresh)
             stats = fresh
-            pickInitialRange(fresh)
-        } catch is CancellationError {
-            return
+            failed = false
+            if fresh.isToday() { Freshness.shared.markLoaded("stats") }
         } catch {
-            if stats == nil {
-                self.error = error.localizedDescription
-            }
-        }
-    }
-
-    /// Lately opens on the narrowest range that has something in it.
-    private func pickInitialRange(_ stats: DashboardStats) {
-        guard !didPickInitialRange, let ranges = stats.ranges else { return }
-        didPickInitialRange = true
-        rangeKey = [StatsRangeKey.week, .month, .year].first { ranges[$0]?.isQuiet == false } ?? .week
-    }
-}
-
-private extension View {
-    /// Cards settle in as they scroll into view: a small lift and fade.
-    func stageIn(_ reduceMotion: Bool) -> some View {
-        scrollTransition(.animated(MarqueeMotion.standard)) { content, phase in
-            content
-                .opacity(reduceMotion || phase.isIdentity ? 1 : 0.4)
-                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.97)
-                .offset(y: reduceMotion || phase.isIdentity ? 0 : (phase == .bottomTrailing ? 16 : 0))
+            if !Task.isCancelled { failed = true }
         }
     }
 }

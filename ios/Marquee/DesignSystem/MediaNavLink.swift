@@ -1,0 +1,102 @@
+import SwiftUI
+
+struct CastBubble: View {
+    @Environment(\.marqueeTheme) private var theme
+    let name: String
+    let character: String?
+    let profilePath: String?
+    var diameter: CGFloat = 72
+
+    var body: some View {
+        VStack(spacing: 8) {
+            CachedAsyncImage(url: AppConfig.posterURL(path: profilePath, size: "w185"))
+                .frame(width: diameter, height: diameter)
+                .clipShape(Circle())
+
+            VStack(spacing: 2) {
+                Text(name)
+                    .houseText(.small)
+                    .foregroundStyle(theme.ink)
+                    .lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.center)
+                Text(character ?? " ")
+                    .houseText(.small)
+                    .fontWeight(.regular)
+                    .foregroundStyle(theme.muted)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .opacity(character == nil ? 0 : 1)
+            }
+            .frame(width: diameter + 8, alignment: .top)
+        }
+        .frame(width: diameter + 8, alignment: .top)
+    }
+}
+
+struct MediaNavLink<Label: View>: View {
+    let id: Int
+    let kind: MediaKind
+    @ViewBuilder var label: () -> Label
+    @Environment(\.marqueePosterNamespace) private var posterNamespace
+    /// Unique per poster instance so the same title in Trending + Popular
+    /// (or a carousel) zooms from the card you tapped — not a sibling source.
+    @State private var sourceToken = UUID()
+
+    private var transitionID: String {
+        "\(kind == .movie ? "m" : "t")-\(id)-\(sourceToken.uuidString)"
+    }
+
+    var body: some View {
+        NavigationLink {
+            switch kind {
+            case .movie:
+                MovieDetailView(movieId: id)
+                    .modifier(PosterZoomTransition(id: transitionID, namespace: posterNamespace))
+            case .tv:
+                TVDetailView(tvId: id)
+                    .modifier(PosterZoomTransition(id: transitionID, namespace: posterNamespace))
+            }
+        } label: {
+            label()
+                .modifier(PosterMatchedSource(id: transitionID, namespace: posterNamespace))
+        }
+        .buttonStyle(PressablePosterStyle())
+    }
+}
+
+private struct PosterZoomTransition: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.navigationTransition(.zoom(sourceID: id, in: namespace))
+        } else {
+            content
+        }
+    }
+}
+
+private struct PosterMatchedSource: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+private struct MarqueePosterNamespaceKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
+extension EnvironmentValues {
+    var marqueePosterNamespace: Namespace.ID? {
+        get { self[MarqueePosterNamespaceKey.self] }
+        set { self[MarqueePosterNamespaceKey.self] = newValue }
+    }
+}

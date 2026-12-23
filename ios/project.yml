@@ -62,6 +62,13 @@ targets:
       path: Marquee/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
+        CADisableMinimumFrameDurationOnPhone: true
+        UIAppFonts:
+          - Figtree-Regular.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
+          - Figtree-ExtraBold.ttf
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchMark
@@ -75,11 +82,24 @@ targets:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes:
               - com.googleusercontent.apps.375100697427-dk86bn82i5edmfd1m82u1uc05o2dq3h5
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: com.jimil.marquee
+            CFBundleURLSchemes:
+              - marquee
   MarqueeWidgets:
     type: app-extension
     platform: iOS
     sources:
       - path: MarqueeWidgets
+      - path: Marquee/Resources/Fonts
+      - path: Marquee/Core/HouseCalendar.swift
+      - path: Marquee/Core/WidgetSnapshot.swift
+      - path: Marquee/Core/WidgetSnapshotStore.swift
+      - path: Marquee/DesignSystem/Theme.swift
+      - path: Marquee/DesignSystem/HouseType.swift
+      - path: Marquee/DesignSystem/HouseMark.swift
+      - path: Marquee/DesignSystem/HouseMarkGeometry.swift
+      - path: Marquee/DesignSystem/Seats/SeatShape.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jimil.marquee.widgets
@@ -97,6 +117,12 @@ targets:
       path: MarqueeWidgets/Info.plist
       properties:
         CFBundleDisplayName: Marquee Widgets
+        UIAppFonts:
+          - Figtree-Regular.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
+          - Figtree-ExtraBold.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   MarqueeTests:

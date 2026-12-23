@@ -50,25 +50,10 @@ enum WatchProviderService {
         guard let res: WatchProviderResponse = try? await APIClient.shared.get(path, auth: false) else {
             return ([], nil)
         }
-        let results = res.results ?? [:]
-        let preferred = (preferredRegion ?? "US").uppercased()
-        var order = [preferred, "US", "CA", "GB"]
-        // Keep unique while preserving priority.
-        var seen = Set<String>()
-        order = order.filter { seen.insert($0).inserted }
-
-        for region in order {
-            if let list = results[region]?.stream, !list.isEmpty {
-                return (Array(list.prefix(8)), region)
-            }
-        }
-        // Last resort: first non-empty region (sorted for stability — not random dict order).
-        for region in results.keys.sorted() {
-            if let list = results[region]?.stream, !list.isEmpty {
-                return (Array(list.prefix(8)), region)
-            }
-        }
-        return ([], nil)
+        // Another country's services are no use to you, so only yours.
+        let region = (preferredRegion ?? "US").uppercased()
+        guard let list = res.results?[region]?.stream, !list.isEmpty else { return ([], nil) }
+        return (Array(list.prefix(8)), region)
     }
 
     static func regionDisplayName(_ code: String) -> String {
@@ -92,58 +77,38 @@ struct WatchProvidersRow: View {
     @Environment(\.marqueeTheme) private var theme
     let providers: [WatchProvider]
     var region: String?
-    /// Size-matched placeholder so “Where to watch” doesn’t pop the layout later.
-    var isLoading: Bool = false
 
     var body: some View {
-        if isLoading {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SkeletonBlock(height: 12, width: 110)
-                    Spacer()
-                    SkeletonBlock(height: 10, width: 72)
-                }
-                HStack(spacing: 10) {
-                    ForEach(0..<4, id: \.self) { _ in
-                        VStack(spacing: 6) {
-                            SkeletonBlock(height: 40, width: 40, radius: 9)
-                            SkeletonBlock(height: 8, width: 44)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .accessibilityLabel("Loading where to watch")
-        } else if !providers.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SectionKicker(text: "Where to watch")
+        if !providers.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionHeading("Where to watch")
                     Spacer()
                     if let region {
-                        Text(WatchProviderService.regionDisplayName(region))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(theme.inkMuted)
+                        Text(WatchProviderService.regionDisplayName(region)).houseText(.caption).foregroundStyle(theme.muted)
                     }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(providers) { p in
-                            Link(destination: WatchProviderLinks.url(for: p, region: region)) {
-                                VStack(spacing: 6) {
-                                    CachedAsyncImage(url: AppConfig.posterURL(path: p.logo_path, size: "w92"))
-                                        .frame(width: 40, height: 40)
-                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                    Text(p.provider_name)
-                                        .font(.caption2)
-                                        .foregroundStyle(theme.inkMuted)
-                                        .lineLimit(1)
-                                        .frame(width: 52)
+                    HStack(spacing: 8) {
+                        ForEach(providers) { provider in
+                            Link(destination: WatchProviderLinks.url(for: provider, region: region)) {
+                                HStack(spacing: 8) {
+                                    CachedAsyncImage(url: AppConfig.posterURL(path: provider.logo_path, size: "w92"))
+                                        .frame(width: 28, height: 28)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    Text(provider.provider_name).houseText(.row).foregroundStyle(theme.ink).lineLimit(1)
                                 }
+                                .padding(.leading, 8)
+                                .padding(.trailing, 16)
+                                .frame(minHeight: 44)
+                                .background(theme.soft, in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressablePosterStyle())
                         }
                     }
+                    .padding(.horizontal, 20)
                 }
+                .padding(.horizontal, -20)
             }
         }
     }

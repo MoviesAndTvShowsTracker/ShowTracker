@@ -21,11 +21,11 @@ final class Feedback {
     }
 
     func show(_ text: String, success: Bool = false) {
-        withAnimation(MarqueeMotion.standard) {
+        withAnimation(MarqueeMotion.settle) {
             message = text
             self.success = success
         }
-        if !success { Haptics.medium() }
+        if !success { Haptics.seat() }
         dismissTask?.cancel()
         dismissTask = Task {
             try? await Task.sleep(for: .seconds(3.2))
@@ -35,7 +35,7 @@ final class Feedback {
     }
 
     func dismiss() {
-        withAnimation(MarqueeMotion.standard) { message = nil }
+        withAnimation(MarqueeMotion.settle) { message = nil }
     }
 }
 
@@ -49,15 +49,15 @@ struct FeedbackBanner: View {
             if let message = feedback.message {
                 HStack(spacing: 10) {
                     Image(systemName: feedback.success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(theme.olive)
+                        .foregroundStyle(theme.ink)
                     Text(message)
-                        .font(.subheadline.weight(.semibold))
+                        .houseText(.caption)
                         .foregroundStyle(theme.ink)
                         .lineLimit(2)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
-                .glassEffect(.regular, in: .capsule)
+                .glassEffect(.regular, in: .rect(cornerRadius: 22, style: .continuous))
                 .padding(.horizontal, 24)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .onTapGesture { feedback.dismiss() }

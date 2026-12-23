@@ -1,6 +1,6 @@
 # Marquee iOS
 
-Native SwiftUI client for Marquee (ShowTracker). Targets **iOS 26** for Liquid Glass system chrome. Lobby Light palette: Salt Grey / Deep Olive / Hibiscus Pink — see [DESIGN.md](DESIGN.md).
+Native SwiftUI client for Marquee (ShowTracker). Targets **iOS 26**. The design is called the House: see [DESIGN.md](DESIGN.md).
 
 ## Setup
 

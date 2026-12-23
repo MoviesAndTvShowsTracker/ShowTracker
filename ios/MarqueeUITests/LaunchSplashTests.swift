@@ -48,7 +48,7 @@ final class LaunchSplashTests: XCTestCase {
         // Flipping system appearance right before launch slows the first launch.
         XCTAssertTrue(app.otherElements["launch.splash"].waitForNonExistence(timeout: 3))
         sleep(1)
-        // Salt Grey under the ambient blobs reads ~0.79; the dark surface reads ~0.1.
+        // White reads 1; the night ground reads about 0.05.
         XCTAssertGreaterThan(edgeLuminance(), 0.6, "revealed app follows the app's Light preference")
     }
 

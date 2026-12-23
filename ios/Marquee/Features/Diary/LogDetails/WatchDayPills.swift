@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Today · Yesterday · a date. The third pill opens the calendar and then shows the chosen day.
+/// Today, Yesterday, or a day you pick. The third opens the calendar, then shows the day.
 struct WatchDayPills: View {
     @Environment(\.marqueeTheme) private var theme
     @Binding var day: WatchDay
@@ -15,48 +15,35 @@ struct WatchDayPills: View {
 
     @ViewBuilder
     private var pills: some View {
-        Group {
-            pill("Today", selected: day == .today) {
-                day = .today
-                calendarOpen = false
-            }
-            pill("Yesterday", selected: day == .yesterday) {
-                day = .yesterday
-                calendarOpen = false
-            }
-            pill(day.isCustom ? day.label() : "Pick a date", systemImage: "calendar", selected: day.isCustom) {
-                if !day.isCustom {
-                    day = .custom(Calendar.current.date(byAdding: .day, value: -2, to: .now) ?? .now)
-                }
-                calendarOpen.toggle()
-            }
+        pill("Today", on: day == .today) {
+            day = .today
+            calendarOpen = false
+        }
+        pill("Yesterday", on: day == .yesterday) {
+            day = .yesterday
+            calendarOpen = false
+        }
+        pill(day.isCustom ? day.label() : "Pick a day", on: day.isCustom) {
+            if !day.isCustom { day = .custom(Calendar.house.date(byAdding: .day, value: -2, to: .now) ?? .now) }
+            calendarOpen.toggle()
         }
     }
 
-    private func pill(_ title: String, systemImage: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func pill(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            Haptics.light()
+            Haptics.tick()
             action()
         } label: {
-            HStack(spacing: 6) {
-                if let systemImage {
-                    Image(systemName: systemImage).font(.footnote.weight(.semibold))
-                }
-                Text(title).lineLimit(1).fixedSize()
-            }
-            .font(.subheadline.weight(.semibold))
-            // A single-choice control: the chosen day is solid Deep Olive, unmistakable at a glance.
-            .foregroundStyle(selected ? theme.surface : theme.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(selected ? theme.olive : theme.surfaceElevated, in: Capsule(style: .continuous))
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(selected ? Color.clear : theme.border, lineWidth: 1)
-            )
-            .contentShape(Capsule())
+            Text(title)
+                .houseText(.row)
+                .fixedSize()
+                .foregroundStyle(on ? theme.onFill : theme.ink)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(on ? theme.fill : theme.soft, in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(PressablePosterStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

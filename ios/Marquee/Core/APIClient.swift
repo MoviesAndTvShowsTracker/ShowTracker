@@ -1,15 +1,17 @@
 import Foundation
+import os
 
 actor APIClient {
-    static let shared = APIClient(session: APIClient.makeSession())
+    static let shared = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(limit: 300))
 
     /// The app's session: a real response cache (ETag revalidation, `Cache-Control`), a request
-    /// timeout suited to a phone, and waiting briefly for a connection instead of failing at once.
-    static func makeSession() -> URLSession {
+    /// timeout suited to a phone, and no waiting for a signal: screens keep their saved copy or say so.
+    /// `limit` is the longest a request may take in all; sending an import file needs more.
+    static func makeSession(limit: TimeInterval = 40) -> URLSession {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 40
-        config.waitsForConnectivity = true
+        config.timeoutIntervalForResource = limit
+        config.waitsForConnectivity = false
         config.requestCachePolicy = .useProtocolCachePolicy
         config.urlCache = URLCache(memoryCapacity: 20 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024)
         return URLSession(configuration: config)
@@ -21,17 +23,25 @@ actor APIClient {
     }
 
     private nonisolated let session: URLSession
+    private nonisolated let sender: URLSession
     private let encoder = JSONEncoder()
     /// Waits before each GET retry; GETs retry on brief failures (Render restarts, a dropped connection).
     private let retryDelays: [Duration]
     /// Identical GETs in flight share one request.
     private var inFlight: [String: Task<Raw, Error>] = [:]
 
+    /// Whose diary the app has open. An answer that lands after that changed belongs to someone else.
+    private nonisolated let account = OSAllocatedUnfairLock<String?>(initialState: nil)
+    nonisolated var owner: String? { account.withLock { $0 } }
+    /// Call on sign-in, restore and sign-out. Takes effect at once.
+    nonisolated func use(userId: String?) { account.withLock { $0 = userId } }
+
     private var tokenProvider: (@Sendable () -> String?)?
     private var onUnauthorized: (@Sendable () -> Void)?
 
-    init(session: URLSession = .shared, retryDelays: [Duration] = [.milliseconds(400), .milliseconds(1200)]) {
+    init(session: URLSession = .shared, sender: URLSession? = nil, retryDelays: [Duration] = [.milliseconds(400), .milliseconds(1200)]) {
         self.session = session
+        self.sender = sender ?? session
         self.retryDelays = retryDelays
     }
 
@@ -63,12 +73,17 @@ actor APIClient {
         return try Self.decode(raw)
     }
 
+    /// A body already made, and its answer as it came. Used by the outbox.
+    nonisolated func post(_ path: String, json: Data) async throws -> Data {
+        try await send(path: path, method: "POST", json: json, auth: true).data
+    }
+
     nonisolated func delete<T: Decodable & Sendable>(_ path: String, auth: Bool = true) async throws -> T {
         let raw = try await send(path: path, method: "DELETE", body: Optional<EmptyBody>.none, auth: auth)
         return try Self.decode(raw)
     }
 
-    func upload<T: Decodable & Sendable>(_ path: String, fileURL: URL, fieldName: String = "file", auth: Bool = true) async throws -> T {
+    func upload<T: Decodable & Sendable>(_ path: String, fileURL: URL, fieldName: String = "file", auth: Bool = true, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> T {
         let boundary = "Boundary-\(UUID().uuidString)"
         var urlRequest = try makeURLRequest(path: path, method: "POST", query: [], auth: auth)
         urlRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -82,7 +97,17 @@ actor APIClient {
         body.append(fileData)
         body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
         urlRequest.httpBody = body
-        return try Self.decode(try await perform(urlRequest))
+        return try Self.decode(try await perform(urlRequest, watching: SendProgress(progress)))
+    }
+
+    /// How much of a file has gone.
+    private final class SendProgress: NSObject, URLSessionTaskDelegate, Sendable {
+        let report: @Sendable (Double) -> Void
+        init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+            if totalBytesExpectedToSend > 0 { report(Double(totalBytesSent) / Double(totalBytesExpectedToSend)) }
+        }
     }
 
     private struct EmptyBody: Encodable, Sendable {}
@@ -108,9 +133,18 @@ actor APIClient {
         return try await perform(request)
     }
 
+    private func send(path: String, method: String, json: Data, auth: Bool) async throws -> Raw {
+        var request = try makeURLRequest(path: path, method: method, query: [], auth: auth)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = json
+        return try await perform(request)
+    }
+
     private func performWithRetry(_ request: URLRequest) async throws -> Raw {
         var attempt = 0
+        let mine = owner
         while true {
+            guard owner == mine else { throw CancellationError() }
             do {
                 return try await perform(request)
             } catch where attempt < retryDelays.count && Self.isRetryable(error) {
@@ -154,14 +188,16 @@ actor APIClient {
         return request
     }
 
-    private func perform(_ request: URLRequest) async throws -> Raw {
+    private func perform(_ request: URLRequest, watching: SendProgress? = nil) async throws -> Raw {
+        let mine = owner
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await (request.httpMethod == "GET" ? session : sender).data(for: request, delegate: watching)
         } catch {
             throw APIError.transport(error)
         }
+        guard owner == mine else { throw CancellationError() }
         guard let http = response as? HTTPURLResponse else { throw APIError.empty }
         if http.statusCode == 401 {
             // Only a 401 for the token we hold now ends the session; one for an older token
