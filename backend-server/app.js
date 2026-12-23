@@ -113,6 +113,7 @@ app.use('/api/diary', diaryRouter);
 app.use('/api/home', require('./routes/home'));
 app.use('/api/library', require('./routes/library'));
 app.use('/api/me', require('./routes/me'));
+app.use('/api/pair', require('./routes/pair'));
 
 app.use(express.static(path.join(__dirname, 'public')));
 

@@ -4,12 +4,15 @@ const path = require('path');
 const MODELS_DIR = path.join(__dirname, '../models');
 const UPLOAD_ROOT = path.join(__dirname, '../tmp/imports');
 
-/** Every model whose documents belong to a user (has a `userFrom` path), found by scanning models/. */
+/** A model's documents belong to one user (`userFrom`) or, for a pair, to both (`people`). */
+const owned = (model, userId) => (model.schema?.path('people') ? { people: userId } : { userFrom: userId });
+
+/** Every model whose documents belong to a user, found by scanning models/. */
 function perUserModels() {
   return fs.readdirSync(MODELS_DIR)
     .filter((f) => f.endsWith('.js'))
     .map((f) => require(path.join(MODELS_DIR, f)))
-    .filter((model) => model && model.schema && model.schema.path('userFrom'));
+    .filter((model) => model && model.schema && (model.schema.path('userFrom') || model.schema.path('people')));
 }
 
 /**
@@ -20,7 +23,7 @@ function perUserModels() {
 async function deleteAccountData(userId, { models = perUserModels(), User = require('../models/user'), uploadRoot = UPLOAD_ROOT } = {}) {
   const summary = {};
   for (const model of models) {
-    const res = await model.deleteMany({ userFrom: userId });
+    const res = await model.deleteMany(owned(model, userId));
     summary[model.modelName] = res.deletedCount || 0;
   }
   // TV Time uploads kept on disk for this user.
