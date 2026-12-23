@@ -53,10 +53,12 @@ final class AuthStore {
         }
         #endif
         if session != nil {
+            // Open on saved data at once; check the account behind it.
+            isRestoring = false
             do {
                 try await refreshProfile()
             } catch {
-                clearSession()
+                if Self.endsSession(error) { clearSession() }
             }
         }
         #if DEBUG
@@ -71,6 +73,14 @@ final class AuthStore {
         }
         #endif
         isRestoring = false
+    }
+
+    /// No signal or a sleeping server must never sign anyone out.
+    nonisolated static func endsSession(_ error: Error) -> Bool {
+        switch error as? APIError {
+        case .unauthorized, .server(_, 401): true
+        default: false
+        }
     }
 
     private static var sharedUnauthorizedHandler: (() -> Void)?
@@ -232,6 +242,7 @@ final class AuthStore {
     }
 
     private func persist(_ session: AuthSession) {
+        ResponseCache.use(userId: session.userId)
         self.session = session
         KeychainStore.set(session.token, forKey: Keys.token)
         KeychainStore.set(session.userId, forKey: Keys.userId)
@@ -245,6 +256,7 @@ final class AuthStore {
     private func restoreFromKeychain() {
         guard let token = KeychainStore.string(forKey: Keys.token),
               let userId = KeychainStore.string(forKey: Keys.userId) else { return }
+        ResponseCache.use(userId: userId)
         session = AuthSession(
             token: token,
             userId: userId,
@@ -263,6 +275,7 @@ final class AuthStore {
         KeychainStore.remove(Keys.firstName)
         KeychainStore.remove(Keys.username)
         ResponseCache.clearAll()
+        ResponseCache.use(userId: nil)
         APIClient.shared.clearCachedResponses()
     }
 

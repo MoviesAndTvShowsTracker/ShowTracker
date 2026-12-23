@@ -8,9 +8,8 @@ struct SkeletonBlock: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(theme.skeleton)
+            .fill(theme.soft)
             .frame(width: width, height: height)
-            .shimmering()
     }
 }
 
@@ -170,36 +169,5 @@ struct LandingSkeleton: View {
             }
         }
         .padding(.vertical, 16)
-    }
-}
-
-private struct ShimmerModifier: ViewModifier {
-    @State private var phase: CGFloat = -1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                if !reduceMotion {
-                    LinearGradient(
-                        colors: [.clear, .white.opacity(0.35), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .offset(x: phase * 200)
-                    .onAppear {
-                        withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) {
-                            phase = 1.2
-                        }
-                    }
-                }
-            }
-            .mask(content)
-    }
-}
-
-extension View {
-    func shimmering() -> some View {
-        modifier(ShimmerModifier())
     }
 }
