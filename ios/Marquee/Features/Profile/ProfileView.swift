@@ -11,6 +11,7 @@ struct ProfileView: View {
     @State private var loading = true
     @State private var failed = false
     @State private var showStats = UITestingFixtures.startTab == "stats"
+    @State private var showBadges = UITestingFixtures.startTab == "badges"
 
     private var entries: [LibraryEntry] { UITestingFixtures.emptyDiary ? [] : LibraryStore.shared.entries }
 
@@ -47,6 +48,7 @@ struct ProfileView: View {
         .background(theme.ground)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showStats) { StatsView() }
+        .navigationDestination(isPresented: $showBadges) { BadgesView(stats: stats) }
         .task { if stats == nil || Freshness.shared.isStale("you") { await load() } else { loading = false } }
         .task(id: entries.count) { await mixColours() }
         .refreshable { await load() }

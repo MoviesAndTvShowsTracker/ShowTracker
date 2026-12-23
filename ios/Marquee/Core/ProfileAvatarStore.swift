@@ -11,6 +11,8 @@ enum ProfileAvatarStore {
         return UIImage(data: data)
     }
 
+    static func clear() { try? FileManager.default.removeItem(at: fileURL) }
+
     static func save(_ image: UIImage) {
         guard let data = image.jpegData(compressionQuality: 0.85) else { return }
         try? data.write(to: fileURL, options: .atomic)

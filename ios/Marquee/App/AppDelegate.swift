@@ -11,7 +11,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let bar = UINavigationBar.appearance()
         let large = UIFont(name: HouseText.title.fontName(bold: false), size: HouseText.title.size)!
         let small = UIFont(name: HouseText.row.fontName(bold: true), size: HouseText.row.size)!
-        bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .kern: HouseText.title.size * HouseText.title.tracking]
+        // The system starts its title 4 points left of our margin.
+        let indent = NSMutableParagraphStyle()
+        indent.firstLineHeadIndent = 4
+        bar.largeTitleTextAttributes = [.paragraphStyle: indent, .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .kern: HouseText.title.size * HouseText.title.tracking]
         bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 22)]
         return true
     }

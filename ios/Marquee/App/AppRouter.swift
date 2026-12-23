@@ -16,7 +16,7 @@ final class AppRouter {
     /// Shared so an alert tapped before the first screen exists still lands.
     static let shared = AppRouter()
 
-    var tab = UITestingFixtures.startTab.map { AppTab(rawValue: $0 == "stats" ? "you" : $0) ?? .home } ?? .home
+    var tab = UITestingFixtures.startTab.map { AppTab(rawValue: ["stats", "badges"].contains($0) ? "you" : $0) ?? .home } ?? .home
     var paths: [AppTab: NavigationPath] = [:]
     /// The list a link asked Library for.
     var libraryList: LibraryList?

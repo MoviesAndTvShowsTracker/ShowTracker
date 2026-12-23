@@ -277,6 +277,14 @@ final class AuthStore {
         ResponseCache.clearAll()
         ResponseCache.use(userId: nil)
         APIClient.shared.clearCachedResponses()
+        Self.clearPersonal()
+    }
+
+    /// What this phone knows about someone outside their saved copies: photo, searches, badges.
+    static func clearPersonal(_ defaults: UserDefaults = .standard) {
+        ProfileAvatarStore.clear()
+        AppPreferences.clearSearchHistory(defaults)
+        defaults.removeObject(forKey: BadgeCatalog.seenKey)
     }
 
     #if DEBUG

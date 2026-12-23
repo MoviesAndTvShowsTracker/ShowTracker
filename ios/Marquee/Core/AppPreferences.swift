@@ -9,17 +9,9 @@ final class AppPreferences {
 
         var title: String {
             switch self {
-            case .system: return "System"
+            case .system: return "Match phone"
             case .light: return "Day"
             case .dark: return "Night"
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .system: return "circle.lefthalf.filled"
-            case .light: return "sun.max.fill"
-            case .dark: return "moon.fill"
             }
         }
 
@@ -34,10 +26,6 @@ final class AppPreferences {
 
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: Keys.appearance) }
-    }
-
-    var blobsEnabled: Bool {
-        didSet { defaults.set(blobsEnabled, forKey: Keys.blobs) }
     }
 
     var hapticsEnabled: Bool {
@@ -77,9 +65,10 @@ final class AppPreferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Settings that no longer exist.
+        for key in ["marquee.blobs", "marquee.gridDensity", "marquee.heroAutoplay"] { defaults.removeObject(forKey: key) }
         let appearanceRaw = defaults.string(forKey: Keys.appearance) ?? Appearance.system.rawValue
         appearance = Appearance(rawValue: appearanceRaw) ?? .system
-        blobsEnabled = defaults.object(forKey: Keys.blobs) as? Bool ?? true
         hapticsEnabled = defaults.object(forKey: Keys.haptics) as? Bool ?? true
         episodeAlertsEnabled = defaults.object(forKey: Keys.episodeAlerts) as? Bool ?? false
         let storedProviders = defaults.array(forKey: Keys.providers) as? [Int] ?? []
@@ -92,7 +81,9 @@ final class AppPreferences {
     }
 
     /// Typed searches and the Recently viewed rail.
-    func clearSearchHistory() {
+    func clearSearchHistory() { Self.clearSearchHistory(defaults) }
+
+    static func clearSearchHistory(_ defaults: UserDefaults) {
         defaults.removeObject(forKey: "recentSearches")
         defaults.removeObject(forKey: "search.recentlyViewed")
     }
@@ -101,7 +92,6 @@ final class AppPreferences {
 
     private enum Keys {
         static let appearance = "marquee.appearance"
-        static let blobs = "marquee.blobs"
         static let haptics = "marquee.haptics"
         static let episodeAlerts = "marquee.episodeAlerts"
         static let providers = "marquee.preferredProviders"
