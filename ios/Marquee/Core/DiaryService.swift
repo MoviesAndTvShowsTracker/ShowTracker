@@ -28,6 +28,12 @@ enum DiaryService {
         try await APIClient.shared.get("/api/diary/index")
     }
 
+    /// Every title in the diary. Revalidated with ETag, like the index.
+    static func libraryAll() async throws -> [LibraryEntry] {
+        let res: LibraryResponse = try await APIClient.shared.get("/api/library")
+        return res.items
+    }
+
     /// One request for the show page; older servers (404) get the five separate calls.
     static func tvState(id: String) async throws -> TVUserState {
         do {
