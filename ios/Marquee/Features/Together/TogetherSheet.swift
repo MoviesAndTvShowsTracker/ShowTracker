@@ -111,12 +111,24 @@ struct ProblemLine: View {
 /// One show and whether it's shared.
 struct ShareRow: View {
     @Environment(\.marqueeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     let show: PairShow
     let detail: String
     @Binding var on: Bool
 
     var body: some View {
-        Toggle(isOn: $on) { TitleLine(title: show.route, name: show.title, posterPath: show.poster, detail: detail) }
+        Toggle(isOn: $on) {
+            if typeSize.isAccessibilitySize {
+                // The words need the picture's room.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(show.title).houseText(.row).foregroundStyle(theme.ink)
+                    Text(detail).houseText(.caption).foregroundStyle(theme.muted)
+                }
+                .padding(.vertical, 10)
+            } else {
+                TitleLine(title: show.route, name: show.title, posterPath: show.poster, detail: detail)
+            }
+        }
             .tint(theme.seat)
             .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
             .onChange(of: on) { Haptics.tick() }

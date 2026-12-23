@@ -63,6 +63,16 @@ it waits until the finger has clearly gone sideways, so the page still scrolls. 
 - Draw many seats in one `Canvas`, never as hundreds of views. Give VoiceOver one adjustable element.
 - A section with too little behind it isn't shown. A day over 18 hours or 30 logs is an import: it counts in totals, never as a record.
 
+## Two people
+
+- Two seats, `SeatPair`. Red is always whoever holds the phone; `fill` is the person they watch with. Both lit: they close up into one.
+- A seat lit alone means that person is ahead. Never a face, a score or a percentage.
+- Say who's where in words too ("Sam is 2 ahead"), and name the person, never "partner" or "friend".
+- One press can write in two diaries, so the button says "We". When it isn't clear who watched, ask "Was Sam there?".
+- Nothing crosses over without both saying yes. Their rating shows only after you've watched the episode. Never when they watched, and never their notes.
+- Logging for both needs a signal: it's never queued. "Just me" always works.
+- In a season for two, your seats are above theirs. Slide along it to ask about one episode.
+
 ## Touch (`Haptics`)
 
 `tick` a step, `seat` a pick or a list, `thud` something enters the diary, `ripple` a season finished, `fullHouse` an import

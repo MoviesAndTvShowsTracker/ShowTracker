@@ -120,6 +120,15 @@ final class TogetherTests: XCTestCase {
         sleep(2)
         shot("s1-step")
         let strip = app.descendants(matching: .any)["pair-strip"]
+        if env["SIZE"] != nil {
+            // The strip starts below the fold.
+            for step in 1...2 {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+                sleep(1)
+                shot("s1-large\(step)")
+            }
+            return
+        }
         strip.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.4)).press(forDuration: 0.05, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.1)
         see("You've both seen it", 3)
         shot("s2-touched")

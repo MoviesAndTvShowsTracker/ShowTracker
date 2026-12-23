@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Choose what to share, send it, and wait for a yes. Follows the invite as it goes.
 struct InviteSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(AuthStore.self) private var auth
     private let store = PairStore.shared
@@ -100,11 +101,15 @@ struct InviteSheet: View {
                 .padding(.top, 18)
                 .onChange(of: typed) { problem = nil }
         } buttons: {
+            // At the largest sizes the keyboard covers the line under the field.
+            if typeSize.isAccessibilitySize { ProblemLine(text: problem) }
             BusyButton(title: "Next", busy: false) {
                 code = PairWords.cleanCode(typed)
                 if code == nil { problem = "That isn't a full code. It looks like K7Q M2X." }
             }
-            TextButton(title: "Invite someone instead") { (answering, problem) = (false, nil) }
+            if problem == nil || !typeSize.isAccessibilitySize {
+                TextButton(title: "Invite someone instead") { (answering, problem) = (false, nil) }
+            }
         }
     }
 
