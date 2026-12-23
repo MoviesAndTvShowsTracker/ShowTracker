@@ -326,6 +326,8 @@ function attachEpisodePosters(biggestNight, tracks) {
 }
 
 module.exports = {
+  MAX_NIGHT_MINUTES,
+  MAX_NIGHT_PLAYS,
   buildHourRhythm,
   buildLobbyType,
   tasteHeadline,

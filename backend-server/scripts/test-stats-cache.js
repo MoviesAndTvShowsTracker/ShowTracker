@@ -27,6 +27,14 @@ const decide = (c, extra = {}) => statsCacheDecision({ cached: c, timeZone: tz, 
   // A mark before the build started is already included.
   assert.ok(!isStale(cached({ staleAt: at(-5) })));
 
+  // A new day: this week, the streak and tonight have all moved on, even with nothing logged.
+  const dated = (today) => cached({ stats: { timeZone: tz, schemaVersion: v, house: { today } } });
+  assert.strictEqual(decide(dated('2026-11-25')), 'serve');
+  assert.strictEqual(decide(dated('2026-11-24')), 'serve-and-rebuild');
+  assert.strictEqual(decide(dated('2026-11-24'), { lastRebuildAt: at(-30) }), 'serve-stale');
+  // 02:00 UTC on the 26th is still the 25th in New York.
+  assert.strictEqual(decide(dated('2026-11-25'), { now: new Date('2026-11-26T02:00:00Z') }), 'serve');
+
   // Single flight: concurrent callers share one run; a later call runs again.
   let runs = 0;
   const work = () => new Promise((r) => setTimeout(() => { runs += 1; r(runs); }, 20));
