@@ -50,25 +50,10 @@ enum WatchProviderService {
         guard let res: WatchProviderResponse = try? await APIClient.shared.get(path, auth: false) else {
             return ([], nil)
         }
-        let results = res.results ?? [:]
-        let preferred = (preferredRegion ?? "US").uppercased()
-        var order = [preferred, "US", "CA", "GB"]
-        // Keep unique while preserving priority.
-        var seen = Set<String>()
-        order = order.filter { seen.insert($0).inserted }
-
-        for region in order {
-            if let list = results[region]?.stream, !list.isEmpty {
-                return (Array(list.prefix(8)), region)
-            }
-        }
-        // Last resort: first non-empty region (sorted for stability — not random dict order).
-        for region in results.keys.sorted() {
-            if let list = results[region]?.stream, !list.isEmpty {
-                return (Array(list.prefix(8)), region)
-            }
-        }
-        return ([], nil)
+        // Another country's services are no use to you, so only yours.
+        let region = (preferredRegion ?? "US").uppercased()
+        guard let list = res.results?[region]?.stream, !list.isEmpty else { return ([], nil) }
+        return (Array(list.prefix(8)), region)
     }
 
     static func regionDisplayName(_ code: String) -> String {
