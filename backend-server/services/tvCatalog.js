@@ -40,6 +40,12 @@ function sortedEpisodes(seasonData) {
     .sort((a, b) => a.episode_number - b.episode_number);
 }
 
+/** TMDB's entry for one episode, or null when it can't be reached or doesn't list it. */
+async function listedEpisode(tvId, season, episode, deps = tmdb) {
+  const data = await deps.getTvSeason(tvId, Number(season));
+  return sortedEpisodes(data).find((e) => e.episode_number === Number(episode)) || null;
+}
+
 /** True when TMDB lists this episode. A missing season list falls back to the season's count. */
 async function episodeExists(tvId, catalog, season, episode, deps = tmdb) {
   const entry = catalog.seasons.find((s) => s.season === Number(season));
@@ -62,12 +68,12 @@ async function episodeAfter(tvId, catalog, position, deps = tmdb) {
     const data = await deps.getTvSeason(tvId, s.season);
     if (data) {
       const hit = sortedEpisodes(data).find((e) => !sameSeason || e.episode_number > fromEpisode);
-      if (hit) return { season: s.season, episode: hit.episode_number, name: hit.name || null };
+      if (hit) return { season: s.season, episode: hit.episode_number, name: hit.name || null, runtime: positive(hit.runtime) || null };
       continue;
     }
     // Season list unavailable: trust TMDB's episode count for that season.
-    if (!sameSeason) return { season: s.season, episode: 1, name: null };
-    if (fromEpisode < s.count) return { season: s.season, episode: fromEpisode + 1, name: null };
+    if (!sameSeason) return { season: s.season, episode: 1, name: null, runtime: null };
+    if (fromEpisode < s.count) return { season: s.season, episode: fromEpisode + 1, name: null, runtime: null };
   }
   return null;
 }
@@ -86,6 +92,7 @@ async function resolveProgress(tvId, furthest, deps = tmdb) {
     nextSeason: next ? next.season : null,
     nextEpisode: next ? next.episode : null,
     nextEpisodeName: next ? next.name : null,
+    nextEpisodeRuntime: next ? next.runtime : null,
   };
 }
 
@@ -127,7 +134,7 @@ function statusPatch({ tracking, facts, count, resolved }) {
     resolved,
   });
   if (status !== 'completed') return { status };
-  const patch = { status, nextSeason: null, nextEpisode: null, nextEpisodeName: null };
+  const patch = { status, nextSeason: null, nextEpisode: null, nextEpisodeName: null, nextEpisodeRuntime: null };
   if (!tracking.timesCompleted || tracking.timesCompleted < 1) patch.timesCompleted = 1;
   return patch;
 }
@@ -138,6 +145,7 @@ module.exports = {
   statusPatch,
   episodeAfter,
   episodeExists,
+  listedEpisode,
   loadCatalog,
   regularSeasons,
   resolveProgress,

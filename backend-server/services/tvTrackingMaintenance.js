@@ -33,9 +33,20 @@ function maintenanceDue(userId, now = Date.now()) {
   return true;
 }
 
+/**
+ * Not touched for months. An import counts as touching what you were watching when you left
+ * TV Time (`keptAt`): its dates are old because the app closed, not because you stopped.
+ */
+function isStale(track, now = Date.now()) {
+  const cutoff = now - STALE_MS;
+  if (track.keptAt && new Date(track.keptAt) >= cutoff) return false;
+  const last = track.lastWatchedAt || track.updatedAt;
+  return Boolean(last) && new Date(last) < cutoff;
+}
+
 /** Move inactive shows to paused (stopped) unless caught up, finished, or mid-rewatch. Once a day per user. */
-async function autoPauseStaleTracks(userId) {
-  if (!maintenanceDue(userId)) return 0;
+async function autoPauseStaleTracks(userId, { force = false } = {}) {
+  if (!maintenanceDue(userId) && !force) return 0;
   const cutoff = new Date(Date.now() - STALE_MS);
   const stale = await TvShowTracking.find({
     userFrom: userId,
@@ -48,7 +59,7 @@ async function autoPauseStaleTracks(userId) {
 
   let paused = 0;
   for (const track of stale) {
-    if (isCaughtUpWaiting(track) || isFullyFinished(track)) continue;
+    if (!isStale(track) || isCaughtUpWaiting(track) || isFullyFinished(track)) continue;
     track.status = 'paused';
     await track.save();
     paused += 1;
@@ -75,6 +86,8 @@ function mapTabToStatus(tab) {
 module.exports = {
   maintenanceDue,
   STALE_DAYS,
+  STALE_MS,
+  isStale,
   isCaughtUpWaiting,
   isFullyFinished,
   autoPauseStaleTracks,

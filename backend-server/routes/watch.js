@@ -10,9 +10,11 @@ const { ensureMovieRuntime } = require('../services/mediaMeta');
 const { invalidateUserStats } = require('../services/statsCache');
 const { normalizeRating } = require('../services/ratings');
 const {
+  isValidClientId,
   watchedSummary,
   addFilmPlay,
   removeLatestPlay,
+  removeClientPlay,
   removeAllPlays,
   rateLatestPlay,
   libraryFilmsFromPlays,
@@ -50,11 +52,7 @@ router.post('/watched', authenticate.verifyUser, async (req, res, next) => {
  */
 router.post('/addToWatch', authenticate.verifyUser, async (req, res, next) => {
   try {
-    await moviewatchlist.findOneAndDelete({
-      movieId: req.body.movieId,
-      userFrom: req.user._id,
-    });
-
+    if (!req.body.movieId) return res.status(400).json({ success: false, message: 'Which film?' });
     const runtime = await ensureMovieRuntime(req.body.movieId, req.body.movieRuntime);
     const movieRuntime = runtime > 0 ? String(runtime) : req.body.movieRuntime || '';
 
@@ -77,10 +75,13 @@ router.post('/addToWatch', authenticate.verifyUser, async (req, res, next) => {
       movieRuntime,
       watchedAt,
       note,
+      clientId: req.body.clientId,
     };
     if (req.body.rating !== undefined) fields.rating = rating;
 
     const { play, summary } = await addFilmPlay(req.user._id, fields);
+    // Only once it's saved, or a fault would lose the film from both places.
+    await moviewatchlist.deleteMany({ movieId: String(req.body.movieId), userFrom: req.user._id });
     await invalidateUserStats(req.user._id);
     res.status(200).json({
       success: true,
@@ -92,14 +93,15 @@ router.post('/addToWatch', authenticate.verifyUser, async (req, res, next) => {
       plays: summary.plays,
     });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 
-/** Change the date and/or note of one of your film logs. */
+/** Change the date and/or note of one of your film logs, by its id or the one the phone gave it. */
 router.post('/play/update', authenticate.verifyUser, async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.body.playId)) {
+    const { playId, clientId } = req.body;
+    if (!mongoose.isValidObjectId(playId) && !isValidClientId(clientId)) {
       return res.status(400).json({ success: false, message: 'Unknown log.' });
     }
     let watchedAt;
@@ -118,7 +120,7 @@ router.post('/play/update', authenticate.verifyUser, async (req, res, next) => {
     if (watchedAt === undefined && note === undefined && rating === undefined) {
       return res.status(400).json({ success: false, message: 'Nothing to change.' });
     }
-    const result = await updatePlay(req.user._id, req.body.playId, { watchedAt, note, rating });
+    const result = await updatePlay(req.user._id, { playId, clientId }, { watchedAt, note, rating });
     if (!result) return res.status(404).json({ success: false, message: 'Log not found.' });
     await invalidateUserStats(req.user._id);
     const { summary } = result;
@@ -171,6 +173,8 @@ router.post('/removeFromWatched', authenticate.verifyUser, async (req, res, next
     let payload;
     if (mode === 'all') {
       payload = await removeAllPlays(req.user._id, req.body.movieId);
+    } else if (req.body.clientId !== undefined) {
+      payload = await removeClientPlay(req.user._id, req.body.movieId, req.body.clientId);
     } else {
       payload = await removeLatestPlay(req.user._id, req.body.movieId);
     }
@@ -187,7 +191,7 @@ router.post('/removeFromWatched', authenticate.verifyUser, async (req, res, next
       doc: payload.removed || null,
     });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 

@@ -1,7 +1,10 @@
 const TvShowTracking = require('../models/tvShowTracking');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
 const { normTvId } = require('./tvWatchlistService');
+const { resolveProgress } = require('./tvCatalog');
 
+/** Shows on the go: episodes watched, or one you said you're starting. */
+const IN_PROGRESS = { $or: [{ watchedEpisodeCount: { $gt: 0 } }, { startedAt: { $ne: null } }] };
 const TRACKED_STATUSES = ['watching', 'paused', 'completed', 'rewatching'];
 
 function findTrackingInList(rows, tvId) {
@@ -32,10 +35,13 @@ async function getWatchedEpisodesForShow(userId, tvId) {
   return rows.filter((row) => normTvId(row.tvId) === target).sort(byEpisode);
 }
 
-async function deleteWatchedEpisode(userId, tvId, seasonNumber, episodeNumber) {
+/** With `clientId`, only the log a phone made with that id: undoing must never remove an older one. */
+async function deleteWatchedEpisode(userId, tvId, seasonNumber, episodeNumber, clientId) {
   const target = normTvId(tvId);
   const rows = await TvEpisodeWatch.find({ userFrom: userId, seasonNumber, episodeNumber });
-  const ids = rows.filter((row) => normTvId(row.tvId) === target).map((row) => row._id);
+  const ids = rows
+    .filter((row) => normTvId(row.tvId) === target && (!clientId || row.clientId === String(clientId).toLowerCase()))
+    .map((row) => row._id);
   if (ids.length) await TvEpisodeWatch.deleteMany({ _id: { $in: ids } });
 }
 
@@ -47,6 +53,30 @@ async function deleteWatchedEpisodes(userId, tvId, episodes) {
   );
 }
 
+/**
+ * Update for one episode of a batch. A date is only ever set on a new row; `undated` means
+ * watched before Marquee, on a day nobody remembers.
+ */
+function batchEpisodeUpdate(userId, tvId, ep, { undated = false, watchedAt = new Date() } = {}) {
+  return {
+    $set: {
+      userFrom: userId,
+      tvId,
+      seasonNumber: ep.seasonNumber,
+      episodeNumber: ep.episodeNumber,
+      tmdbEpisodeId: ep.tmdbEpisodeId,
+      episodeName: ep.episodeName,
+      runtimeMinutes: ep.runtimeMinutes || 0,
+    },
+    $setOnInsert: { watchedAt: undated ? null : watchedAt },
+  };
+}
+
+/** A show nobody has watched any of yet, waiting at its first episode. */
+async function startedFields(tvId) {
+  return { startedAt: new Date(), ...(await resolveProgress(tvId, null)) };
+}
+
 /** Return tracking for a show, or null if none / no watched episodes left. */
 async function resolveShowTracking(userId, tvId) {
   const watched = await getWatchedEpisodesForShow(userId, tvId);
@@ -54,7 +84,7 @@ async function resolveShowTracking(userId, tvId) {
 
   if (!tracking) return null;
 
-  if (watched.length === 0) {
+  if (watched.length === 0 && !tracking.startedAt) {
     await TvShowTracking.deleteOne({ _id: tracking._id });
     return null;
   }
@@ -63,6 +93,9 @@ async function resolveShowTracking(userId, tvId) {
 }
 
 module.exports = {
+  IN_PROGRESS,
+  startedFields,
+  batchEpisodeUpdate,
   TRACKED_STATUSES,
   findTracking,
   getWatchedEpisodesForShow,

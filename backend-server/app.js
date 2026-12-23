@@ -69,6 +69,8 @@ app.options('*', cors(corsOptions));
 const loopMonitor = startLoopMonitor();
 app.use(requestTimer({ slowMs: 500 }));
 app.use(logger(process.env.NODE_ENV === 'production' ? 'tiny' : 'dev'));
+// Logging a long show sends every episode at once: about 130 bytes each, so 1mb is some 7,000.
+app.use(['/api/tv/episodes', '/api/tv/rewatch'], express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(rejectOperators);
@@ -109,6 +111,7 @@ app.use('/api/ratings', ratingsRouter);
 app.use('/api/devices', devicesRouter);
 app.use('/api/diary', diaryRouter);
 app.use('/api/home', require('./routes/home'));
+app.use('/api/library', require('./routes/library'));
 app.use('/api/me', require('./routes/me'));
 
 app.use(express.static(path.join(__dirname, 'public')));

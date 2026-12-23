@@ -188,16 +188,20 @@ function trimTaste(profile) {
   };
 }
 
+/** Rows without a date count in all-time totals, and on no day. */
+const NO_DAY = { key: null, hour: null };
+
 function buildRange(rangeKey, window, ctx) {
   const { epRows, filmRows, bounds, trackById, filmMetaMap, tvMetaMap, timeZone, firstKey } = ctx;
   const end = bounds.todayKey;
 
-  const eps = epRows.filter((r) => inWindow(r.stamp.key, window.start, end));
-  const films = filmRows.filter((r) => inWindow(r.stamp.key, window.start, end));
+  const inRange = (r) => (r.stamp.key ? inWindow(r.stamp.key, window.start, end) : !window.start);
+  const eps = epRows.filter(inRange);
+  const films = filmRows.filter(inRange);
 
   const tvMins = eps.reduce((s, r) => s + (r.row.runtimeMinutes || 0), 0);
   const filmMins = films.reduce((s, r) => s + filmRuntimeMinutes(r.row), 0);
-  const days = new Set([...eps, ...films].map((r) => r.stamp.key));
+  const days = new Set([...eps, ...films].map((r) => r.stamp.key).filter(Boolean));
   const uniqueFilms = dedupeFilms(films.map((r) => r.row));
 
   const totals = {
@@ -232,6 +236,7 @@ function buildRange(rangeKey, window, ctx) {
   const bucketIndex = new Map(trend.buckets.map((b, i) => [b.key, i]));
   const dayMap = {};
   for (const r of eps) {
+    if (!r.stamp.key) continue;
     const i = bucketIndex.get(trend.bucketOf(r.stamp.key));
     if (i !== undefined) {
       trend.buckets[i].tvMins += r.row.runtimeMinutes || 0;
@@ -242,6 +247,7 @@ function buildRange(rangeKey, window, ctx) {
     d.tvMinutes += r.row.runtimeMinutes || 0;
   }
   for (const r of films) {
+    if (!r.stamp.key) continue;
     const mins = filmRuntimeMinutes(r.row);
     const i = bucketIndex.get(trend.bucketOf(r.stamp.key));
     if (i !== undefined) {
@@ -291,17 +297,15 @@ function buildStatsRanges({ episodes, episodePlays, rawFilms, tracks, filmMetaMa
   const firstWatch = new Set(episodes);
   const epRows = [];
   for (const row of episodePlays) {
-    const s = stamp(row.watchedAt);
-    if (s) epRows.push({ row, stamp: s, rewatch: !firstWatch.has(row) });
+    epRows.push({ row, stamp: stamp(row.watchedAt) || NO_DAY, rewatch: !firstWatch.has(row) });
   }
   const filmRows = [];
   for (const row of rawFilms) {
-    const s = stamp(row.watchedAt);
-    if (s) filmRows.push({ row, stamp: s });
+    filmRows.push({ row, stamp: stamp(row.watchedAt) || NO_DAY });
   }
   let firstKey = null;
   for (const r of [...epRows, ...filmRows]) {
-    if (!firstKey || r.stamp.key < firstKey) firstKey = r.stamp.key;
+    if (r.stamp.key && (!firstKey || r.stamp.key < firstKey)) firstKey = r.stamp.key;
   }
 
   const ctx = {

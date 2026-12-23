@@ -1,6 +1,8 @@
 const express = require('express');
 const authenticate = require('../authenticate');
-const { buildActivity } = require('../services/diaryActivity');
+const { buildActivity, monthRange } = require('../services/diaryActivity');
+const { removeLog } = require('../services/diaryRemove');
+const { invalidateUserStats } = require('../services/statsCache');
 const { buildDiaryIndex } = require('../services/diaryIndex');
 const { sendWithEtag } = require('../lib/etag');
 const { buildExport, toCsv } = require('../services/diaryExport');
@@ -9,12 +11,30 @@ const { resolveTimeZone } = require('../services/statsCalendar');
 
 const router = express.Router();
 
+/** ?limit= for the newest logs, or ?month=YYYY-MM for all of one month where you are. */
 router.get('/activity', authenticate.verifyUser, async (req, res, next) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 60, 120);
-    const items = await buildActivity(req.user._id, limit);
+    let month = null;
+    if (req.query.month !== undefined) {
+      month = monthRange(req.query.month, resolveTimeZone(req.headers['x-timezone']));
+      if (!month) return res.status(400).json({ success: false, message: 'Unknown month.' });
+    }
+    const items = await buildActivity(req.user._id, limit, month);
     res.status(200).json({ success: true, items });
   } catch (err) {
+    next(err);
+  }
+});
+
+/** Body: { kind, id } of one row from /activity. Removes that log and nothing else. */
+router.post('/remove', authenticate.verifyUser, async (req, res, next) => {
+  try {
+    const result = await removeLog(req.user._id, req.body);
+    await invalidateUserStats(req.user._id);
+    res.status(200).json({ success: true, tracking: result.tracking || null, summary: result.summary || null });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ success: false, message: err.message });
     next(err);
   }
 });

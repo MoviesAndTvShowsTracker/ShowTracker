@@ -5,15 +5,16 @@ const multer = require('multer');
 const { readImportZip, NEEDED_FILES } = require('../lib/safeZip');
 const authenticate = require('../authenticate');
 const ImportJob = require('../models/importJob');
-const { runTvTimeImport } = require('../services/tvtimeImport');
+const { runTvTimeImport, progressSaver } = require('../services/tvtimeImport');
+const { resolveTimeZone } = require('../services/statsCalendar');
 
 const router = express.Router();
 
 const UPLOAD_ROOT = path.join(__dirname, '../tmp/imports');
 const CACHE_PATH = path.join(__dirname, '../scripts/.tvtime-import-cache.json');
 const MAX_ZIP_BYTES = 50 * 1024 * 1024;
-/** Jobs stuck in queued/processing longer than this are marked failed so overwrite can proceed. */
-const STALE_JOB_MS = 2 * 60 * 60 * 1000;
+/** A running import saves progress every few seconds. Silent this long means the server restarted; starting again is safe. */
+const STALE_JOB_MS = 10 * 60 * 1000;
 
 if (!fs.existsSync(UPLOAD_ROOT)) {
   fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
@@ -44,7 +45,7 @@ function rmDirSafe(dir) {
   if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
 }
 
-async function processImportJob(jobId, userId, dataDir, workDir) {
+async function processImportJob(jobId, userId, dataDir, workDir, { replace, timeZone }) {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) {
     await ImportJob.findByIdAndUpdate(jobId, {
@@ -68,20 +69,18 @@ async function processImportJob(jobId, userId, dataDir, workDir) {
       dataDir,
       apiKey,
       cachePath: CACHE_PATH,
-      replace: true,
-      dryRun: false,
-      onProgress: async (phase, detail) => {
-        const label = detail?.done
-          ? `${phase} (${detail.done}/${detail.total})`
-          : phase;
-        await ImportJob.findByIdAndUpdate(jobId, { phase: label }).catch(() => {});
-      },
+      replace,
+      timeZone,
+      onProgress: progressSaver((progress) => {
+        ImportJob.updateOne({ _id: jobId, status: 'processing' }, { phase: progress.phase, progress }).catch(() => {});
+      }),
     });
 
     await ImportJob.findByIdAndUpdate(jobId, {
       status: 'completed',
       phase: 'done',
       report,
+      summary: report.summary,
       finishedAt: new Date(),
     });
     const { invalidateUserStats } = require('../services/statsCache');
@@ -123,8 +122,7 @@ router.post(
         status: { $in: ['queued', 'processing'] },
       }).sort({ createdAt: -1 });
       if (active) {
-        const anchor = active.startedAt || active.createdAt;
-        const ageMs = Date.now() - new Date(anchor).getTime();
+        const ageMs = Date.now() - new Date(active.updatedAt).getTime();
         if (ageMs < STALE_JOB_MS) {
           rmDirSafe(req.file.path);
           return res.status(409).json({
@@ -175,7 +173,12 @@ router.post(
         job,
       });
 
-      setImmediate(() => processImportJob(job._id, req.user._id, dataDir, workDir));
+      // Adds to the diary unless a client asks for `replace` by name.
+      const options = {
+        replace: req.body.mode === 'replace',
+        timeZone: resolveTimeZone(req.headers['x-timezone']),
+      };
+      setImmediate(() => processImportJob(job._id, req.user._id, dataDir, workDir, options));
     } catch (err) {
       if (req.file?.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
       rmDirSafe(workDir);

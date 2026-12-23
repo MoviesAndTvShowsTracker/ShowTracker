@@ -24,23 +24,23 @@ router.post('/watchlisted', authenticate.verifyUser, async (req, res, next) => {
 
 router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const watchlist = new moviewatchlist({ ...req.body, userFrom: req.user._id });
-    await watchlist.save();
+    if (!req.body.movieId) return res.status(400).json({ success: false, message: 'Which film?' });
+    // A phone that lost its signal may send this twice.
+    const key = { userFrom: req.user._id, movieId: String(req.body.movieId) };
+    await moviewatchlist.findOneAndUpdate(key, { ...req.body, ...key }, { upsert: true });
     res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 
 router.post('/removeFromWatchlist', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const doc = await moviewatchlist.findOneAndDelete({
-      movieId: req.body.movieId,
-      userFrom: req.user._id,
-    });
-    res.status(200).json({ success: true, doc });
+    // Every copy: older versions could save a film twice.
+    await moviewatchlist.deleteMany({ movieId: String(req.body.movieId), userFrom: req.user._id });
+    res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 

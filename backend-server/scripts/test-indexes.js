@@ -14,4 +14,17 @@ for (const [path, key] of cases) {
   assert.ok(keys.includes(JSON.stringify(key)), `${model.modelName} has ${JSON.stringify(key)}; has ${keys.join(' ')}`);
 }
 
+// Unique per person, and only for logs that carry an id, so older logs never clash.
+const [, options] = require('../models/watch').schema.indexes().find(([f]) => 'clientId' in f) || [];
+assert.deepStrictEqual(
+  { unique: options?.unique, partial: options?.partialFilterExpression },
+  { unique: true, partial: { clientId: { $type: 'string' } } }
+);
+
+// Marking an episode is an upsert on this key, so sending it twice leaves one row.
+const episode = require('../models/tvEpisodeWatch').schema.indexes()
+  .find(([f]) => 'episodeNumber' in f && 'userFrom' in f);
+assert.deepStrictEqual(Object.keys(episode[0]), ['userFrom', 'tvId', 'seasonNumber', 'episodeNumber']);
+assert.strictEqual(episode[1].unique, true);
+
 console.log('indexes: all passed');

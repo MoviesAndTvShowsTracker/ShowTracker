@@ -37,6 +37,7 @@ router.post('/watchlisted', authenticate.verifyUser, async (req, res, next) => {
 router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) => {
   try {
     const tvId = normTvId(req.body.tvId);
+    if (!tvId) return res.status(400).json({ success: false, message: 'Which show?' });
     const tracked = await TvShowTracking.find({
       userFrom: req.user._id,
       status: { $in: TRACKED_STATUSES },
@@ -48,23 +49,22 @@ router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) =
       });
     }
 
-    const watchlist = new tvwatchlist({ ...req.body, tvId, userFrom: req.user._id });
-    await watchlist.save();
+    // A phone that lost its signal may send this twice.
+    const key = { userFrom: req.user._id, tvId };
+    await tvwatchlist.findOneAndUpdate(key, { ...req.body, ...key }, { upsert: true });
     res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 
 router.post('/removeFromWatchlist', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const doc = await tvwatchlist.findOneAndDelete({
-      tvId: normTvId(req.body.tvId),
-      userFrom: req.user._id,
-    });
-    res.status(200).json({ success: true, doc });
+    // Every copy: older versions could save a show twice.
+    await tvwatchlist.deleteMany({ tvId: normTvId(req.body.tvId), userFrom: req.user._id });
+    res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 

@@ -3,10 +3,14 @@
  * Run: node backend-server/scripts/test-film-watch-plays.js
  */
 const assert = require('assert');
+const Watch = require('../models/watch');
 const {
   summarizePlays,
   libraryFilmsFromPlays,
   sortPlaysNewestFirst,
+  isValidClientId,
+  addFilmPlay,
+  removeClientPlay,
 } = require('../services/filmWatchService');
 
 function test(name, fn) {
@@ -96,4 +100,97 @@ test('libraryFilmsFromPlays collapses to one row with watchCount', () => {
   assert.strictEqual(new Date(inception.watchedAt).toISOString().startsWith('2026-11-22'), true);
 });
 
-console.log('All film watch play tests passed.');
+test('isValidClientId takes a UUID and nothing else', () => {
+  assert.strictEqual(isValidClientId('3F2504E0-4F89-41D3-9A0C-0305E82C3301'), true);
+  for (const bad of [undefined, null, '', { $gt: '' }, ['3F2504E0-4F89-41D3-9A0C-0305E82C3301'], 'a'.repeat(200), 'hello']) {
+    assert.strictEqual(isValidClientId(bad), false, JSON.stringify(bad));
+  }
+});
+
+/** A stand-in for the collection, with the unique rule on (userFrom, clientId). */
+function fakeWatch({ race = false } = {}) {
+  const rows = [];
+  const matches = (q) => rows.filter((r) => Object.entries(q).every(([k, v]) => String(r[k]) === String(v)));
+  let hidden = race;
+  const list = (found) => ({ select: () => list(found), lean: async () => found });
+  return {
+    rows,
+    countDocuments: async (q) => matches(q).length,
+    find: (q) => list(matches(q)),
+    findOne: async (q) => {
+      // The other request saved between our look-up and our insert.
+      if (hidden) { hidden = false; return null; }
+      return matches(q)[0] || null;
+    },
+    bulkWrite: async () => {},
+    deleteOne: async (q) => { const at = rows.indexOf(matches(q)[0]); if (at >= 0) rows.splice(at, 1); },
+    create: async (doc) => {
+      if (doc.clientId && matches({ userFrom: doc.userFrom, clientId: doc.clientId }).length) {
+        throw Object.assign(new Error('duplicate key'), { code: 11000 });
+      }
+      rows.push({ _id: String(rows.length + 1), ...doc });
+      return rows[rows.length - 1];
+    },
+  };
+}
+
+/** Runs addFilmPlay against the stand-in. */
+async function withFake(fake, run) {
+  const names = ['countDocuments', 'find', 'findOne', 'bulkWrite', 'create', 'deleteOne'];
+  const real = names.map((n) => Watch[n]);
+  names.forEach((n) => { Watch[n] = fake[n]; });
+  try { return await run(); } finally { names.forEach((n, i) => { Watch[n] = real[i]; }); }
+}
+
+(async () => {
+  const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+  const film = { movieId: '1', movieTitle: 'Heat' };
+
+  const twice = fakeWatch();
+  await withFake(twice, async () => {
+    const first = await addFilmPlay('u', { ...film, clientId: id });
+    const again = await addFilmPlay('u', { ...film, clientId: id.toUpperCase() });
+    assert.strictEqual(twice.rows.length, 1);
+    assert.strictEqual(again.play._id, first.play._id);
+    assert.strictEqual(again.summary.watchCount, 1);
+    await addFilmPlay('someone else', { ...film, clientId: id });
+    assert.strictEqual(twice.rows.length, 2, 'the id is only unique for one person');
+  });
+  console.log('ok — the same clientId logs once');
+
+  const undone = fakeWatch();
+  await withFake(undone, async () => {
+    await addFilmPlay('u', { ...film, watchedAt: '2020-01-01T20:00:00Z' });
+    await addFilmPlay('u', { ...film, clientId: id });
+    const first = await removeClientPlay('u', '1', id);
+    assert.strictEqual(first.summary.watchCount, 1);
+    const again = await removeClientPlay('u', '1', id);
+    assert.strictEqual(again.removed, null);
+    assert.strictEqual(again.summary.watchCount, 1, 'taking it back twice leaves the older watch alone');
+    await removeClientPlay('u', '1', 'nonsense');
+    assert.strictEqual(undone.rows.length, 1);
+  });
+  console.log('ok — taking back a log twice removes only that log');
+
+  const racing = fakeWatch({ race: true });
+  racing.rows.push({ _id: 'x', userFrom: 'u', movieId: '1', clientId: id });
+  await withFake(racing, async () => {
+    const raced = await addFilmPlay('u', { ...film, clientId: id });
+    assert.strictEqual(racing.rows.length, 1);
+    assert.strictEqual(raced.play._id, 'x');
+  });
+  console.log('ok — two copies arriving together log once');
+
+  const plain = fakeWatch();
+  await withFake(plain, async () => {
+    await addFilmPlay('u', film);
+    await addFilmPlay('u', film);
+    assert.strictEqual(plain.rows.length, 2);
+  });
+  console.log('ok — without a clientId every log counts, as before');
+
+  console.log('All film watch play tests passed.');
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

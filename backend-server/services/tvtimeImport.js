@@ -18,6 +18,10 @@ const {
   clusterRewatchSessions,
   buildRewatchEpisodeDocs,
 } = require('../scripts/tvtime-lib');
+const { resolveProgress } = require('./tvCatalog');
+const { syncRewatchFlags } = require('./filmWatchService');
+const { autoPauseStaleTracks } = require('./tvTrackingMaintenance');
+const { episodesToAdd, datesToFill, stillWatching, hasPlayThatDay, sameSession, lastInOrder, trackingToSave } = require('./tvtimeMerge');
 
 const REQUIRED_FILES = [
   'tracking-prod-records-v2.csv',
@@ -73,6 +77,19 @@ function tvPayload(userId, mapped, extra = {}) {
   };
 }
 
+/** Two copies of one row can only meet if two imports overlap; the first one stands. */
+async function insertMissing(Model, docs) {
+  if (!docs.length) return;
+  await Model.insertMany(docs, { ordered: false }).catch((err) => {
+    if (err.code !== 11000) throw err;
+  });
+}
+
+/**
+ * Adds a TV Time export to the diary. What is already there is never changed or removed,
+ * so the same import can run twice, or again after stopping half way. `replace` empties the
+ * diary first.
+ */
 async function runTvTimeImport({
   userId,
   dataDir,
@@ -80,6 +97,7 @@ async function runTvTimeImport({
   cachePath,
   replace = true,
   dryRun = false,
+  timeZone = 'UTC',
   onProgress = () => {},
 }) {
   validateGdprFolder(dataDir);
@@ -136,9 +154,18 @@ async function runTvTimeImport({
     ...gdpr.tvWatchlist.map((s) => s.tvdbId),
   ]);
 
-  onProgress('mapping_tv', { total: uniqueTvdbIds.size });
+  const filmLists = [gdpr.moviesWatched, gdpr.moviesTowatch, gdpr.movieFavorites];
+  const tvdbIdsToWrite = new Set([...episodesByTvdb.keys(), ...rewatchesByTvdb.keys()]);
+  const found = new Set();
+  const total = uniqueTvdbIds.size + filmLists.flat().length + tvdbIdsToWrite.size + gdpr.moviesWatched.length;
+  let done = 0;
+  const step = (phase, titleKey) => {
+    done += 1;
+    if (titleKey) found.add(titleKey);
+    onProgress(phase, { done, total, titles: found.size });
+  };
+
   const tvMapped = new Map();
-  let tvDone = 0;
   for (const tvdbId of uniqueTvdbIds) {
     const sampleEp =
       episodesByTvdb.get(tvdbId)?.[0] || rewatchesByTvdb.get(tvdbId)?.[0] || null;
@@ -158,8 +185,7 @@ async function runTvTimeImport({
       }
       tvMapped.set(tvdbId, mapped);
       report.tv.mapped += 1;
-      tvDone += 1;
-      if (tvDone % 20 === 0) onProgress('mapping_tv', { done: tvDone, total: uniqueTvdbIds.size });
+      step('mapping_tv', `tv${mapped.tmdbId}`);
       continue;
     }
 
@@ -179,16 +205,15 @@ async function runTvTimeImport({
     } else {
       report.tv.unmapped.push({ tvdbId, name: sample });
     }
-    tvDone += 1;
-    if (tvDone % 20 === 0) onProgress('mapping_tv', { done: tvDone, total: uniqueTvdbIds.size });
+    step('mapping_tv', mapped && `tv${mapped.tmdbId}`);
   }
 
-  onProgress('mapping_movies');
   const watchedMapped = new Map();
   for (const movie of gdpr.moviesWatched) {
     const mapped = await mapper.mapMovie(movie.uuid, movie.name, movie.year);
     if (mapped) watchedMapped.set(movie.uuid, mapped);
     else report.movies.watchedUnmapped.push({ uuid: movie.uuid, name: movie.name, year: movie.year });
+    step('mapping_movies', mapped && `movie${mapped.tmdbId}`);
   }
   report.movies.watchedMapped = watchedMapped.size;
 
@@ -197,6 +222,7 @@ async function runTvTimeImport({
     const mapped = await mapper.mapMovie(movie.uuid, movie.name, movie.year);
     if (mapped) towatchMapped.set(movie.uuid, mapped);
     else report.movies.towatchUnmapped.push({ uuid: movie.uuid, name: movie.name, year: movie.year });
+    step('mapping_movies', mapped && `movie${mapped.tmdbId}`);
   }
   report.movies.towatchMapped = towatchMapped.size;
 
@@ -205,6 +231,7 @@ async function runTvTimeImport({
     const mapped = await mapper.mapMovie(movie.uuid, movie.name, movie.year);
     if (mapped) favoriteMoviesMapped.set(movie.uuid, { mapped, favoritedAt: movie.favoritedAt });
     else report.movies.favoritesUnmapped.push({ uuid: movie.uuid, name: movie.name, year: movie.year });
+    step('mapping_movies', mapped && `movie${mapped.tmdbId}`);
   }
   report.movies.favoritesMapped = favoriteMoviesMapped.size;
 
@@ -229,159 +256,191 @@ async function runTvTimeImport({
     await clearUserData(userId);
   }
 
-  const tvdbIdsToWrite = new Set([...episodesByTvdb.keys(), ...rewatchesByTvdb.keys()]);
-  onProgress('writing_tv', { total: tvdbIdsToWrite.size });
-  let showNum = 0;
+  const mine = { userFrom: userId };
+  const exportEnd = [...gdpr.tvEpisodes, ...(gdpr.tvRewatchPlays || [])]
+    .reduce((latest, e) => Math.max(latest, new Date(e.watchedAt).getTime() || 0), 0);
+  let minutes = 0;
+  let earliest = Infinity;
+  const count = (docs) => {
+    for (const doc of docs) {
+      minutes += Number(doc.runtimeMinutes ?? doc.movieRuntime) || 0;
+      earliest = Math.min(earliest, new Date(doc.watchedAt).getTime() || Infinity);
+    }
+  };
+
   for (const tvdbId of tvdbIdsToWrite) {
     const show = tvMapped.get(tvdbId);
-    if (!show) continue;
-
-    showNum += 1;
-    if (showNum % 5 === 0) onProgress('writing_tv', { done: showNum, total: tvdbIdsToWrite.size });
+    if (!show) {
+      step('writing_tv');
+      continue;
+    }
 
     const watchedEps = episodesByTvdb.get(tvdbId) || [];
     const rewatchPlays = rewatchesByTvdb.get(tvdbId) || [];
-    const progressSeed = [...watchedEps, ...rewatchPlays];
-    const progress = await mapper.resolveShowProgress(show.tmdbId, progressSeed);
+    const progress = await mapper.resolveShowProgress(show.tmdbId, [...watchedEps, ...rewatchPlays]);
     const docs = buildEpisodeDocs(userId, show.tmdbId, progress.show, progress.episodes, watchedEps);
-    if (docs.length) {
-      await TvEpisodeWatch.insertMany(docs, { ordered: false }).catch((err) => {
-        if (err.code !== 11000) throw err;
-      });
+    const inDiary = await TvEpisodeWatch.find({ ...mine, tvId: show.tmdbId }).lean();
+    const added = episodesToAdd(inDiary, docs);
+    await insertMissing(TvEpisodeWatch, added);
+    const dates = datesToFill(inDiary, docs);
+    if (dates.length) {
+      await TvEpisodeWatch.bulkWrite(dates.map(({ _id, watchedAt }) => ({
+        updateOne: { filter: { ...mine, _id, watchedAt: null }, update: { $set: { watchedAt } } },
+      })));
     }
+    count(docs);
 
-    const tracking = buildTrackingDoc(
-      userId,
-      show.tmdbId,
-      progress.show,
-      progress.episodes,
-      watchedEps,
-      progress.next
+    const imported = buildTrackingDoc(
+      userId, show.tmdbId, progress.show, progress.episodes, watchedEps, progress.next
     );
 
-    const sessions = clusterRewatchSessions(rewatchPlays);
+    const savedSessions = await TvRewatchSession.find({ ...mine, tvId: show.tmdbId }).lean();
+    let sessionNumber = Math.max(0, ...savedSessions.map((s) => s.sessionNumber));
+    const totalEpisodes = progress.show.number_of_episodes || progress.episodes.length || 0;
     let fullRewatchCompletions = 0;
-    let latestRewatchAt = null;
 
-    for (let i = 0; i < sessions.length; i += 1) {
-      const sessionPlays = sessions[i];
-      const startedAt = sessionPlays[0]?.watchedAt || new Date();
-      const completedAt =
-        sessionPlays[sessionPlays.length - 1]?.watchedAt || startedAt;
-      const lastPlay = [...sessionPlays].sort(
-        (a, b) =>
-          a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber
-      ).pop();
-      const totalEpisodes =
-        progress.show.number_of_episodes || progress.episodes.length || 0;
+    for (const sessionPlays of clusterRewatchSessions(rewatchPlays)) {
+      const startedAt = sessionPlays[0].watchedAt;
+      const completedAt = sessionPlays[sessionPlays.length - 1].watchedAt;
+      const lastPlay = lastInOrder(sessionPlays);
 
-      const session = await TvRewatchSession.create({
-        userFrom: userId,
-        tvId: show.tmdbId,
-        sessionNumber: i + 1,
-        status: 'completed',
-        startedAt,
-        completedAt,
-        watchedEpisodeCount: sessionPlays.length,
-        totalEpisodes,
-        airedEpisodeCount: totalEpisodes,
-        nextSeason: null,
-        nextEpisode: null,
-        nextEpisodeName: null,
-        lastSeason: lastPlay?.seasonNumber ?? null,
-        lastEpisode: lastPlay?.episodeNumber ?? null,
-        lastWatchedAt: completedAt,
-      });
-
-      const epDocs = buildRewatchEpisodeDocs(
-        userId,
-        show.tmdbId,
-        session._id,
-        progress.episodes,
-        sessionPlays
-      );
-      if (epDocs.length) {
-        await TvRewatchEpisode.insertMany(epDocs, { ordered: false }).catch((err) => {
-          if (err.code !== 11000) throw err;
+      // An import that stopped here left the session without all its episodes: fill it in.
+      let session = sameSession(savedSessions, startedAt);
+      if (!session) {
+        sessionNumber += 1;
+        session = await TvRewatchSession.create({
+          userFrom: userId,
+          tvId: show.tmdbId,
+          sessionNumber,
+          status: 'completed',
+          startedAt,
+          completedAt,
+          watchedEpisodeCount: sessionPlays.length,
+          totalEpisodes,
+          airedEpisodeCount: totalEpisodes,
+          nextSeason: null,
+          nextEpisode: null,
+          nextEpisodeName: null,
+          lastSeason: lastPlay.seasonNumber,
+          lastEpisode: lastPlay.episodeNumber,
+          lastWatchedAt: completedAt,
         });
-        report.tv.rewatchEpisodesImported += epDocs.length;
       }
 
+      const plays = buildRewatchEpisodeDocs(userId, show.tmdbId, session._id, progress.episodes, sessionPlays);
+      const savedPlays = await TvRewatchEpisode.find({ ...mine, sessionId: session._id }).lean();
+      await insertMissing(TvRewatchEpisode, episodesToAdd(savedPlays, plays));
+      count(plays);
+
+      report.tv.rewatchEpisodesImported += plays.length;
       report.tv.rewatchSessions += 1;
       report.tv.rewatchPlays += sessionPlays.length;
-      if (!latestRewatchAt || completedAt > latestRewatchAt) latestRewatchAt = completedAt;
-      if (totalEpisodes > 0 && sessionPlays.length >= totalEpisodes) {
-        fullRewatchCompletions += 1;
-      }
+      if (!imported.lastWatchedAt || completedAt > imported.lastWatchedAt) imported.lastWatchedAt = completedAt;
+      // Only full-show runs count as another finish; part of a show stays as plays.
+      if (totalEpisodes > 0 && sessionPlays.length >= totalEpisodes) fullRewatchCompletions += 1;
     }
+    imported.timesCompleted += fullRewatchCompletions;
 
-    // Only full-show rewatch runs bump timesCompleted (partial season runs stay as plays).
-    if (fullRewatchCompletions > 0 || tracking.status === 'completed') {
-      const base = tracking.status === 'completed' ? 1 : 0;
-      tracking.timesCompleted = Math.max(
-        tracking.timesCompleted || 0,
-        base + fullRewatchCompletions
-      );
-    }
-    if (
-      latestRewatchAt &&
-      (!tracking.lastWatchedAt || latestRewatchAt > new Date(tracking.lastWatchedAt))
-    ) {
-      tracking.lastWatchedAt = latestRewatchAt;
-    }
-
-    await TvShowTracking.findOneAndUpdate({ userFrom: userId, tvId: show.tmdbId }, tracking, {
-      upsert: true,
-      new: true,
-    });
+    const existing = await TvShowTracking.findOne({ ...mine, tvId: show.tmdbId }).lean();
+    const episodes = [...inDiary, ...added];
+    const last = lastInOrder(episodes);
+    const truth = await resolveProgress(
+      show.tmdbId, last ? { season: last.seasonNumber, episode: last.episodeNumber } : null
+    );
+    await TvShowTracking.updateOne(
+      { ...mine, tvId: show.tmdbId },
+      {
+        $set: {
+          ...trackingToSave({ existing, imported, episodes, truth }),
+          ...(stillWatching({ existing, imported, exportEnd }) && !existing?.keptAt && { keptAt: new Date() }),
+        },
+        $setOnInsert: {
+          tvTitle: imported.tvTitle,
+          tvPosterImage: imported.tvPosterImage,
+          tvBackdropImage: imported.tvBackdropImage,
+          activeRewatchSessionId: null,
+        },
+      },
+      { upsert: true }
+    );
     report.tv.episodesImported += docs.length;
     report.tv.shows += 1;
+    step('writing_tv');
   }
   mapper.saveCache();
 
-  onProgress('writing_movies');
-  for (const [uuid, mapped] of watchedMapped) {
-    const source = gdpr.moviesWatched.find((m) => m.uuid === uuid);
-    const data = moviePayload(userId, mapped, { watchedAt: source?.watchedAt || new Date() });
-    await Watch.findOneAndUpdate({ userFrom: userId, movieId: data.movieId }, data, { upsert: true });
+  const importedFilms = new Set();
+  for (const source of gdpr.moviesWatched) {
+    const mapped = watchedMapped.get(source.uuid);
+    // Two entries matched to one film are one watch, not a rewatch.
+    if (mapped && !importedFilms.has(mapped.tmdbId)) {
+      importedFilms.add(mapped.tmdbId);
+      const data = moviePayload(userId, { ...mapped, runtime: mapped.runtime ?? source.runtime }, { watchedAt: source.watchedAt });
+      const plays = await Watch.find({ ...mine, movieId: data.movieId }).lean();
+      if (!hasPlayThatDay(plays, data.watchedAt, timeZone)) await Watch.create(data);
+      await syncRewatchFlags(userId, data.movieId);
+      count([data]);
+    }
+    step('writing_movies');
   }
 
   for (const [, { mapped, favoritedAt }] of favoriteMoviesMapped) {
-    const data = moviePayload(userId, mapped, { favoritedAt: favoritedAt || new Date() });
-    await Favorite.findOneAndUpdate({ userFrom: userId, movieId: data.movieId }, data, { upsert: true });
+    const { userFrom, movieId, ...data } = moviePayload(userId, mapped, { favoritedAt: favoritedAt || new Date() });
+    await Favorite.updateOne({ userFrom, movieId }, { $setOnInsert: data }, { upsert: true });
   }
 
   for (const [, mapped] of towatchMapped) {
-    const data = moviePayload(userId, mapped);
-    const exists = await Watchlist.findOne({ userFrom: userId, movieId: data.movieId });
-    if (!exists) await Watchlist.create(data);
+    const { userFrom, movieId, ...data } = moviePayload(userId, mapped);
+    if (await Watch.findOne({ userFrom, movieId }).lean()) continue;
+    await Watchlist.updateOne({ userFrom, movieId }, { $setOnInsert: data }, { upsert: true });
   }
 
-  onProgress('writing_lists');
   for (const fav of gdpr.tvFavorites) {
     const mapped = tvMapped.get(fav.tvdbId);
     if (!mapped) continue;
-    const data = tvPayload(userId, mapped, { favoritedAt: fav.favoritedAt || new Date() });
-    await FavoriteTv.findOneAndUpdate({ userFrom: userId, tvId: data.tvId }, data, { upsert: true });
+    const { userFrom, tvId, ...data } = tvPayload(userId, mapped, { favoritedAt: fav.favoritedAt || new Date() });
+    await FavoriteTv.updateOne({ userFrom, tvId }, { $setOnInsert: data }, { upsert: true });
     report.tv.favorites += 1;
   }
 
   for (const item of gdpr.tvWatchlist) {
     const mapped = tvMapped.get(item.tvdbId);
     if (!mapped) continue;
-    const tracking = await TvShowTracking.findOne({ userFrom: userId, tvId: mapped.tmdbId });
-    if (tracking) continue;
-    const data = tvPayload(userId, mapped);
-    const exists = await TvWatchlist.findOne({ userFrom: userId, tvId: data.tvId });
-    if (!exists) await TvWatchlist.create(data);
+    const { userFrom, tvId, ...data } = tvPayload(userId, mapped);
+    if (await TvShowTracking.findOne({ userFrom, tvId }).lean()) continue;
+    await TvWatchlist.updateOne({ userFrom, tvId }, { $setOnInsert: data }, { upsert: true });
     report.tv.watchlist += 1;
   }
+
+  // Years of old shows just arrived; the ones long untouched belong under Stopped, not on Home.
+  await autoPauseStaleTracks(userId, { force: true });
+
+  const skipped = [...report.tv.unmapped, ...report.movies.watchedUnmapped, ...report.movies.towatchUnmapped];
+  report.summary = {
+    titles: found.size,
+    minutes,
+    earliestYear: Number.isFinite(earliest) ? new Date(earliest).getUTCFullYear() : null,
+    unmatched: [...new Set(skipped.map((t) => t.name).filter(Boolean))],
+  };
 
   mapper.saveCache();
   return report;
 }
 
+/** Passes progress on at most once a second, and always when the phase changes. */
+function progressSaver(save, now = Date.now) {
+  let last = { at: -Infinity };
+  let detail = { done: 0, total: 0, titles: 0 };
+  return (phase, more) => {
+    detail = { ...detail, ...more };
+    if (phase === last.phase && now() - last.at < 1000) return;
+    last = { phase, at: now() };
+    save({ phase, ...detail });
+  };
+}
+
 module.exports = {
+  progressSaver,
   runTvTimeImport,
   validateGdprFolder,
   REQUIRED_FILES,
