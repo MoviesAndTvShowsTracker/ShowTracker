@@ -66,6 +66,11 @@ actor APIClient {
         return try Self.decode(raw)
     }
 
+    /// A body already made, and its answer as it came. Used by the outbox.
+    nonisolated func post(_ path: String, json: Data) async throws -> Data {
+        try await send(path: path, method: "POST", json: json, auth: true).data
+    }
+
     nonisolated func delete<T: Decodable & Sendable>(_ path: String, auth: Bool = true) async throws -> T {
         let raw = try await send(path: path, method: "DELETE", body: Optional<EmptyBody>.none, auth: auth)
         return try Self.decode(raw)
@@ -118,6 +123,13 @@ actor APIClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try encoder.encode(body)
         }
+        return try await perform(request)
+    }
+
+    private func send(path: String, method: String, json: Data, auth: Bool) async throws -> Raw {
+        var request = try makeURLRequest(path: path, method: method, query: [], auth: auth)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = json
         return try await perform(request)
     }
 

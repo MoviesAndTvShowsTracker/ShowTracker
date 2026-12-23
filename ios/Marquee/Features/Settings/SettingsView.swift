@@ -15,6 +15,7 @@ struct SettingsView: View {
     private enum DeleteStep { case first, second }
 
     @State private var importing = false
+    @State private var unsent = 0
 
     var body: some View {
         @Bindable var preferences = preferences
@@ -62,7 +63,7 @@ struct SettingsView: View {
                     NavigationLink { CreditsView() } label: { SettingsRow("Credits", "film") }
                 }
                 VStack(spacing: 4) {
-                    Button { signingOut = true } label: { Text("Sign out").frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle()) }
+                    Button { Task { await askToSignOut() } } label: { Text("Sign out").frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle()) }
                     Button { deleting = .first } label: {
                         Group { if busy { ProgressView() } else { Text("Delete account") } }
                             .foregroundStyle(theme.muted)
@@ -93,10 +94,10 @@ struct SettingsView: View {
             if on { PushRegistration.requestAndRegister() } else { Task { await EpisodeAlertScheduler.refresh(schedule: [], enabled: false) } }
         }
         .alert("Sign out?", isPresented: $signingOut) {
-            Button("Sign out") { auth.signOut() }
+            Button(unsent > 0 ? "Sign out anyway" : "Sign out", role: unsent > 0 ? .destructive : nil) { Task { await auth.signOut() } }
             Button("Stay", role: .cancel) {}
         } message: {
-            Text("Your diary stays safe in your account.")
+            Text(unsent == 0 ? "Your diary stays safe in your account." : "\(unsent == 1 ? "One change hasn't" : "\(unsent) changes haven't") synced yet. Get online first, or \(unsent == 1 ? "it's" : "they're") lost.")
         }
         .alert("Delete your account?", isPresented: asking(.first)) {
             Button("Continue", role: .destructive) { Task { deleting = .second } }
@@ -119,6 +120,12 @@ struct SettingsView: View {
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] ?? "1.0") (\(info?["CFBundleVersion"] ?? "1"))"
+    }
+
+    private func askToSignOut() async {
+        await Outbox.shared.flush()
+        unsent = await Outbox.shared.waiting
+        signingOut = true
     }
 
     private func deleteAccount() async {

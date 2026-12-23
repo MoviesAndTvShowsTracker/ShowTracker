@@ -146,6 +146,14 @@ struct HomeView: View {
 
     /// After a mark or undo: refresh air dates, recap and recent without a skeleton.
     private func reloadAfterMark() async {
+        if await Outbox.shared.waiting > 0 {
+            // No signal: what's on screen is the newest there is.
+            feed.upNext = upNext.items
+            feed.films = upNext.films
+            HomeService.store(feed)
+            LibraryStore.shared.keep()
+            return
+        }
         HomeService.clearCache()
         guard let fresh = try? await HomeService.load() else { return }
         apply(fresh)

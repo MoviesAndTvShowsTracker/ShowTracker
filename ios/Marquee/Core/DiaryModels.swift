@@ -152,6 +152,9 @@ struct MarkEpisodeBody: Encodable, Sendable{
     var note: String? = nil
     /// Stars (0.5–5); the server stores them doubled.
     var rating: Double? = nil
+
+    /// The same words for marking and unmarking, so one can cancel the other.
+    var subject: String { "episodes:\(tvId):\(seasonNumber)-\(episodeNumber)" }
 }
 
 struct BatchEpisodesBody: Encodable, Sendable{
@@ -167,6 +170,8 @@ struct BatchEpisodesBody: Encodable, Sendable{
     var nextEpisodeName: String? = nil
     /// Watched before Marquee, on a day nobody remembers.
     var undated: Bool? = nil
+
+    var subject: String { "episodes:\(tvId):" + episodes.map { "\($0.seasonNumber)-\($0.episodeNumber)" }.joined(separator: ",") }
 }
 
 struct EpisodeRef: Encodable, Sendable{

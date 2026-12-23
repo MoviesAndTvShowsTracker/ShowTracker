@@ -48,8 +48,9 @@ router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) =
       });
     }
 
-    const watchlist = new tvwatchlist({ ...req.body, tvId, userFrom: req.user._id });
-    await watchlist.save();
+    // A phone that lost its signal may send this twice.
+    const key = { userFrom: req.user._id, tvId };
+    await tvwatchlist.findOneAndUpdate(key, { ...req.body, ...key }, { upsert: true });
     res.status(200).json({ success: true });
   } catch (err) {
     res.status(400).json({ success: false, err });

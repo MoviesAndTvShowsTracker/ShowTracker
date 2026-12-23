@@ -68,6 +68,7 @@ final class LibraryStore {
         loading = true
         defer { loading = false }
         do {
+            try await Outbox.shared.settle()
             var before: Int
             var fresh: [LibraryEntry]
             repeat {
@@ -85,6 +86,9 @@ final class LibraryStore {
             self.error = error.localizedDescription
         }
     }
+
+    /// Keeps changes made without a signal, so they're here after a restart.
+    func keep() { ResponseCache.store(entries, key: Self.cacheKey) }
 
     /// The next account starts empty.
     func reset() {

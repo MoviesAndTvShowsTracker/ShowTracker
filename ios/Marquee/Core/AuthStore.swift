@@ -230,18 +230,21 @@ final class AuthStore {
         }
     }
 
-    func signOut() {
+    /// Anything still waiting to send goes with it, so ask first.
+    func signOut() async {
+        await Outbox.shared.clear()
         GoogleAuth.signOut()
         clearSession()
     }
 
     func deleteAccount() async throws {
         let _: SuccessMessage = try await APIClient.shared.delete("/users/me")
-        signOut()
+        await signOut()
     }
 
     private func persist(_ session: AuthSession) {
         ResponseCache.use(userId: session.userId)
+        Outbox.shared.use(userId: session.userId)
         self.session = session
         KeychainStore.set(session.token, forKey: Keys.token)
         KeychainStore.set(session.userId, forKey: Keys.userId)
@@ -256,6 +259,7 @@ final class AuthStore {
         guard let token = KeychainStore.string(forKey: Keys.token),
               let userId = KeychainStore.string(forKey: Keys.userId) else { return }
         ResponseCache.use(userId: userId)
+        Outbox.shared.use(userId: userId)
         session = AuthSession(
             token: token,
             userId: userId,
@@ -275,6 +279,8 @@ final class AuthStore {
         KeychainStore.remove(Keys.username)
         ResponseCache.clearAll()
         ResponseCache.use(userId: nil)
+        // An expired session keeps what's waiting for when this person is back.
+        Outbox.shared.use(userId: nil)
         APIClient.shared.clearCachedResponses()
         Self.clearPersonal()
     }

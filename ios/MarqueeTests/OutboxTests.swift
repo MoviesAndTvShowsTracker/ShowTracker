@@ -1,0 +1,209 @@
+import XCTest
+@testable import Marquee
+
+final class OutboxTests: XCTestCase {
+    private final class Net: @unchecked Sendable {
+        var error: Error?
+        /// Only these paths fail.
+        var failing: String?
+        var sent: [(path: String, body: [String: Any])] = []
+        var reported: [String] = []
+        var saidWaiting = 0
+        /// The request arrives, but its answer is lost.
+        var loseReply = false
+
+        func post(_ path: String, _ data: Data) throws -> Data {
+            if let error, failing == nil || failing == path { throw error }
+            sent.append((path, (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]))
+            if loseReply { throw Net.offline }
+            return Data(#"{"success":true}"#.utf8)
+        }
+
+        static let offline = APIError.transport(URLError(.notConnectedToInternet))
+    }
+
+    private let net = Net()
+    private let folder = URL.temporaryDirectory.appending(path: "outbox-\(UUID())")
+
+    private func outbox(user: String? = "ann") -> Outbox {
+        let net = net
+        let box = Outbox(folder: folder, post: { try net.post($0, $1) },
+                         onWaiting: { net.saidWaiting += 1 }, onLost: { net.reported.append($0) }, onSent: {})
+        box.use(userId: user)
+        return box
+    }
+
+    private func film(_ id: String, clientId: String = UUID().uuidString) -> OutboxItem {
+        OutboxItem(path: "/watch", body: ["movieId": id, "clientId": clientId], subject: "watch:\(id)", title: "Film \(id)", kind: .log(true), dated: true)
+    }
+
+    private func unfilm(_ id: String) -> OutboxItem {
+        OutboxItem(path: "/unwatch", body: ["movieId": id], subject: "watch:\(id)", title: "Film \(id)", kind: .log(false))
+    }
+
+    private func heart(_ id: String, _ on: Bool) -> OutboxItem {
+        OutboxItem(path: on ? "/fav" : "/unfav", body: ["movieId": id], subject: "fav:\(id)", title: "Film \(id)", kind: .toggle(on))
+    }
+
+    func testOnlineGoesStraightOut() async throws {
+        let box = outbox()
+        let answer = try await box.send(film("1"))
+        XCTAssertNotNil(answer)
+        XCTAssertNil(net.sent[0].body["watchedAt"], "the server's clock is right when it's right now")
+        let left = await box.waiting
+        XCTAssertEqual(left, 0)
+    }
+
+    func testOfflineWaitsThenGoesInOrder() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        for id in ["1", "2", "3"] {
+            let answer = try await box.send(film(id))
+            XCTAssertNil(answer)
+        }
+        XCTAssertEqual(net.saidWaiting, 1, "said once per spell")
+        net.error = nil
+        await box.flush()
+        XCTAssertEqual(net.sent.map { $0.body["movieId"] as? String }, ["1", "2", "3"])
+        let left = await box.waiting
+        XCTAssertEqual(left, 0)
+    }
+
+    func testItCarriesTheTimeItWasLogged() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        let before = Date.now
+        _ = try await box.send(film("1"))
+        try await Task.sleep(for: .milliseconds(30))
+        let after = Date.now
+        net.error = nil
+        await box.flush()
+        let at = try XCTUnwrap(ISODate.parse(net.sent[0].body["watchedAt"] as? String))
+        XCTAssertGreaterThanOrEqual(at.timeIntervalSince(before), -0.01)
+        XCTAssertLessThan(at, after)
+    }
+
+    func testADayYouPickedIsKept() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(OutboxItem(path: "/watch", body: ["movieId": "1", "watchedAt": "2020-01-01T20:00:00.000Z"], subject: "watch:1", title: "", kind: .log(true), dated: true))
+        net.error = nil
+        await box.flush()
+        XCTAssertEqual(net.sent[0].body["watchedAt"] as? String, "2020-01-01T20:00:00.000Z")
+    }
+
+    func testARefusalIsDroppedAndReported() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        _ = try await box.send(heart("2", true))
+        net.error = APIError.server(message: "no", status: 400)
+        net.failing = "/watch"
+        await box.flush()
+        XCTAssertEqual(net.reported, ["Film 1"])
+        XCTAssertEqual(net.sent.map(\.path), ["/fav"])
+        do { _ = try await box.send(film("9")); XCTFail("refused at once") } catch {}
+        let left = await box.waiting
+        XCTAssertEqual(left, 0)
+    }
+
+    func testAServerInTroubleIsWaitedFor() async throws {
+        let box = outbox()
+        net.error = APIError.server(message: "", status: 503)
+        _ = try await box.send(film("1"))
+        await box.flush()
+        let left = await box.waiting
+        XCTAssertEqual(left, 1)
+    }
+
+    func testOneThatAlwaysBreaksTheServerDoesntBlockTheRest() async throws {
+        let box = outbox()
+        net.error = APIError.server(message: "", status: 500)
+        net.failing = "/watch"
+        _ = try await box.send(film("1"))
+        _ = try await box.send(heart("2", true))
+        for _ in 0..<6 { await box.flush() }
+        XCTAssertEqual(net.reported, ["Film 1"])
+        XCTAssertEqual(net.sent.map(\.path), ["/fav"])
+    }
+
+    func testALostReplyIsSentAgainWithTheSameId() async throws {
+        let box = outbox()
+        net.loseReply = true
+        _ = try await box.send(film("1", clientId: "abc"))
+        net.loseReply = false
+        await box.flush()
+        XCTAssertEqual(net.sent.map { $0.body["clientId"] as? String }, ["abc", "abc"], "so the server keeps one")
+    }
+
+    func testUndoingSomethingWaitingSendsNothing() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        _ = try await box.send(film("2"))
+        _ = try await box.send(unfilm("1"))
+        _ = try await box.send(heart("3", true))
+        _ = try await box.send(heart("3", false))
+        net.error = nil
+        await box.flush()
+        XCTAssertEqual(net.sent.map { $0.body["movieId"] as? String }, ["2"])
+    }
+
+    func testLoggingAfterARemovalKeepsBoth() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(unfilm("1"))
+        _ = try await box.send(film("1"))
+        net.error = nil
+        await box.flush()
+        XCTAssertEqual(net.sent.map(\.path), ["/unwatch", "/watch"], "a new log isn't an undo")
+    }
+
+    func testItSurvivesARestart() async throws {
+        net.error = Net.offline
+        _ = try await outbox().send(film("1"))
+        net.error = nil
+        let later = outbox()
+        await later.flush()
+        XCTAssertEqual(net.sent.count, 1)
+    }
+
+    func testAnotherAccountNeverSendsThem() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        net.error = nil
+        box.use(userId: "bob")
+        await box.flush()
+        let bobs = await box.waiting
+        XCTAssertEqual(bobs, 0)
+        XCTAssertTrue(net.sent.isEmpty)
+        box.use(userId: nil)
+        await box.flush()
+        XCTAssertTrue(net.sent.isEmpty)
+        box.use(userId: "ann")
+        await box.flush()
+        XCTAssertEqual(net.sent.count, 1)
+    }
+
+    func testSigningOutForGoodEmptiesIt() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        await box.clear()
+        net.error = nil
+        await outbox().flush()
+        XCTAssertTrue(net.sent.isEmpty)
+    }
+
+    func testAnExpiredSessionKeepsThem() async throws {
+        let box = outbox()
+        net.error = Net.offline
+        _ = try await box.send(film("1"))
+        net.error = APIError.unauthorized
+        await box.flush()
+        let left = await box.waiting
+        XCTAssertEqual(left, 1)
+        XCTAssertTrue(net.reported.isEmpty)
+    }
+}

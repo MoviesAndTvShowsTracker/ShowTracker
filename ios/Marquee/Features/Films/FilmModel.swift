@@ -57,6 +57,7 @@ final class FilmModel {
         loading = true
         defer { loading = false }
         do {
+            try await Outbox.shared.settle()
             async let film = TMDBService.movieDetail(id: id)
             async let state = DiaryService.movieState(id: key)
             let (fresh, mine) = try await (film, state)
@@ -105,7 +106,14 @@ final class FilmModel {
         )
         onWatchlist = false
         lastLog = res.playId.map { ($0, was) }
-        show(res.plays, res.watchCount)
+        if res.playId == DiaryService.waitingPlay {
+            // Only one can be undone from here, so an earlier one gives up its place.
+            let play = FilmPlay(id: DiaryService.waitingPlay, watchedAt: res.watchedAt, note: draft.note.isEmpty ? nil : draft.note, rating: res.rating, isRewatch: !plays.isEmpty)
+            let older = plays.map { $0.id == play.id ? FilmPlay(id: UUID().uuidString, watchedAt: $0.watchedAt, note: $0.note, rating: $0.rating, isRewatch: $0.isRewatch) : $0 }
+            show(([play] + older).sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }, nil)
+        } else {
+            show(res.plays, res.watchCount)
+        }
     }
 
     func edit(_ play: FilmPlay, _ draft: LogDetailsDraft) async throws {
@@ -137,7 +145,12 @@ final class FilmModel {
         let before = (plays, count)
         show(plays.filter { $0.id != play }, max(0, count - 1))
         do {
-            try await DiaryService.removeLog(kind: "film", id: play, mediaId: key)
+            if play == DiaryService.waitingPlay {
+                guard await Outbox.shared.isWaiting("watch:\(key)") else { throw APIError.empty }
+                try await DiaryService.removeMovieWatched(id: key)
+            } else {
+                try await DiaryService.removeLog(kind: "film", id: play, mediaId: key)
+            }
         } catch {
             show(before.0, before.1)
             failed("Couldn't remove that. Try again.")

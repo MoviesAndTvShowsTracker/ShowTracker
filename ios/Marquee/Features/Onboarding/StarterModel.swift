@@ -57,6 +57,8 @@ final class StarterModel {
         guard let saved = ResponseCache.load(Saved.self, key: Self.key, maxAge: .infinity) else { return false }
         done = saved.done
         guard !saved.picks.isEmpty else { return false }
+        // The diary was filled somewhere else since.
+        if !done, let home = HomeService.cached(), !HomeFeedLogic.isStarter(home) { return false }
         restoring = true
         (picks, positions, step) = (saved.picks, saved.positions, saved.step)
         restoring = false
@@ -68,7 +70,11 @@ final class StarterModel {
 
     /// Only an empty diary is asked, and only once.
     func offer(for feed: HomeFeed) {
-        guard HomeFeedLogic.isStarter(feed), !isOpen, saving == nil else { return }
+        guard HomeFeedLogic.isStarter(feed) else {
+            if isOpen { skip() }
+            return
+        }
+        guard !isOpen, saving == nil else { return }
         if ResponseCache.load(Saved.self, key: Self.key, maxAge: .infinity)?.done == true { done = true }
         if !done { isOpen = true }
     }

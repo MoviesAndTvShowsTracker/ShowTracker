@@ -54,7 +54,7 @@ async function deleteWatchedEpisodes(userId, tvId, episodes) {
  * Update for one episode of a batch. A date is only ever set on a new row; `undated` means
  * watched before Marquee, on a day nobody remembers.
  */
-function batchEpisodeUpdate(userId, tvId, ep, { undated = false } = {}) {
+function batchEpisodeUpdate(userId, tvId, ep, { undated = false, watchedAt = new Date() } = {}) {
   return {
     $set: {
       userFrom: userId,
@@ -65,7 +65,7 @@ function batchEpisodeUpdate(userId, tvId, ep, { undated = false } = {}) {
       episodeName: ep.episodeName,
       runtimeMinutes: ep.runtimeMinutes || 0,
     },
-    $setOnInsert: { watchedAt: undated ? null : new Date() },
+    $setOnInsert: { watchedAt: undated ? null : watchedAt },
   };
 }
 

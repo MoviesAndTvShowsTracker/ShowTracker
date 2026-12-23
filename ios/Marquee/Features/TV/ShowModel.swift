@@ -62,6 +62,8 @@ final class ShowModel {
         let episodes: [TVEpisode]
         let before: ShowLog
         let rewatching: Bool
+        /// Logged over a saved copy that may be old.
+        let offline: Bool
     }
 
     let tvId: Int
@@ -80,6 +82,8 @@ final class ShowModel {
 
     @ObservationIgnored private let server: ShowServer
     @ObservationIgnored private var refreshing: Task<Bool, Never>?
+    /// Working from the saved copy, because nothing answers.
+    @ObservationIgnored private var offline = false
     @ObservationIgnored private var line: Task<Void, Never>?
     @ObservationIgnored private var waiting = 0
     @ObservationIgnored private var lastLog: LastLog?
@@ -148,18 +152,21 @@ final class ShowModel {
         loading = true
         defer { loading = false }
         do {
+            try await Outbox.shared.settle()
             async let detail = TMDBService.tvDetail(id: tvId)
             async let state = DiaryService.tvState(id: id)
             let (fresh, mine) = try await (detail, state)
             // An episode logged while this was on its way is newer than the answer.
             if waiting == 0 { log = ShowLog(state: mine) }
             error = nil
+            offline = false
             show(fresh)
             save()
             return true
         } catch {
             guard !Task.isCancelled else { return false }
             self.error = error.localizedDescription
+            offline = Outbox.canWait(error)
             return false
         }
     }
@@ -223,6 +230,8 @@ final class ShowModel {
         let retry = Task { await refresh() }
         self.refreshing = retry
         if await retry.value { return true }
+        // No signal, but the saved copy is here. Marks only ever add, so they can wait for one.
+        if offline, detail != nil, !log.isRewatching { return true }
         Haptics.error()
         Feedback.failed("Couldn't reach your diary. Try again.")
         return false
@@ -275,7 +284,7 @@ final class ShowModel {
             if let name = ep.name { log.names[ep.diaryKey] = name }
         }
         log.onWatchlist = false
-        lastLog = LastLog(episodes: new, before: before, rewatching: before.isRewatching)
+        lastLog = LastLog(episodes: new, before: before, rewatching: before.isRewatching, offline: offline)
 
         let done = Set(new.compactMap(\.season_number)).filter { $0 > 0 && isDone($0) }.max()
         if let done, celebrated.insert(done).inserted {
@@ -312,9 +321,17 @@ final class ShowModel {
         guard let last = lastLog else { return }
         lastLog = nil
         toast = nil
+        let body = batch(last.episodes, lastSeen: nil)
+        if last.offline {
+            guard await Outbox.shared.isWaiting(body.subject) else {
+                // It has gone, and some may have been in your diary all along.
+                Feedback.failed("That's already saved. Tap an episode to change it.")
+                refreshing = Task { await refresh() }
+                return
+            }
+        }
         Haptics.seat()
         putBack(last.episodes, last.before)
-        let body = batch(last.episodes, lastSeen: nil)
         await inLine { [self] in
             do {
                 apply(try await server.unmark(body, last.rewatching), emptied: last.before.watched.isEmpty)
@@ -451,7 +468,7 @@ final class ShowModel {
 
     func rate(_ stars: Double) async throws {
         try await DiaryService.rateShow(tvId: id, rating: stars)
-        log.tracking = try await DiaryService.tracking(for: id) ?? log.tracking
+        log.tracking = (try? await DiaryService.tracking(for: id)) ?? log.tracking
         save()
     }
 

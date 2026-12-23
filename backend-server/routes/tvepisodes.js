@@ -192,6 +192,12 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
     }
 
     const undated = req.body.undated === true;
+    let watchedAt;
+    try {
+      watchedAt = parseWatchedAt(req.body.watchedAt);
+    } catch (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
     // Filling in the past isn't watching something today.
     const before = undated ? await findTracking(userId, tvId) : null;
 
@@ -207,7 +213,7 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
             seasonNumber: ep.seasonNumber,
             episodeNumber: ep.episodeNumber,
           },
-          batchEpisodeUpdate(userId, tvId, ep, { undated }),
+          batchEpisodeUpdate(userId, tvId, ep, { undated, watchedAt }),
           { upsert: true, new: true }
         )
       )

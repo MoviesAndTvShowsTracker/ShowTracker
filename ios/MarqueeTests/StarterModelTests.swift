@@ -151,6 +151,22 @@ final class StarterModelTests: XCTestCase {
         XCTAssertEqual(log.started, ["1"])
     }
 
+    func testADiaryFilledSomewhereElseEndsIt() {
+        let first = model()
+        first.toggle(show(1))
+        var feed = HomeFeed.empty
+        feed.pausedCount = 3
+        let open = model()
+        XCTAssertTrue(open.resume())
+        open.offer(for: feed)
+        XCTAssertFalse(open.isOpen)
+        XCTAssertFalse(model().resume(), "and it stays ended")
+        first.open()
+        first.toggle(show(2))
+        HomeService.store(feed)
+        XCTAssertFalse(model().resume(), "Home already has something")
+    }
+
     func testGoingBackAndTakingAPickOff() {
         let model = model()
         model.toggle(show(1))
