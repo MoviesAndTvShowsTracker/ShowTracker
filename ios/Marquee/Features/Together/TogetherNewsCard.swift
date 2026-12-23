@@ -42,7 +42,10 @@ struct TogetherNewsCard: View {
             do {
                 try await PairStore.shared.answer(news, there: there)
                 Haptics.seat()
-                if !there { await onRemoved() }
+                if !there {
+                    if PairStore.shared.pair.kept ?? 0 > 0 { Feedback.done("You rated or wrote on it, so it stays in your diary.") }
+                    await onRemoved()
+                }
             } catch {
                 Haptics.error()
                 Feedback.failed("Couldn't save that. Try again.")

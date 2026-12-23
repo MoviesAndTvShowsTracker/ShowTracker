@@ -149,6 +149,16 @@ final class TogetherTests: XCTestCase {
         shot("s5-ahead")
     }
 
+    func testADoubleTapLogsOneEpisode() async throws {
+        try await open("home", joined: true)
+        openShow("95396")
+        see("You're in step", 20)
+        app.buttons["we-watched"].doubleTap()
+        see("Next is episode 6", 12)
+        let pair = try await sam("/do?path=/api/pair")
+        XCTAssertEqual((pair["news"] as? [Any])?.count, 1)
+    }
+
     func testAShowTheyreAheadOn() async throws {
         try await open("home", joined: true)
         openShow("136315")
@@ -216,5 +226,33 @@ final class TogetherTests: XCTestCase {
         XCTAssertTrue(app.otherElements["pair-news"].waitForNonExistence(timeout: 8))
         see("Sam is 1 ahead", 10)
         shot("n2-gone")
+    }
+
+    /// Apple's accessibility audit on each new screen. Prints what it finds; runs only when asked.
+    func testAudit() async throws {
+        guard env["RUN_LIVE"] == "1" else { throw XCTSkip("set TEST_RUNNER_RUN_LIVE=1") }
+        func audit(_ name: String) throws {
+            sleep(1)
+            try app.performAccessibilityAudit { issue in
+                print("AUDIT \(name): \(issue.compactDescription) | \(issue.element.map { "'\($0.label)' \($0.frame.integral)" } ?? "no element")")
+                return true
+            }
+        }
+        try await open("home", joined: true)
+        XCTAssertTrue(app.buttons["With Sam"].waitForExistence(timeout: 20))
+        app.buttons["With Sam"].tap()
+        try audit("home")
+        app.tabBars.buttons["You"].tap()
+        app.buttons["watching-with"].tap()
+        try audit("page")
+        openShow("95396")
+        see("You're in step", 20)
+        try audit("show")
+        app.buttons["episode-2-5"].tap()
+        try audit("who")
+        try await open("you", joined: false)
+        XCTAssertTrue(app.buttons["watching-with"].waitForExistence(timeout: 20))
+        app.buttons["watching-with"].tap()
+        try audit("invite")
     }
 }

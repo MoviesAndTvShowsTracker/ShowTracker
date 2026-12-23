@@ -10,6 +10,8 @@ struct Pair: Codable, Equatable, Sendable {
     var name: String?
     var shows: [PairShow] = []
     var news: [PairNews] = []
+    /// Episodes that stayed in your diary because you'd rated or noted them.
+    var kept: Int?
 
     /// One show's worth, so it can be said in a line.
     var firstNews: [PairNews] { news.filter { $0.tvId == news.first?.tvId } }
@@ -24,6 +26,15 @@ struct PairPlace: Codable, Equatable, Sendable {
     var seen: [String] = []
     /// 1 to 10. Only for episodes you've watched too.
     var ratings: [String: Double]?
+
+    /// How many episodes this one has seen past where the other has got to. Specials don't count.
+    fileprivate func past(_ other: PairPlace) -> Int {
+        let start = other.next ?? other.seen.compactMap(EpisodePointer.init(key:)).max { $0.isBefore($1) }
+        return Set(seen).subtracting(other.seen).count { key in
+            guard let episode = EpisodePointer(key: key), episode.season > 0 else { return false }
+            return start.map { !episode.isBefore($0) } ?? true
+        }
+    }
 }
 
 struct PairShow: Codable, Equatable, Identifiable, Sendable {
@@ -54,16 +65,10 @@ struct PairShow: Codable, Equatable, Identifiable, Sendable {
         guard let mine, let theirs else { return .done }
         if mine.rewatching || theirs.rewatching { return .apart(them: !mine.rewatching) }
         if let next = mine.next, next.isSame(as: theirs.next) { return .step(next) }
-        if mine.next == nil, theirs.next == nil { return .done }
-        let ahead = theirs.next.map { them in mine.next.map { $0.isBefore(them) } ?? false } ?? true
-        let (front, back) = ahead ? (theirs, mine) : (mine, theirs)
-        let count = Set(front.seen).subtracting(back.seen).count { key in
-            guard let episode = EpisodePointer(key: key), episode.season > 0, let next = back.next else { return false }
-            return !episode.isBefore(next)
-        }
-        // Only one of you has heard about what's next.
-        if count == 0, front.next == nil || back.next == nil { return .done }
-        return ahead ? .ahead(max(1, count)) : .behind(max(1, count))
+        let them = theirs.past(mine), me = mine.past(theirs)
+        if let my = mine.next, let their = theirs.next { return my.isBefore(their) ? .ahead(max(1, them)) : .behind(max(1, me)) }
+        // Nothing next for one of you: finished, or it hasn't heard about a new season.
+        return them > 0 ? .ahead(them) : me > 0 ? .behind(me) : .done
     }
 }
 
@@ -139,6 +144,6 @@ enum PairWords {
     /// The server's own words when it said no; ours when nothing got there.
     static func failed(_ error: Error) -> String {
         if case APIError.server(let message, let status) = error, (400..<500).contains(status) { return message }
-        return "Logging for you both needs a signal. Nothing was saved."
+        return Outbox.neverLeft(error) ? "Logging for you both needs a signal. Nothing was saved." : "We couldn't check that saved. Look again in a moment."
     }
 }

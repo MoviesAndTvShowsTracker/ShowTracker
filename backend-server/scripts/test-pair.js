@@ -5,12 +5,17 @@
 const assert = require('assert');
 const tmdb = require('../lib/tmdb');
 let tmdbDown = false;
-tmdb.getTvShow = async () => (tmdbDown ? null : { seasons: [{ season_number: 1, episode_count: 4 }], last_episode_to_air: { season_number: 1, episode_number: 4 } });
+let seasonTwo = false;
+tmdb.getTvShow = async () => (tmdbDown ? null : {
+  seasons: [1, 2].slice(0, seasonTwo ? 2 : 1).map((n) => ({ season_number: n, episode_count: 4 })),
+  last_episode_to_air: { season_number: seasonTwo ? 2 : 1, episode_number: 4 },
+});
 tmdb.getTvSeason = async () => (tmdbDown ? null : { episodes: [1, 2, 3, 4].map((n) => ({ episode_number: n, name: `Part ${n}`, runtime: 40 })) });
 const { start } = require('./local-app');
 const Pair = require('../models/pair');
 const Watch = require('../models/tvEpisodeWatch');
 const Tracking = require('../models/tvShowTracking');
+const Queue = require('../models/tvwatchlist');
 
 const eq = assert.deepStrictEqual;
 let n = 0;
@@ -188,6 +193,71 @@ const uuid = () => `00000000-0000-4000-8000-${String(n += 1).padStart(12, '0')}`
     await alex.post('/api/pair/watched', late);
     mongo.rowsOf(Pair).flatMap((p) => p.news).find((x) => x.clientId === late.clientId).at = new Date(Date.now() - 11 * 60000);
     eq((await alex.post('/api/pair/unwatched', late)).body.both, false, 'ten minutes, then ask them');
+  }
+
+  // --- Logging it yourself makes it yours: no one else's undo reaches it
+  for (const own of ['watched', 'mark', 'mark-batch']) {
+    const [alex, sam] = await together();
+    await log(sam, '1', 1);
+    const press = { tvId: '1', seasonNumber: 1, episodeNumber: 2, clientId: uuid() };
+    await alex.post('/api/pair/watched', press);
+    const news = (await pairOf(sam)).news.map((x) => x.id);
+    if (own === 'watched') await sam.post('/api/pair/watched', { ...press, clientId: uuid() });
+    if (own === 'mark') await log(sam, '1', 2, { clientId: uuid() });
+    if (own === 'mark-batch') await sam.post('/api/tv/episodes/mark-batch', { tvId: '1', tvTitle: 'Show 1', episodes: [{ seasonNumber: 1, episodeNumber: 2 }] });
+    eq((await pairOf(sam)).news, [], `${own}: they were there, so there's nothing to ask`);
+    eq((await alex.post('/api/pair/unwatched', press)).body.both, false);
+    await sam.post('/api/pair/news', { ids: news, there: false });
+    eq(rowsOf(sam, '1').length, 2, `${own}: Sam's own log stays`);
+  }
+
+  // --- "I wasn't there" never deletes what you wrote
+  {
+    const [alex, sam] = await together();
+    await log(sam, '1', 1);
+    await alex.post('/api/pair/watched', { tvId: '1', seasonNumber: 1, episodeNumber: 2, clientId: uuid() });
+    await sam.post('/api/tv/episodes/rate-episode', { tvId: '1', seasonNumber: 1, episodeNumber: 2, rating: 4 });
+    const { body } = await sam.post('/api/pair/news', { ids: (await pairOf(sam)).news.map((x) => x.id), there: false });
+    eq([body.kept, body.news, rowsOf(sam, '1').length], [1, [], 2]);
+  }
+
+  // --- A new season, before one of you has logged any of it
+  {
+    const [alex, sam] = await together();
+    for (const who of [alex, sam]) for (const e of [1, 2, 3, 4]) await log(who, '1', e);
+    eq((await showOf(alex, '1')).theirs.next, null);
+    seasonTwo = true;
+    const s2 = (episodeNumber) => ({ tvId: '1', seasonNumber: 2, episodeNumber, clientId: uuid() });
+    eq((await showOf(alex, '1')).theirs.next, { season: 2, episode: 1, name: 'Part 1' });
+    await alex.post('/api/tv/episodes/mark', { ...s2(1), tvTitle: 'Show 1' });
+    eq((await alex.post('/api/pair/watched', s2(2))).body.message, 'Sam is on S2 E1.');
+    eq((await alex.post('/api/pair/watched', s2(1))).status, 200);
+    eq((await showOf(alex, '1')).theirs.next.episode, 2);
+    seasonTwo = false;
+  }
+
+  // --- Taking it back puts their watchlist and Paused back too
+  for (const way of ['undo', "wasn't there"]) {
+    const [alex, sam] = await together();
+    const track = () => mongo.rowsOf(Tracking).find((t) => String(t.userFrom) === String(sam.id) && t.tvId === '2');
+    const queue = () => mongo.rowsOf(Queue).filter((q) => String(q.userFrom) === String(sam.id)).map((q) => [q.tvId, q.tvTitle]);
+    const undo = async (press) => (way === 'undo'
+      ? alex.post('/api/pair/unwatched', press)
+      : sam.post('/api/pair/news', { ids: (await pairOf(sam)).news.map((x) => x.id), there: false }));
+    await Queue.create({ userFrom: sam.id, tvId: '2', tvTitle: 'Saved for later' });
+    const first = { tvId: '2', seasonNumber: 1, episodeNumber: 1, clientId: uuid() };
+    await alex.post('/api/pair/watched', first);
+    eq(queue(), []);
+    await undo(first);
+    eq([queue(), track()], [[['2', 'Saved for later']], undefined], way);
+
+    await log(sam, '2', 1);
+    track().status = 'paused';
+    const second = { ...first, episodeNumber: 2, clientId: uuid() };
+    await alex.post('/api/pair/watched', second);
+    eq(track().status, 'watching');
+    await undo(second);
+    eq([track().status, track().nextEpisode], ['paused', 2], way);
   }
 
   // --- Both press at once

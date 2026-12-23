@@ -132,12 +132,21 @@ final class PairStore {
 
     /// Logs it in both diaries. Theirs moves on straight away, and back again if it didn't save.
     func watched(_ body: MarkEpisodeBody, then next: EpisodePointer?) async throws -> TrackingShowResponse? {
+        try await save(body, orBack: move(body, then: next))
+    }
+
+    /// Shows theirs as moved on, before it's saved. Hands back where they were.
+    func move(_ body: MarkEpisodeBody, then next: EpisodePointer?) -> PairPlace? {
         changes += 1
         let before = show(body.tvId)?.theirs
         edit(body.tvId) { them in
             them.next = next
             them.seen.append("\(body.seasonNumber)-\(body.episodeNumber)")
         }
+        return before
+    }
+
+    func save(_ body: MarkEpisodeBody, orBack before: PairPlace?) async throws -> TrackingShowResponse? {
         do {
             let answer = try await server.watched(body)
             changes += 1

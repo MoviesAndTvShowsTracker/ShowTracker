@@ -3,7 +3,6 @@ import SwiftUI
 /// The top of a show you share: who's ahead, the season for two, and the one thing to press.
 struct TogetherPanel: View {
     @Environment(\.marqueeTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(TogetherMode.key) private var together = false
@@ -12,6 +11,9 @@ struct TogetherPanel: View {
     let name: String
     @State private var touched: Int?
     @State private var waves = 0
+    /// Just pressed. The button already names the next episode, so a double tap would log that too.
+    @State private var resting = false
+    @AccessibilityFocusState private var onStrip: Bool
 
     var body: some View {
         let standing = show.standing, all = model.episodes[model.season] ?? [], seen = Set(show.theirs?.seen ?? [])
@@ -38,6 +40,7 @@ struct TogetherPanel: View {
                 let numbers = PairStrip.window(all.map(\.episode_number), around: model.next?.season == model.season ? model.next?.episode : nil)
                 PairStrip(episodes: numbers, mine: numbersSeen(model.log.watched), theirs: numbersSeen(seen), touched: $touched, waves: waves,
                           name: name, spoken: "\(words.title). \(words.detail)", start: model.next?.episode ?? 1)
+                    .accessibilityFocused($onStrip)
                     .padding(.top, 8)
                     .padding(.horizontal, -4)
                 HStack(spacing: 18) {
@@ -56,6 +59,7 @@ struct TogetherPanel: View {
             guard touched != nil, !voiceOver, (try? await Task.sleep(for: .seconds(4))) != nil else { return }
             touched = nil
         }
+        .onChange(of: onStrip) { if !onStrip { touched = nil } }
         .onChange(of: model.season) { touched = nil }
         .onChange(of: bothFinished(all, seen)) { _, done in if done { waves += 1 } }
     }
@@ -85,7 +89,7 @@ struct TogetherPanel: View {
         case .step(let next):
             if let ep = episode(next), !ep.hasAired { return "Next is \(line(next)), \(EpisodeRow.airDate(ep.air_date))." }
             return "Next is \(line(next))."
-        case .ahead: return model.next.map { "Next for you is \(line($0))." } ?? ""
+        case .ahead: return show.mine?.next.map { "Next for you is \(line($0))." } ?? ""
         case .behind: return show.theirs?.next.map { "\(name)'s next is \(line($0))." } ?? ""
         case .done: return "Nothing left to watch for now."
         case .apart: return "You'll line up again once they're done."
@@ -131,9 +135,12 @@ struct TogetherPanel: View {
                 }
             }
         case .ahead(let count):
-            if let next = model.next, let ep = episode(next), ep.hasAired {
+            if let next = show.mine?.next, let ep = episode(next), ep.hasAired {
                 Button("I watched \(place(next))") { press(ep) { await model.logOnly(ep) } }.buttonStyle(HousePillStyle(wide: true))
-                Hint(count > 1 ? "Then \(count - 1) more and you're in step" : "Then you're in step")
+                // Not when they've skipped ahead: catching up on what they've seen wouldn't get you there.
+                if model.gap(from: next, to: show.theirs?.next) == count {
+                    Hint(count > 1 ? "Then \(count - 1) more and you're in step" : "Then you're in step")
+                }
             }
         case .behind, .done:
             Button(standing == .done ? "What's next for you both" : "See what else fits you both") {
@@ -148,8 +155,14 @@ struct TogetherPanel: View {
 
     /// Logs it, and says what just happened on the strip.
     private func press(_ ep: TVEpisode, _ log: @escaping () async -> Void) {
+        guard !resting else { return }
+        resting = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            resting = false
+        }
         Task { await log() }
-        if ep.season_number == model.season, !reduceMotion { touched = ep.episode_number }
+        if ep.season_number == model.season, !voiceOver { touched = ep.episode_number }
     }
 }
 

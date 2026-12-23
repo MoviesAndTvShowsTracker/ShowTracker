@@ -231,7 +231,7 @@ actor Outbox {
     }
 
     /// There was no way to reach the server at all, so it can't have it.
-    private static func neverLeft(_ error: Error) -> Bool {
+    static func neverLeft(_ error: Error) -> Bool {
         guard case .transport(let cause) = error as? APIError, let code = (cause as? URLError)?.code else { return false }
         return [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff].contains(code)
     }

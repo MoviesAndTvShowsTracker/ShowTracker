@@ -154,4 +154,20 @@ final class PairTests: XCTestCase {
         router.reset()
         XCTAssertNil(router.invite)
     }
+
+    func testOneOfYouHasStartedTheNewSeasonAndTheOtherWasFinished() {
+        let first = (1...4).map { "1-\($0)" }
+        let mine = PairPlace(next: EpisodePointer(season: 2, episode: 2), seen: first + ["2-1"]), theirs = PairPlace(next: nil, seen: first)
+        let show = PairShow(tvId: "1", title: "Show", poster: nil, sharing: .both, mine: mine, theirs: theirs)
+        XCTAssertEqual(show.standing, .behind(1), "you're ahead, not both up to date")
+        XCTAssertEqual(PairShow(tvId: "1", title: "Show", poster: nil, sharing: .both, mine: theirs, theirs: mine).standing, .ahead(1))
+        let heard = PairPlace(next: EpisodePointer(season: 2, episode: 1), seen: first)
+        XCTAssertEqual(PairShow(tvId: "1", title: "Show", poster: nil, sharing: .both, mine: heard, theirs: theirs).standing, .done)
+    }
+
+    func testAnUnsureAnswerIsNeverCalledUnsaved() {
+        for error in [APIError.transport(URLError(.timedOut)), .server(message: "Something went wrong.", status: 500)] {
+            XCTAssertEqual(PairWords.failed(error), "We couldn't check that saved. Look again in a moment.")
+        }
+    }
 }

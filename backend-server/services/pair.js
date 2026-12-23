@@ -1,10 +1,13 @@
 const { randomInt } = require('crypto');
+const { Types } = require('mongoose');
 const Pair = require('../models/pair');
 const User = require('../models/user');
 const TvShowTracking = require('../models/tvShowTracking');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
+const TvWatchlist = require('../models/tvwatchlist');
 const { logEpisode } = require('./episodeLog');
 const { deleteWatchedEpisode, syncTrackingCounts } = require('./tvTrackingService');
+const { resolveProgress } = require('./tvCatalog');
 const { isValidClientId } = require('./filmWatchService');
 const { invalidateUserStats } = require('./statsCache');
 
@@ -79,6 +82,12 @@ async function loadPlaces(people, tvIds) {
     if (!byRow.has(k)) byRow.set(k, []);
     byRow.get(k).push(row);
   }
+  // "Nothing next" was true when they last logged. There may be a new season since.
+  await Promise.all([...byTrack].filter(([k, t]) => !t.nextSeason && t.status !== 'rewatching' && byRow.has(k)).map(async ([k, t]) => {
+    const last = byRow.get(k).at(-1);
+    const now = await resolveProgress(t.tvId, { season: last.seasonNumber, episode: last.episodeNumber });
+    if (now?.nextSeason) Object.assign(t, now, { status: 'watching' });
+  }));
   return {
     track: (userId, tvId) => byTrack.get(key(userId, tvId)) || null,
     rows: (userId, tvId) => byRow.get(key(userId, tvId)) || [],
@@ -196,6 +205,16 @@ async function share(userId, { tvId, on }) {
   await Pair.updateOne({ _id: pair._id, 'shows.tvId': { $ne: id } }, { $push: { shows: showFrom(track, userId) } });
 }
 
+/** They logged it themselves, so they were there: the news goes, and nobody else's undo reaches it. */
+async function claim(userId, tvId, episodes) {
+  const pair = await Pair.findOne({ people: userId }).lean();
+  const mine = (pair?.news || []).filter((x) => same(x.to, userId) && x.tvId === String(tvId)
+    && episodes.some((e) => Number(e.seasonNumber) === x.season && Number(e.episodeNumber) === x.episode));
+  if (mine.length) await clearNews(pair, mine);
+}
+
+const clearNews = (pair, items) => Pair.updateOne({ _id: pair._id }, { $pull: { news: { _id: { $in: items.map((x) => x._id) } } } });
+
 /** Logs one episode in both diaries: only a show you both share, and only the one they're on. */
 async function watched(userId, body) {
   const pair = await sharedPair(userId);
@@ -214,8 +233,19 @@ async function watched(userId, body) {
 
   const clientId = isValidClientId(body.clientId) ? body.clientId.toLowerCase() : undefined;
   const mine = await logEpisode(userId, body);
+  await claim(userId, tvId, [body]);
   if (!seen) {
     const track = places.track(them, tvId);
+    const queued = await TvWatchlist.findOne({ userFrom: them, tvId }).lean();
+    // Said before it's done, so if they log it at the same moment it's still theirs to claim.
+    const news = {
+      _id: new Types.ObjectId(), to: them, by: userId, tvId, title: show.title, season, episode, clientId, at: new Date(),
+      was: {
+        status: ['paused', 'dropped'].includes(track?.status) ? track.status : undefined,
+        queued: queued ? { tvTitle: queued.tvTitle, tvImage: queued.tvImage, tvPosterImage: queued.tvPosterImage, tvRuntime: queued.tvRuntime } : undefined,
+      },
+    };
+    await Pair.updateOne({ _id: pair._id }, { $push: { news: { $each: [news], $slice: -MAX_NEWS } } });
     // Only which episode comes from this phone. Names and pictures are ours, not theirs to set.
     const log = await logEpisode(them, {
       tvId, seasonNumber: season, episodeNumber: episode, clientId,
@@ -226,11 +256,8 @@ async function watched(userId, body) {
       airedEpisodeCount: track?.airedEpisodeCount,
       nextSeason: Number(body.nextSeason) || undefined,
       nextEpisode: Number(body.nextEpisode) || undefined,
-    });
-    if (log.added) {
-      const news = { to: them, by: userId, tvId, title: show.title, season, episode, clientId, at: new Date() };
-      await Pair.updateOne({ _id: pair._id }, { $push: { news: { $each: [news], $slice: -MAX_NEWS } } });
-    }
+    }).catch(async (err) => { await clearNews(pair, [news]); throw err; });
+    if (!log.added) await clearNews(pair, [news]);
   }
   return mine;
 }
@@ -240,6 +267,25 @@ async function takeBack(userId, { tvId, season, episode, clientId }) {
   const tracking = await syncTrackingCounts(userId, tvId);
   await invalidateUserStats(userId);
   return tracking;
+}
+
+/** Takes a log someone else made out of `news.to`'s diary, unless they've written on it. */
+async function undoNews(news) {
+  const { to: userFrom, tvId, was } = news;
+  const row = await TvEpisodeWatch.findOne({
+    userFrom, tvId, seasonNumber: news.season, episodeNumber: news.episode, clientId: news.clientId,
+  }).lean();
+  if (!row) return 'gone';
+  if (row.rating || row.note) return 'kept';
+  const tracking = await takeBack(userFrom, news);
+  if (tracking && was?.status) {
+    await TvShowTracking.updateOne({ userFrom, tvId }, { $set: { status: was.status } });
+    await invalidateUserStats(userFrom);
+  }
+  if (!tracking && was?.queued) {
+    await TvWatchlist.updateOne({ userFrom, tvId }, { $setOnInsert: was.queued }, { upsert: true });
+  }
+  return 'undone';
 }
 
 /**
@@ -253,25 +299,23 @@ async function unwatched(userId, body) {
   const news = pair?.news.find((x) => x.clientId === what.clientId && same(x.by, userId) && Date.now() - x.at < UNDO_MS);
   let both = false;
   if (news) {
-    const row = await TvEpisodeWatch.findOne({
-      userFrom: news.to, tvId: news.tvId, seasonNumber: news.season, episodeNumber: news.episode, clientId: news.clientId,
-    }).lean();
-    if (row && !row.rating && !row.note) {
-      await takeBack(news.to, news);
-      both = true;
-    }
-    if (both || !row) await Pair.updateOne({ _id: pair._id }, { $pull: { news: { _id: news._id } } });
+    const how = await undoNews(news);
+    both = how === 'undone';
+    if (how !== 'kept') await clearNews(pair, [news]);
   }
   return { both, tracking: await takeBack(userId, what) };
 }
 
-/** Clears news you've read. `there: false` takes those episodes out of your diary again. */
+/** Clears news you've read. `there: false` takes those episodes out again; `kept` counts the ones you'd rated or noted. */
 async function answer(userId, { ids, there }) {
   const pair = await findPair(userId);
   const wanted = Array.isArray(ids) ? ids.map(String) : [];
   const mine = (pair?.news || []).filter((x) => same(x.to, userId) && wanted.includes(String(x._id)));
-  if (there === false) for (const news of mine) await takeBack(userId, news);
-  if (mine.length) await Pair.updateOne({ _id: pair._id }, { $pull: { news: { _id: { $in: mine.map((x) => x._id) } } } });
+  let kept = 0;
+  // Newest first, so what the oldest one changed is put back last.
+  if (there === false) for (const news of mine.reverse()) if (await undoNews(news) === 'kept') kept += 1;
+  if (mine.length) await clearNews(pair, mine);
+  return { kept };
 }
 
-module.exports = { cleanCode, describe, invite, preview, accept, leave, share, watched, unwatched, answer };
+module.exports = { cleanCode, describe, invite, preview, accept, leave, share, claim, watched, unwatched, answer };

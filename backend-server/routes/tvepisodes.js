@@ -17,6 +17,7 @@ const { invalidateUserStats } = require('../services/statsCache');
 const { normalizeRating } = require('../services/ratings');
 const { parseWatchedAt, parseNote } = require('../lib/diaryInput');
 const { mergeEpisodePlaysForTime } = require('../services/userStatsDashboard');
+const { claim } = require('../services/pair');
 const { logEpisode, notListedMessage, unknownEpisodes } = require('../services/episodeLog');
 
 function notListed(res, ep) {
@@ -65,6 +66,7 @@ router.post('/mark', authenticate.verifyUser, async (req, res, next) => {
   try {
     const userId = req.user._id;
     const { added, tracking } = await logEpisode(userId, req.body);
+    await claim(userId, req.body.tvId, [req.body]);
     const episodes = await TvEpisodeWatch.find({ userFrom: userId, tvId: String(req.body.tvId) }).sort({
       seasonNumber: 1,
       episodeNumber: 1,
@@ -157,7 +159,7 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
       episodeNumber: 1,
     });
 
-    await invalidateUserStats(userId);
+    await Promise.all([invalidateUserStats(userId), claim(userId, tvId, episodes)]);
     res.status(200).json({ success: true, tracking, episodes: allEpisodes });
   } catch (err) {
     next(err);

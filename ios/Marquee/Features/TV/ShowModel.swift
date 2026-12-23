@@ -141,11 +141,23 @@ final class ShowModel {
     /// This show with the person you watch with, if you share it. Your side is what's on this screen.
     var shared: PairShow? {
         guard !log.isRewatching else { return nil }
-        return pair.show(id)?.seen(from: PairPlace(next: next, seen: Array(log.watched)))
+        return pair.show(id)?.seen(from: PairPlace(next: pairNext, seen: Array(log.watched)))
+    }
+
+    /// Finished here, but the server may know of a new season.
+    private var pairNext: EpisodePointer? {
+        next ?? pair.show(id)?.mine?.next.flatMap { log.watched.contains("\($0.season)-\($0.episode)") ? nil : $0 }
+    }
+
+    /// Episodes from one to just before the other, across seasons.
+    func gap(from start: EpisodePointer, to end: EpisodePointer?) -> Int? {
+        guard let end else { return nil }
+        let between = seasons.filter { $0.number >= start.season && $0.number < end.season }.reduce(0) { $0 + $1.episodeCount }
+        return between + end.episode - start.episode
     }
 
     /// The one you're both on.
-    func isShared(_ ep: TVEpisode) -> Bool { isNext(ep) && !log.isRewatching && pair.isInStep(id, next: next) }
+    func isShared(_ ep: TVEpisode) -> Bool { !log.isRewatching && pairNext?.isSame(as: EpisodePointer(season: ep.season_number ?? 0, episode: ep.episode_number)) == true && pair.isInStep(id, next: pairNext) }
 
     func watched(in season: Int) -> Int { log.watched.count { $0.hasPrefix("\(season)-") } }
 
@@ -328,16 +340,19 @@ final class ShowModel {
 
         if let both {
             // Theirs moves on now, not when it's this one's turn to save.
-            let saving = Task { try await pair.watched(both, then: next) }
+            let theirs = pair.move(both, then: next)
             await inLine { [self] in
                 do {
-                    apply(ShowChange(tracking: try await saving.value?.tracking))
-                    await pair.refresh()
+                    apply(ShowChange(tracking: try await pair.save(both, orBack: theirs)?.tracking))
+                    // With another one waiting, what's on screen is ahead of the server.
+                    if waiting <= 1 { await pair.refresh() }
                 } catch {
                     putBack(new, before)
                     if self.toast?.id == toast.id { self.toast = nil }
                     Haptics.error()
                     Feedback.failed(PairWords.failed(error))
+                    // It may have saved after all.
+                    if Outbox.canWait(error), !Outbox.neverLeft(error) { refreshing = Task { await refresh() } }
                 }
             }
             return

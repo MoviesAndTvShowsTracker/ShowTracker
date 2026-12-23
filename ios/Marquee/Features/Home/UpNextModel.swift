@@ -71,6 +71,8 @@ final class UpNextModel {
     }
 
     func log(_ candidate: TonightCandidate, together: Bool = false) async {
+        // A double tap would put the next episode in their diary too.
+        if together, isDone(candidate) { return }
         switch candidate.source {
         case .episode(let item): if together { await mark(item, together: true) } else { await tap(item) }
         case .film(let film): await log(film)
@@ -127,13 +129,15 @@ final class UpNextModel {
                     if finished { items.remove(at: i) } else { items[i] = saved }
                 }
                 if !justMarked.contains(id) { flash(id) }
-                if together { toast = Toast(title: "Logged for you both") } else { announce(before, result, finished: finished) }
+                if together, result.added { toast = Toast(title: "Logged for you both") } else { announce(before, result, finished: finished) }
                 onChange()
             } catch {
                 if let i = self.index(of: id) { items[i] = saved }
                 justMarked.remove(id)
                 Haptics.error()
                 errorMessage = together ? PairWords.failed(error) : "Couldn’t log that. Try again."
+                // It may have saved after all.
+                if together, Outbox.canWait(error), !Outbox.neverLeft(error) { onChange() }
             }
             return
         }
@@ -142,7 +146,8 @@ final class UpNextModel {
     private func markBoth(_ track: TrackingRecord) async throws -> EpisodeMarker.Result {
         let body = try await EpisodeMarker.nextBody(track)
         let later = body.nextSeason.flatMap { season in body.nextEpisode.map { EpisodePointer(season: season, episode: $0, name: body.nextEpisodeName) } }
-        return .init(body: body, updated: try await pair.watched(body, then: later)?.tracking)
+        let answer = try await pair.watched(body, then: later)
+        return .init(body: body, updated: answer?.tracking, added: answer?.added ?? true)
     }
 
     /// Moves the row to the next episode now; the save confirms it, or we put it back.

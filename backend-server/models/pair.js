@@ -21,6 +21,8 @@ const PairNews = new Schema({
   season: Number,
   episode: Number,
   clientId: String,
+  /** What logging it changed for them, to put back if it's undone. */
+  was: { status: String, queued: Schema.Types.Mixed },
   at: { type: Date, default: Date.now },
 });
 

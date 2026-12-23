@@ -213,4 +213,42 @@ final class ShowModelTests: XCTestCase {
         show.log.tracking = TrackingRecord(tvId: "1", status: "rewatching", nextSeason: 1, nextEpisode: 4)
         XCTAssertNil(show.shared)
     }
+
+    /// The second goes only once the first has landed, or the server says Sam isn't there yet.
+    func testTwoEpisodesInARowGoOneAfterTheOther() async {
+        var sending = 0, most = 0, sent: [Int] = []
+        let place = PairPlace(next: EpisodePointer(season: 1, episode: 4), seen: ["1-1", "1-2", "1-3"])
+        let pair = Pair(status: .on, name: "Sam", shows: [PairShow(tvId: "1", title: "Show", poster: nil, sharing: .both, mine: place, theirs: place)])
+        let store = PairStore(pair: pair, server: PairServer(
+            load: { throw APIError.empty }, send: { _, _ in pair }, preview: { _ in throw APIError.empty },
+            watched: { body in
+                sending += 1
+                most = max(most, sending)
+                try await Task.sleep(for: .milliseconds(30))
+                sending -= 1
+                sent.append(body.episodeNumber)
+                return nil
+            },
+            unwatched: { _ in (true, nil) }
+        ))
+        let show = model([1: (1...8).map { ep(1, $0) }], watched: ["1-1", "1-2", "1-3"], next: (1, 4), sent: Sent(), pair: store)
+        let four = ep(1, 4), five = ep(1, 5)
+        let one = Task { await show.markTogether(four) }
+        try? await Task.sleep(for: .milliseconds(10))
+        XCTAssertEqual(show.shared?.standing, .step(EpisodePointer(season: 1, episode: 5)), "theirs moves on at once")
+        let two = Task { await show.markTogether(five) }
+        await one.value
+        await two.value
+        XCTAssertEqual(most, 1)
+        XCTAssertEqual(sent, [4, 5])
+    }
+
+    func testTheHintOnlyPromisesWhatsTrue() {
+        let show = together(sent: Sent(), both: Both())
+        show.seasons = [SeasonInfo(number: 1, episodeCount: 8), SeasonInfo(number: 2, episodeCount: 6)]
+        func at(_ s: Int, _ e: Int) -> EpisodePointer { EpisodePointer(season: s, episode: e) }
+        XCTAssertEqual(show.gap(from: at(1, 4), to: at(1, 6)), 2)
+        XCTAssertEqual(show.gap(from: at(1, 7), to: at(2, 2)), 3)
+        XCTAssertNil(show.gap(from: at(1, 4), to: nil))
+    }
 }
