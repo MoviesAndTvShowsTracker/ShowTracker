@@ -99,36 +99,3 @@ struct RailSkeleton: View {
         }
     }
 }
-
-struct ProfileSkeleton: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 14) {
-                SkeletonBlock(height: 56, width: 56, radius: 16)
-                VStack(alignment: .leading, spacing: 8) {
-                    SkeletonBlock(height: 10, width: 72)
-                    SkeletonBlock(height: 22, width: 140)
-                    SkeletonBlock(height: 12, width: 180)
-                }
-                Spacer()
-            }
-            SkeletonBlock(height: 148, radius: 20)
-            HStack(spacing: 10) {
-                SkeletonBlock(height: 72, radius: 14)
-                SkeletonBlock(height: 72, radius: 14)
-                SkeletonBlock(height: 72, radius: 14)
-            }
-            rail
-            rail
-        }
-    }
-
-    private var rail: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SkeletonBlock(height: 18, width: 120)
-            RailSkeleton()
-                .padding(.horizontal, -20)
-        }
-    }
-}
-

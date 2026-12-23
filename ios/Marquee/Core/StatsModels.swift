@@ -49,6 +49,8 @@ struct DashboardStats: Codable, Sendable{
     var ranges: StatsRanges? = nil
     var tv: StatsTVBlock? = nil
     var weekday: [StatsWeekdayBucket]? = nil
+    /// One true line about how you watch.
+    var tasteHeadline: String? = nil
 }
 
 struct StatsTVBlock: Codable, Sendable {

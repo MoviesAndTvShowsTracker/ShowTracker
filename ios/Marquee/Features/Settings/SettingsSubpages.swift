@@ -16,12 +16,6 @@ struct AppearanceSettingsView: View {
                 Toggle(isOn: Bindable(preferences).hapticsEnabled) {
                     SettingsLabel("Haptics", systemImage: "hand.tap")
                 }
-                Picker(selection: Bindable(preferences).gridDensity) {
-                    Text("Cozy").tag(GridDensity.cozy)
-                    Text("Compact").tag(GridDensity.compact)
-                } label: {
-                    SettingsLabel("Poster size", systemImage: "square.grid.2x2")
-                }
             }
         }
         .listStyle(.insetGrouped)

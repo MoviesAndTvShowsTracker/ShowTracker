@@ -120,10 +120,10 @@ function buildLobbyType({
 }
 
 /** One true sentence about how someone watches. The first that fits. */
-function tasteHeadline(lobbyType, logs) {
+function tasteHeadline(lobbyType, logs, completionRate) {
   if (logs < 10) return 'You’re just getting started';
   if (lobbyType.pass === 'rewatcher') return 'You go back to the good ones';
-  if (lobbyType.finish === 'completist') return 'You finish what you start';
+  if (lobbyType.finish === 'completist' && completionRate >= 60) return 'You finish what you start';
   if (lobbyType.schedule === 'nightHouse') return 'You watch when the house is asleep';
   if (lobbyType.media === 'film') return 'You’re here for the films';
   if (lobbyType.media === 'tv') return 'You like a long story';

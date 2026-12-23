@@ -74,35 +74,6 @@ struct CastBubble: View {
     }
 }
 
-enum GridDensity: Int, CaseIterable, Identifiable {
-    case cozy = 3
-    case compact = 4
-    var id: Int { rawValue }
-    var label: String { rawValue == 3 ? "3" : "4" }
-}
-
-struct GridDensityToggle: View {
-    @Environment(\.marqueeTheme) private var theme
-    @Binding var density: GridDensity
-
-    var body: some View {
-        Button {
-            withAnimation(MarqueeMotion.micro) {
-                density = density == .cozy ? .compact : .cozy
-            }
-            Haptics.light()
-        } label: {
-            Image(systemName: density == .cozy ? "square.grid.2x2" : "square.grid.3x3")
-                .font(.body.weight(.medium))
-                .foregroundStyle(theme.olive)
-                .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(density == .cozy ? "Show denser grid" : "Show larger posters")
-    }
-}
-
 struct MediaNavLink<Label: View>: View {
     let id: Int
     let kind: MediaKind

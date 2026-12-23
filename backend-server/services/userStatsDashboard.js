@@ -596,7 +596,7 @@ async function buildUserStatsDashboard(userId, options = {}) {
     library: libraryFull,
     rhythm,
     lobbyType,
-    tasteHeadline: tasteHeadline(lobbyType, episodePlays.length + rawFilms.length),
+    tasteHeadline: tasteHeadline(lobbyType, episodePlays.length + rawFilms.length, libraryFull.completionRate),
     seasonArcs,
     biggestNight,
     hotTakes,

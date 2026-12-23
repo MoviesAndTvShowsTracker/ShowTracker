@@ -44,10 +44,6 @@ final class AppPreferences {
         didSet { defaults.set(hapticsEnabled, forKey: Keys.haptics) }
     }
 
-    var gridDensity: GridDensity {
-        didSet { defaults.set(gridDensity.rawValue, forKey: Keys.grid) }
-    }
-
     var episodeAlertsEnabled: Bool {
         didSet { defaults.set(episodeAlertsEnabled, forKey: Keys.episodeAlerts) }
     }
@@ -85,8 +81,6 @@ final class AppPreferences {
         appearance = Appearance(rawValue: appearanceRaw) ?? .system
         blobsEnabled = defaults.object(forKey: Keys.blobs) as? Bool ?? true
         hapticsEnabled = defaults.object(forKey: Keys.haptics) as? Bool ?? true
-        let densityRaw = defaults.object(forKey: Keys.grid) as? Int ?? GridDensity.cozy.rawValue
-        gridDensity = GridDensity(rawValue: densityRaw) ?? .cozy
         episodeAlertsEnabled = defaults.object(forKey: Keys.episodeAlerts) as? Bool ?? false
         let storedProviders = defaults.array(forKey: Keys.providers) as? [Int] ?? []
         preferredProviderIds = Set(storedProviders)
@@ -109,7 +103,6 @@ final class AppPreferences {
         static let appearance = "marquee.appearance"
         static let blobs = "marquee.blobs"
         static let haptics = "marquee.haptics"
-        static let grid = "marquee.gridDensity"
         static let episodeAlerts = "marquee.episodeAlerts"
         static let providers = "marquee.preferredProviders"
         static let watchRegion = "marquee.watchRegion"
