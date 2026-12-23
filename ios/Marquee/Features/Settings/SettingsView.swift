@@ -437,7 +437,7 @@ struct TVTimeImportView: View {
     var body: some View {
         Form {
             Section {
-                Text("Export your data from TV Time (GDPR zip) and Marquee will pull in the shows you’ve logged.")
+                Text("Export your data from TV Time (GDPR zip) and Marquee will add what’s in it to your diary. Nothing you’ve logged here changes.")
                     .foregroundStyle(theme.inkMuted)
             }
 
@@ -447,8 +447,8 @@ struct TVTimeImportView: View {
                         Text(importStatus.status ?? "unknown")
                             .foregroundStyle(theme.olive)
                     }
-                    if let report = importStatus.report ?? importStatus.message {
-                        Text(report)
+                    if let line = importStatus.summary.map({ "\($0.titles) titles in your diary." }) ?? importStatus.errorMessage {
+                        Text(line)
                             .font(.caption)
                             .foregroundStyle(theme.inkMuted)
                     }

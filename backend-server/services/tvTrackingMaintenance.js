@@ -34,8 +34,8 @@ function maintenanceDue(userId, now = Date.now()) {
 }
 
 /** Move inactive shows to paused (stopped) unless caught up, finished, or mid-rewatch. Once a day per user. */
-async function autoPauseStaleTracks(userId) {
-  if (!maintenanceDue(userId)) return 0;
+async function autoPauseStaleTracks(userId, { force = false } = {}) {
+  if (!maintenanceDue(userId) && !force) return 0;
   const cutoff = new Date(Date.now() - STALE_MS);
   const stale = await TvShowTracking.find({
     userFrom: userId,

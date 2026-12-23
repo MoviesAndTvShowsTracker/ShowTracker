@@ -97,8 +97,8 @@ export default function TvTimeImportSection() {
     <section className="glass-card p-5 sm:p-6">
       <h2 className="section-title mb-2 normal-case tracking-wide">Import from TV Time</h2>
       <p className="mb-4 text-sm text-muted">
-        Upload the GDPR export zip from TV Time. We&apos;ll replace your Marquee diary with that
-        data — episodes, films, favorites, and watchlists. Usually takes 5–15 minutes; you can leave
+        Upload the GDPR export zip from TV Time. We&apos;ll add its episodes,
+        films, favorites, and watchlists to your diary. Nothing you&apos;ve logged here changes. Usually takes 5–15 minutes; you can leave
         and come back here to check progress.
       </p>
 
@@ -175,7 +175,7 @@ export default function TvTimeImportSection() {
           <form onSubmit={onUpload} className="state-enter space-y-3">
             {isDone && (
               <p className="text-sm text-ink">
-                Upload again to overwrite your diary with a fresh TV Time export.
+                Upload a newer export any time. Only what&apos;s missing gets added.
               </p>
             )}
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-surface/50 px-4 py-8 transition-all duration-200 hover:border-accent/40 hover:bg-accent/5 active:scale-[0.99]">
@@ -183,7 +183,7 @@ export default function TvTimeImportSection() {
               <span className="text-sm font-medium text-ink">
                 {selectedName || 'Choose TV Time export .zip'}
               </span>
-              <span className="mt-1 text-xs text-muted">Max 50 MB · replaces your current diary</span>
+              <span className="mt-1 text-xs text-muted">Max 50 MB · adds to your diary</span>
               <input
                 ref={fileRef}
                 type="file"
@@ -200,7 +200,7 @@ export default function TvTimeImportSection() {
               </p>
             )}
             <button type="submit" disabled={uploading} className="btn-primary w-full sm:w-auto">
-              {uploading ? 'Uploading…' : isDone ? 'Overwrite with new import' : 'Start import'}
+              {uploading ? 'Uploading…' : isDone ? 'Import again' : 'Start import'}
             </button>
           </form>
         </>

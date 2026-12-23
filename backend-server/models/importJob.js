@@ -10,6 +10,17 @@ const ImportJob = new Schema(
       default: 'queued',
     },
     phase: { type: String, default: 'queued' },
+    /** Across the whole import, so a bar only ever moves forward. */
+    progress: {
+      phase: String,
+      done: { type: Number, default: 0 },
+      total: { type: Number, default: 0 },
+      titles: { type: Number, default: 0 },
+    },
+    summary: {
+      type: { titles: Number, minutes: Number, earliestYear: Number, unmatched: [String] },
+      default: undefined,
+    },
     report: { type: Schema.Types.Mixed },
     errorMessage: { type: String },
     startedAt: { type: Date },

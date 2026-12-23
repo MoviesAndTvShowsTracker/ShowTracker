@@ -503,8 +503,24 @@ struct ImportStatusResponse: Codable, Sendable{
     let job: ImportJob?
 }
 
-struct ImportJob: Codable, Sendable{
+struct ImportJob: Codable, Sendable, Equatable {
+    /// Counted across the whole import.
+    struct Progress: Codable, Sendable, Equatable {
+        let phase: String?
+        let done: Int?
+        let total: Int?
+        let titles: Int?
+    }
+
+    struct Summary: Codable, Sendable, Equatable {
+        let titles: Int
+        let minutes: Int
+        let earliestYear: Int?
+        let unmatched: [String]?
+    }
+
     let status: String?
-    let message: String?
-    let report: String?
+    let errorMessage: String?
+    let progress: Progress?
+    let summary: Summary?
 }
