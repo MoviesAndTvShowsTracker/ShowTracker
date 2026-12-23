@@ -214,66 +214,6 @@ struct PosterRail: View {
     }
 }
 
-struct StarRatingView: View {
-    @Environment(\.marqueeTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding var rating: Double
-    var maxStars: Int = 5
-    var editable: Bool = true
-    var size: Font = .title3
-    /// Per-star tap counts, so only the star you touched bounces.
-    @State private var taps: [Int: Int] = [:]
-
-    private func set(_ value: Double, star: Int) {
-        withAnimation(reduceMotion ? nil : MarqueeMotion.micro) { rating = value }
-        taps[star, default: 0] += 1
-        Haptics.light()
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(1...maxStars, id: \.self) { star in
-                let full = Double(star)
-                let half = full - 0.5
-                ZStack {
-                    Image(systemName: starSymbol(for: full))
-                        .font(size)
-                        .foregroundStyle(theme.seat)
-                        .contentTransition(.symbolEffect(.replace.downUp))
-                        .symbolEffect(.bounce.up, options: .speed(1.4), value: reduceMotion ? 0 : taps[star, default: 0])
-                    if editable {
-                        HStack(spacing: 0) {
-                            Color.clear
-                                .contentShape(Rectangle())
-                                .onTapGesture { set(half, star: star) }
-                            Color.clear
-                                .contentShape(Rectangle())
-                                .onTapGesture { set(full, star: star) }
-                        }
-                    }
-                }
-                .frame(minWidth: 28, minHeight: 28)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Rating \(String(format: "%g", rating)) of \(maxStars)")
-        .accessibilityAdjustableAction { direction in
-            guard editable else { return }
-            switch direction {
-            case .increment: rating = min(Double(maxStars), rating + 0.5)
-            case .decrement: rating = max(0, rating - 0.5)
-            @unknown default: break
-            }
-        }
-    }
-
-    private func starSymbol(for full: Double) -> String {
-        if rating >= full - 0.01 { return "star.fill" }
-        if rating >= full - 0.5 { return "star.leadinghalf.filled" }
-        return "star"
-    }
-}
-
 enum GridDensity: Int, CaseIterable, Identifiable {
     case cozy = 3
     case compact = 4

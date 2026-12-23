@@ -189,7 +189,7 @@ struct MovieDetailView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(theme.ink)
                     if rating > 0 {
-                        StarRatingView(rating: $rating, editable: false, size: .body)
+                        SeatRow(rating: rating, size: 16)
                     } else {
                         Text("Tap to rate")
                             .font(.caption)
@@ -213,7 +213,7 @@ struct MovieDetailView: View {
                     .font(.title3.weight(.bold))
                 Text("How was it?")
                     .foregroundStyle(theme.inkMuted)
-                StarRatingView(rating: $rating, size: .largeTitle)
+                SeatFan(rating: $rating)
                     .frame(maxWidth: .infinity)
                 Spacer()
                 Button("Save rating") {

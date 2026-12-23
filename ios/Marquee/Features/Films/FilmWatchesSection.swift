@@ -66,7 +66,7 @@ private struct FilmWatchRow: View {
                             .foregroundStyle(theme.ink)
                         Spacer(minLength: 8)
                         if play.stars > 0 {
-                            StarRatingView(rating: .constant(play.stars), editable: false, size: .caption)
+                            SeatRow(rating: play.stars)
                         }
                     }
                     if let note = play.noteText {

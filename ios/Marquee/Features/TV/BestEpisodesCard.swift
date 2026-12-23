@@ -24,7 +24,7 @@ struct BestEpisodesCard: View {
                                 .foregroundStyle(theme.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            StarRatingView(rating: .constant(entry.stars), editable: false, size: .caption)
+                            SeatRow(rating: entry.stars)
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)

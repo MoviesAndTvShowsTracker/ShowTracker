@@ -95,7 +95,7 @@ private struct NoteRow: View {
                             .lineLimit(1)
                         Spacer(minLength: 8)
                         if entry.stars > 0 {
-                            StarRatingView(rating: .constant(entry.stars), editable: false, size: .caption)
+                            SeatRow(rating: entry.stars)
                         }
                     }
                     if let subtitle = entry.subtitle, !subtitle.isEmpty {

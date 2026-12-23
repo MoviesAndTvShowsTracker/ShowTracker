@@ -82,10 +82,10 @@ extension TVDetailView {
                 .foregroundStyle(theme.inkMuted)
             if showRating > 0 {
                 Button { showRatingSheet = true } label: {
-                    StarRatingView(rating: $showRating, editable: false, size: .body)
+                    SeatRow(rating: showRating, size: 16)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Your rating, \(showRating.formatted()) stars. Edit")
+                .accessibilityLabel("\(SeatScale.spoken(showRating)). Edit")
             }
         }
     }

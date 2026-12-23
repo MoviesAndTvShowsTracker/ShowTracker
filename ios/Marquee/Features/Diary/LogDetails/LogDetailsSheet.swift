@@ -161,7 +161,7 @@ struct LogDetailsSheet: View {
                         .transition(.opacity)
                 }
             }
-            StarRatingView(rating: $stars, size: .title2)
+            SeatFan(rating: $stars)
         }
         .animation(motion, value: stars > 0)
     }

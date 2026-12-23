@@ -417,14 +417,7 @@ struct TVDetailView: View {
                 Text("How was it overall?")
                     .font(.subheadline)
                     .foregroundStyle(theme.inkMuted)
-                StarRatingView(rating: $showRating, size: .largeTitle)
-                    .frame(maxWidth: .infinity)
-                if showRating > 0 {
-                    Text("\(Int(showRating)) of 5 stars")
-                        .font(.headline)
-                        .foregroundStyle(theme.olive)
-                        .frame(maxWidth: .infinity)
-                }
+                SeatFan(rating: $showRating)
                 Spacer()
                 Button("Save rating") {
                     Task {

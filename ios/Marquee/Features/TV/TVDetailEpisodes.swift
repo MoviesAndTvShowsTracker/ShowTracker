@@ -296,7 +296,7 @@ extension TVDetailView {
                                 .lineLimit(2)
                         }
                         if marked, let rating = episodeRatings[key], rating > 0 {
-                            StarRatingView(rating: .constant(rating / 2), editable: false, size: .caption)
+                            SeatRow(rating: rating / 2)
                         }
                     }
                     Spacer(minLength: 0)
