@@ -1,7 +1,7 @@
 const TvShowTracking = require('../models/tvShowTracking');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
 const { normTvId } = require('./tvWatchlistService');
-const { resolveProgress } = require('./tvCatalog');
+const { resolveProgress, statusPatch } = require('./tvCatalog');
 
 /** Shows on the go: episodes watched, or one you said you're starting. */
 const IN_PROGRESS = { $or: [{ watchedEpisodeCount: { $gt: 0 } }, { startedAt: { $ne: null } }] };
@@ -92,7 +92,60 @@ async function resolveShowTracking(userId, tvId) {
   return tracking;
 }
 
+async function syncTrackingCounts(userId, tvId, extra = {}) {
+  const watched = await getWatchedEpisodesForShow(userId, tvId);
+  const last = watched[watched.length - 1];
+  const count = watched.length;
+
+  const tracking = await findTracking(userId, tvId);
+  if (!tracking) {
+    return null;
+  }
+
+  if (count === 0 && tracking.startedAt) {
+    Object.assign(tracking, await startedFields(tvId), {
+      status: 'watching', watchedEpisodeCount: 0, lastSeason: null, lastEpisode: null, lastWatchedAt: null,
+    });
+    await tracking.save();
+    return tracking;
+  }
+
+  if (count === 0) {
+    await TvShowTracking.deleteOne({ _id: tracking._id });
+    return null;
+  }
+
+  // Never rewrite next / status while a rewatch session owns Up Next / episode checks.
+  const rewatching = tracking.status === 'rewatching';
+
+  // TMDB's catalog decides the next episode and totals; client values are only a fallback.
+  const furthest = last ? { season: last.seasonNumber, episode: last.episodeNumber } : null;
+  const truth = rewatching ? null : await resolveProgress(tvId, furthest);
+  // Without it the length is unknown: the old one belongs to the episode just watched.
+  const facts = truth ? { ...extra, ...truth } : { ...extra, nextEpisodeRuntime: null };
+
+  const patch = {
+    watchedEpisodeCount: count,
+    lastWatchedAt: new Date(),
+    ...facts,
+  };
+
+  if (last) {
+    patch.lastSeason = last.seasonNumber;
+    patch.lastEpisode = last.episodeNumber;
+  }
+
+  if (!rewatching) {
+    Object.assign(patch, statusPatch({ tracking, facts, count, resolved: Boolean(truth) }));
+  }
+
+  Object.assign(tracking, patch);
+  await tracking.save();
+  return tracking;
+}
+
 module.exports = {
+  syncTrackingCounts,
   IN_PROGRESS,
   startedFields,
   batchEpisodeUpdate,
