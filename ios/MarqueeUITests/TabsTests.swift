@@ -15,7 +15,7 @@ final class TabsTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
 
         app.tabBars.buttons["Library"].tap()
-        XCTAssertTrue(app.navigationBars["TV library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.collectionViews["wall"].waitForExistence(timeout: 5))
         XCTAssertFalse(title.isHittable)
     }
 }

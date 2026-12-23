@@ -10,6 +10,17 @@ final class WallCoordinator: NSObject {
     var onOpen: (WallItem, UIView) -> Void = { _, _ in }
     var menu: (WallItem) -> UIMenu? = { _ in nil }
     var onZoom: (WallZoom) -> Void = { _ in }
+    var refresh: (@MainActor () async -> Void)? {
+        didSet {
+            guard (refresh == nil) != (wall.refreshControl == nil) else { return }
+            wall.refreshControl = refresh == nil ? nil : UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] action in
+                Task {
+                    await self?.refresh?()
+                    (action.sender as? UIRefreshControl)?.endRefreshing()
+                }
+            })
+        }
+    }
 
     private let layout = WallLayout()
     private var wall: WallCollectionView!

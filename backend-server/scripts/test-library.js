@@ -36,7 +36,7 @@ test('a film watched twice, favourited and queued again is one item in three lis
     meta: { movie: new Map([['1', { releaseYear: 1995 }]]), tv: new Map() },
   });
   assert.deepStrictEqual(items, [{
-    k: 'movie', id: '1', t: 'Heat', p: '/h.jpg', y: 1995, r: 9,
+    k: 'movie', id: '1', t: 'Heat', p: '/h.jpg', y: 1995, r: 9, n: 2,
     l: ['watchlist', 'watched', 'favourites'], at: day('12').toISOString(),
   }]);
 });

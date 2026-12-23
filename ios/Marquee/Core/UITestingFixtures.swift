@@ -112,6 +112,16 @@ enum UITestingFixtures {
         TrackingRecord(tvId: "1438", status: "watching", tvTitle: "The Wire", nextSeason: 1, nextEpisode: 3, watchedEpisodeCount: 2, totalEpisodes: 60, airedEpisodeCount: 60),
     ]
 
+    static var libraryEntries: [LibraryEntry] {
+        continueItems.map {
+            LibraryEntry(kind: .tv, id: $0.tvId, title: $0.tvTitle ?? "", posterPath: $0.posterPath, year: 2016, rating: 9, lists: [.watching],
+                         activityAt: nil, watched: $0.watchedEpisodeCount, aired: $0.airedEpisodeCount)
+        } + [("27205", "Inception", "/9gk7adHYeDvHkCSEqAvQNLV5Uge.jpg"), ("157336", "Interstellar", "/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg")].map {
+            LibraryEntry(kind: .movie, id: $0.0, title: $0.1, posterPath: $0.2, year: 2014, rating: 10, lists: [.watched, .favourites],
+                         activityAt: nil, watched: 1, aired: nil)
+        }
+    }
+
     static func weekAhead(from today: Date) -> [AgendaEpisode] {
         [(0, 95480, "Slow Horses", 6, 4, nil), (1, 110492, "Peacemaker", 2, 8, nil), (1, 90228, "Dune: Prophecy", 2, 3, nil),
          (3, 136315, "The Bear", 5, 1, 8), (5, 94997, "House of the Dragon", 3, 1, nil)].compactMap { days, id, title, season, episode, count in

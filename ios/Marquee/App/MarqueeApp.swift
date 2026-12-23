@@ -24,6 +24,7 @@ struct MarqueeApp: App {
                         PushRegistration.syncIfAuthorized()
                     } else {
                         AppRouter.shared.reset()
+                        LibraryStore.shared.reset()
                     }
                 }
         }

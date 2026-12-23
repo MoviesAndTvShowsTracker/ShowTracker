@@ -10,6 +10,8 @@ struct PosterWall<Header: View>: UIViewRepresentable {
     let list: AnyHashable
     let onOpen: (WallItem, UIView) -> Void
     let menu: (WallItem) -> UIMenu?
+    /// Pull down to run this.
+    var refresh: (@MainActor () async -> Void)?
     /// Scrolls away with the posters.
     @ViewBuilder let header: Header
 
@@ -30,7 +32,13 @@ struct PosterWall<Header: View>: UIViewRepresentable {
     }
 
     private func hosted(_ context: Context) -> AnyView {
-        AnyView(header.environment(\.self, context.environment))
+        // Only what the header reads. Copying everything from inside a tab hides its buttons from VoiceOver.
+        AnyView(
+            header
+                .environment(\.marqueeTheme, context.environment.marqueeTheme)
+                .environment(\.dynamicTypeSize, context.environment.dynamicTypeSize)
+                .environment(context.environment[AppRouter.self])
+        )
     }
 
     private func update(_ context: Context) {
@@ -39,6 +47,7 @@ struct PosterWall<Header: View>: UIViewRepresentable {
         wall.calm = context.environment.accessibilityReduceMotion
         wall.onOpen = onOpen
         wall.menu = menu
+        wall.refresh = refresh
         wall.onZoom = { zoom = $0 }
         wall.show(items, list: list, zoom: zoom)
     }

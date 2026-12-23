@@ -27,7 +27,7 @@ struct MainTabView: View {
             }
             Tab("Library", systemImage: "square.grid.2x2.fill", value: .library) {
                 stack(.library) {
-                    TVLibraryView(initialTab: router.libraryList == .paused ? .stopped : .watching)
+                    LibraryView(list: router.libraryList)
                         .id(router.libraryList)
                 }
             }
@@ -52,9 +52,7 @@ struct MainTabView: View {
         // Poster badges and long-press menus everywhere read these; keep them current.
         // Cheap when nothing changed (304 / skipped while fresh).
         .task(id: router.tab) {
-            async let films: Void = FilmDiaryIndex.shared.refresh()
-            async let shows: Void = TVDiaryIndex.shared.refresh()
-            _ = await (films, shows)
+            await LibraryStore.shared.refresh()
         }
     }
 

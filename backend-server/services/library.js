@@ -42,7 +42,7 @@ function mergeLibrary({ plays, tracks, filmWatchlist, tvWatchlist, filmFavourite
 
   for (const f of libraryFilmsFromPlays(plays)) {
     add('movie', f.movieId, {
-      title: f.movieTitle, poster: f.moviePosterImage, lists: ['watched'], at: f.watchedAt || f.createdAt, r: f.rating ?? null,
+      title: f.movieTitle, poster: f.moviePosterImage, lists: ['watched'], at: f.watchedAt || f.createdAt, r: f.rating ?? null, n: f.watchCount,
     });
   }
   for (const t of tracks) {

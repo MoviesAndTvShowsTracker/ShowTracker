@@ -14,15 +14,17 @@ struct LibraryEntry: Codable, Hashable, Sendable {
     let posterPath: String?
     let year: Int?
     /// 1 to 10.
-    let rating: Int?
-    let lists: Set<LibraryList>
-    let activityAt: Date?
-    /// Episodes seen and aired. Shows only.
-    let watched: Int?
-    let aired: Int?
+    var rating: Int?
+    var lists: Set<LibraryList>
+    var activityAt: Date?
+    /// Episodes seen, or times you've watched the film.
+    var watched: Int?
+    /// Episodes out so far. Shows only.
+    var aired: Int?
 
     /// A film and a show can share an id.
-    var key: String { "\(kind.rawValue)\(id)" }
+    var key: String { Self.key(kind, id) }
+    static func key(_ kind: Kind, _ id: String) -> String { "\(kind.rawValue)\(id)" }
 
     private enum CodingKeys: String, CodingKey {
         case kind = "k", id, title = "t", posterPath = "p", year = "y", rating = "r", lists = "l"
