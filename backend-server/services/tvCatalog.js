@@ -62,12 +62,12 @@ async function episodeAfter(tvId, catalog, position, deps = tmdb) {
     const data = await deps.getTvSeason(tvId, s.season);
     if (data) {
       const hit = sortedEpisodes(data).find((e) => !sameSeason || e.episode_number > fromEpisode);
-      if (hit) return { season: s.season, episode: hit.episode_number, name: hit.name || null };
+      if (hit) return { season: s.season, episode: hit.episode_number, name: hit.name || null, runtime: positive(hit.runtime) || null };
       continue;
     }
     // Season list unavailable: trust TMDB's episode count for that season.
-    if (!sameSeason) return { season: s.season, episode: 1, name: null };
-    if (fromEpisode < s.count) return { season: s.season, episode: fromEpisode + 1, name: null };
+    if (!sameSeason) return { season: s.season, episode: 1, name: null, runtime: null };
+    if (fromEpisode < s.count) return { season: s.season, episode: fromEpisode + 1, name: null, runtime: null };
   }
   return null;
 }
@@ -86,6 +86,7 @@ async function resolveProgress(tvId, furthest, deps = tmdb) {
     nextSeason: next ? next.season : null,
     nextEpisode: next ? next.episode : null,
     nextEpisodeName: next ? next.name : null,
+    nextEpisodeRuntime: next ? next.runtime : null,
   };
 }
 
@@ -127,7 +128,7 @@ function statusPatch({ tracking, facts, count, resolved }) {
     resolved,
   });
   if (status !== 'completed') return { status };
-  const patch = { status, nextSeason: null, nextEpisode: null, nextEpisodeName: null };
+  const patch = { status, nextSeason: null, nextEpisode: null, nextEpisodeName: null, nextEpisodeRuntime: null };
   if (!tracking.timesCompleted || tracking.timesCompleted < 1) patch.timesCompleted = 1;
   return patch;
 }

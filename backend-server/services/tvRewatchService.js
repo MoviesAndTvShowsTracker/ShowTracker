@@ -190,6 +190,7 @@ async function startRewatch(userId, tvId, meta = {}) {
   tracking.nextSeason = session.nextSeason;
   tracking.nextEpisode = session.nextEpisode;
   tracking.nextEpisodeName = session.nextEpisodeName;
+  tracking.nextEpisodeRuntime = null;
   await tracking.save();
 
   return { tracking, session: sessionPayload(session, []), resumed: false };
@@ -241,6 +242,7 @@ async function mirrorSessionOntoTracking(tracking, session) {
   tracking.nextSeason = session.nextSeason;
   tracking.nextEpisode = session.nextEpisode;
   tracking.nextEpisodeName = session.nextEpisodeName;
+  tracking.nextEpisodeRuntime = null;
   if (session.lastWatchedAt) tracking.lastWatchedAt = session.lastWatchedAt;
   if (session.status === 'completed' || session.status === 'active') {
     tracking.timesCompleted = await computeTimesCompleted(
@@ -394,6 +396,7 @@ async function undoEpisodePlay(userId, tvId, episode, meta = {}) {
       tracking.nextSeason = null;
       tracking.nextEpisode = null;
       tracking.nextEpisodeName = null;
+      tracking.nextEpisodeRuntime = null;
     } else {
       const total = tracking.totalEpisodes || 0;
       if (total > 0 && remaining.length < total && tracking.status === 'completed') {
@@ -582,6 +585,7 @@ async function cancelRewatch(userId, tvId) {
   tracking.nextSeason = null;
   tracking.nextEpisode = null;
   tracking.nextEpisodeName = null;
+  tracking.nextEpisodeRuntime = null;
   if (!tracking.timesCompleted || tracking.timesCompleted < 1) {
     tracking.timesCompleted = 1;
   }

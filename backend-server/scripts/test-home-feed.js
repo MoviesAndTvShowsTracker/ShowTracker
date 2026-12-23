@@ -5,6 +5,7 @@
 const assert = require('assert');
 const {
   dayKey, addDays, upcomingFromSeason, firstReturnFromSeason, nextAirDateFor, nextEpisodeAirDate, mergeAgenda,
+  nextEpisodeRuntime, filmRuntime,
 } = require('../services/homeFeed');
 
 function test(name, fn) {
@@ -64,4 +65,23 @@ test('nextEpisodeAirDate reads the next episode from its season, however far off
   assert.strictEqual(nextEpisodeAirDate({ nextSeason: 2, nextEpisode: 6 }, season), null);
   assert.strictEqual(nextEpisodeAirDate({ nextSeason: null, nextEpisode: null }, season), null);
   assert.strictEqual(nextEpisodeAirDate({ nextSeason: 2, nextEpisode: 5 }, null), null);
+});
+
+test('nextEpisodeRuntime prefers the stored length, then the season list, never 0', () => {
+  const season = { episodes: [{ episode_number: 5, runtime: 52 }, { episode_number: 6, runtime: 0 }] };
+  assert.strictEqual(nextEpisodeRuntime({ nextEpisode: 5, nextEpisodeRuntime: 48 }, season), 48);
+  assert.strictEqual(nextEpisodeRuntime({ nextEpisode: 5 }, season), 52);
+  assert.strictEqual(nextEpisodeRuntime({ nextEpisode: 6 }, season), null);
+  assert.strictEqual(nextEpisodeRuntime({ nextEpisode: 7 }, season), null);
+  assert.strictEqual(nextEpisodeRuntime({ nextEpisode: 5 }, null), null);
+  assert.strictEqual(nextEpisodeRuntime({ nextEpisode: null, nextEpisodeRuntime: 48 }, season), null);
+});
+
+test('filmRuntime prefers the saved row, then the cache, then null', () => {
+  const meta = new Map([['1', { runtime: 120 }], ['2', { runtime: 0 }]]);
+  assert.strictEqual(filmRuntime({ movieId: '1', movieRuntime: '99' }, meta), 99);
+  assert.strictEqual(filmRuntime({ movieId: '1', movieRuntime: '' }, meta), 120);
+  assert.strictEqual(filmRuntime({ movieId: '1', movieRuntime: '0' }, meta), 120);
+  assert.strictEqual(filmRuntime({ movieId: '2' }, meta), null);
+  assert.strictEqual(filmRuntime({ movieId: '3', movieRuntime: 'undefined' }, meta), null);
 });

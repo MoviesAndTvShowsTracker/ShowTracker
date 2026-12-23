@@ -11,7 +11,7 @@ const {
 } = require('../services/tvCatalog');
 
 function ep(n, name, air = '2026-01-01') {
-  return { episode_number: n, name: name || `E${n}`, air_date: air };
+  return { episode_number: n, name: name || `E${n}`, air_date: air, runtime: 40 + n };
 }
 
 function fakeTmdb(shows, seasons, { failSeasons = [] } = {}) {
@@ -68,16 +68,16 @@ const tmdb = fakeTmdb(
 
   // The bug: after the finale there is no "season 2, episode 1".
   assert.strictEqual(await episodeAfter('vq', vq, { season: 1, episode: 8 }, tmdb), null);
-  assert.deepStrictEqual(await episodeAfter('vq', vq, { season: 1, episode: 3 }, tmdb), { season: 1, episode: 4, name: 'E4' });
+  assert.deepStrictEqual(await episodeAfter('vq', vq, { season: 1, episode: 3 }, tmdb), { season: 1, episode: 4, name: 'E4', runtime: 44 });
   // A bogus position past the end never invents more episodes.
   assert.strictEqual(await episodeAfter('vq', vq, { season: 2, episode: 21 }, tmdb), null);
 
   // Season boundary goes to the next real season; specials are skipped.
-  assert.deepStrictEqual(await episodeAfter('multi', multi, { season: 1, episode: 10 }, tmdb), { season: 2, episode: 1, name: 'E1' });
-  assert.deepStrictEqual(await episodeAfter('multi', multi, { season: 0, episode: 2 }, tmdb), { season: 1, episode: 1, name: 'E1' });
-  assert.deepStrictEqual(await episodeAfter('multi', multi, null, tmdb), { season: 1, episode: 1, name: 'E1' });
+  assert.deepStrictEqual(await episodeAfter('multi', multi, { season: 1, episode: 10 }, tmdb), { season: 2, episode: 1, name: 'E1', runtime: 41 });
+  assert.deepStrictEqual(await episodeAfter('multi', multi, { season: 0, episode: 2 }, tmdb), { season: 1, episode: 1, name: 'E1', runtime: 41 });
+  assert.deepStrictEqual(await episodeAfter('multi', multi, null, tmdb), { season: 1, episode: 1, name: 'E1', runtime: 41 });
   // Upcoming episodes are still "next" (Home shows when it airs).
-  assert.deepStrictEqual(await episodeAfter('multi', multi, { season: 2, episode: 4 }, tmdb), { season: 2, episode: 5, name: 'E5' });
+  assert.deepStrictEqual(await episodeAfter('multi', multi, { season: 2, episode: 4 }, tmdb), { season: 2, episode: 5, name: 'E5', runtime: 45 });
 
   // An announced season with no episodes isn't a next episode.
   const announced = await loadCatalog('announced', tmdb);
@@ -86,7 +86,7 @@ const tmdb = fakeTmdb(
   // Season list unavailable: fall back to TMDB's per-season count, never beyond it.
   const flaky = fakeTmdb({ vq: { seasons: [{ season_number: 1, episode_count: 8 }] } }, {}, { failSeasons: ['vq-1'] });
   const flakyCat = await loadCatalog('vq', flaky);
-  assert.deepStrictEqual(await episodeAfter('vq', flakyCat, { season: 1, episode: 7 }, flaky), { season: 1, episode: 8, name: null });
+  assert.deepStrictEqual(await episodeAfter('vq', flakyCat, { season: 1, episode: 7 }, flaky), { season: 1, episode: 8, name: null, runtime: null });
   assert.strictEqual(await episodeAfter('vq', flakyCat, { season: 1, episode: 8 }, flaky), null);
   assert.strictEqual(await episodeExists('vq', flakyCat, 1, 9, flaky), false);
 
@@ -97,8 +97,17 @@ const tmdb = fakeTmdb(
 
   // resolveProgress end to end
   assert.deepStrictEqual(await resolveProgress('vq', { season: 1, episode: 8 }, tmdb), {
-    totalEpisodes: 8, airedEpisodeCount: 8, nextSeason: null, nextEpisode: null, nextEpisodeName: null,
+    totalEpisodes: 8, airedEpisodeCount: 8, nextSeason: null, nextEpisode: null, nextEpisodeName: null, nextEpisodeRuntime: null,
   });
+  assert.strictEqual((await resolveProgress('vq', { season: 1, episode: 3 }, tmdb)).nextEpisodeRuntime, 44);
+
+  // TMDB sends 0 or nothing for a length it doesn't know. Neither is a real length.
+  const unknown = fakeTmdb({ u: { seasons: [{ season_number: 1, episode_count: 2 }] } }, {
+    'u-1': { episodes: [{ episode_number: 1, name: 'A', runtime: 0 }, { episode_number: 2, name: 'B' }] },
+  });
+  const unknownCat = await loadCatalog('u', unknown);
+  assert.strictEqual((await episodeAfter('u', unknownCat, null, unknown)).runtime, null);
+  assert.strictEqual((await episodeAfter('u', unknownCat, { season: 1, episode: 1 }, unknown)).runtime, null);
   assert.strictEqual(await resolveProgress('missing', null, tmdb), null);
 
   // Status
@@ -123,7 +132,7 @@ const tmdb = fakeTmdb(
   const vqTruth = await resolveProgress('vq', { season: 1, episode: 8 }, tmdb);
   assert.deepStrictEqual(
     statusPatch({ tracking: finaleRow, facts: vqTruth, count: 8, resolved: true }),
-    { status: 'completed', nextSeason: null, nextEpisode: null, nextEpisodeName: null, timesCompleted: 1 }
+    { status: 'completed', nextSeason: null, nextEpisode: null, nextEpisodeName: null, nextEpisodeRuntime: null, timesCompleted: 1 }
   );
   // Caught up on an airing season (Dexter): stays open with the upcoming episode.
   const airingRow = { status: 'watching', nextSeason: 2, nextEpisode: 4, totalEpisodes: 18, airedEpisodeCount: 14 };

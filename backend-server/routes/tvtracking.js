@@ -43,7 +43,8 @@ async function syncTrackingCounts(userId, tvId, extra = {}) {
   // TMDB's catalog decides the next episode and totals; client values are only a fallback.
   const furthest = last ? { season: last.seasonNumber, episode: last.episodeNumber } : null;
   const truth = rewatching ? null : await resolveProgress(tvId, furthest);
-  const facts = truth ? { ...extra, ...truth } : extra;
+  // Without it the length is unknown: the old one belongs to the episode just watched.
+  const facts = truth ? { ...extra, ...truth } : { ...extra, nextEpisodeRuntime: null };
 
   const patch = {
     watchedEpisodeCount: count,
@@ -232,6 +233,7 @@ router.post('/update-next', authenticate.verifyUser, async (req, res, next) => {
         nextSeason: req.body.nextSeason,
         nextEpisode: req.body.nextEpisode,
         nextEpisodeName: req.body.nextEpisodeName,
+        nextEpisodeRuntime: null,
         totalEpisodes: req.body.totalEpisodes,
       },
       { new: true }

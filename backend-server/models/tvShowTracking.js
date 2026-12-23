@@ -19,6 +19,8 @@ const TvShowTracking = new Schema(
     nextSeason: Number,
     nextEpisode: Number,
     nextEpisodeName: String,
+    /** Minutes. Null when TMDB doesn't know, never 0. Belongs to nextSeason/nextEpisode: clear it when they move. */
+    nextEpisodeRuntime: { type: Number, default: null },
     lastSeason: Number,
     lastEpisode: Number,
     lastWatchedAt: Date,
