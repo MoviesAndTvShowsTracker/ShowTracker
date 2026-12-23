@@ -84,7 +84,7 @@ struct SettingsView: View {
                     SettingsLabel("Clear search history", systemImage: "clock.arrow.circlepath")
                 }
                 Button {
-                    Task { await ImageCache.shared.clear() }
+                    ImageCache.shared.clear()
                     Haptics.success()
                     Feedback.done("Image cache cleared")
                 } label: {
