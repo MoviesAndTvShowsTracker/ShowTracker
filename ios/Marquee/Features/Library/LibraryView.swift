@@ -3,6 +3,7 @@ import SwiftUI
 /// Everything you've watched, saved or loved, as a wall of posters.
 struct LibraryView: View {
     @Environment(\.marqueeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppRouter.self) private var router
     @State private var list: LibraryList
@@ -104,7 +105,10 @@ struct LibraryView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.up.arrow.down").font(.footnote.weight(.semibold))
-                Text(mixing ? "Mixing colours" : look.sort.rawValue).houseText(.caption)
+                // No room beside the title at the largest sizes; the menu still says which.
+                if !textSize.isAccessibilitySize {
+                    Text(mixing ? "Mixing colours" : look.sort.rawValue).houseText(.caption)
+                }
             }
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 16)

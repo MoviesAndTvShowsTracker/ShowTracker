@@ -58,7 +58,7 @@ struct BadgesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 if let next { upNext(next) }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: textSize.isAccessibilitySize ? 2 : 3), spacing: 24) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: textSize.isAccessibilitySize ? 1 : 3), spacing: 24) {
                     ForEach(order.filter { $0.id != next?.id }) { tile($0) }
                 }
             }

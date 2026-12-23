@@ -83,7 +83,7 @@ struct MovieDetailView: View {
                 .buttonStyle(HousePillStyle(kind: model.onWatchlist ? .soft : .fill, wide: true))
             } else {
                 Button { Task { await model.watched() } } label: {
-                    Label(model.count > 0 ? "Watched again" : "Watched", systemImage: "checkmark").lineLimit(1)
+                    Label(model.count > 0 ? "Watched again" : "Watched", systemImage: "checkmark").lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .buttonStyle(HousePillStyle(kind: .fill, wide: true))
                 .contextMenu {

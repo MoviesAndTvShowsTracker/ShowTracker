@@ -21,6 +21,8 @@ struct HouseChip: View {
         } label: {
             Text(title)
                 .houseText(.caption)
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(on ? theme.onFill : theme.ink)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)

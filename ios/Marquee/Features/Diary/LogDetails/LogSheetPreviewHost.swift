@@ -18,7 +18,7 @@ struct LogSheetPreviewHost: View {
         switch kind {
         case "episode":
             LogDetailsSheet(
-                subject: LogDetailsSubject(title: "Breaking Bad", subtitle: "S1 · E3  …And the Bag's in the River", posterPath: "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg"),
+                subject: LogDetailsSubject(title: "Breaking Bad", subtitle: "S1 E3, …And the Bag's in the River", posterPath: "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg"),
                 mode: .new,
                 initial: LogDetailsDraft(day: .yesterday),
                 showsRating: true

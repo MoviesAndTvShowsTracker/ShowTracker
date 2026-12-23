@@ -19,12 +19,16 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    ForEach(LibraryType.allCases, id: \.self) { option in
-                        HouseChip(option.rawValue, on: option == type) { type = option }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(LibraryType.allCases, id: \.self) { option in
+                            HouseChip(option.rawValue, on: option == type) { type = option }
+                        }
                     }
+                    .padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .padding(.vertical, 12)
                 if nothingLoaded {
                     ErrorStateView(message: "Check your connection. Anything in your library still opens.") {

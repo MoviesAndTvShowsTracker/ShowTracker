@@ -30,10 +30,10 @@ struct ShowProgress {
     var episodeLine: String {
         if isComplete { return "Finished" }
         if let next {
-            return "Season \(next.season) · Episode \(next.episode)"
+            return "Season \(next.season), episode \(next.episode)"
         }
         if let last {
-            return "Season \(last.season) · Episode \(last.episode) watched"
+            return "Season \(last.season), episode \(last.episode) watched"
         }
         return "In progress"
     }

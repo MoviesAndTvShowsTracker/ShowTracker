@@ -102,6 +102,7 @@ struct ShowHeader: View {
 /// The strip, and which season you're looking at. Stays put while the picture folds away.
 struct SeasonBar: View {
     @Environment(\.marqueeTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
     let model: ShowModel
 
     var body: some View {
@@ -111,7 +112,9 @@ struct SeasonBar: View {
                 SeasonStrip(model: strip, selected: Binding { model.season } set: { model.choose($0) }, finished: model.finished)
                     .dynamicTypeSize(.large)
             }
-            HStack(alignment: .firstTextBaseline) {
+            // Side by side while they fit, one above the other when the text is large.
+            let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            row {
                 if strip.style == .menu {
                     Menu {
                         Picker("Season", selection: Binding { model.season } set: { model.choose($0) }) {
@@ -127,7 +130,7 @@ struct SeasonBar: View {
                 } else {
                     name
                 }
-                Spacer()
+                if !textSize.isAccessibilitySize { Spacer() }
                 Text(count)
                     .houseText(.caption)
                     .monospacedDigit()

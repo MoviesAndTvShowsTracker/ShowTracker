@@ -8,7 +8,7 @@ struct EpisodeRatingsSummary {
         let episode: Int
         let stars: Double
         let name: String?
-        var label: String { "S\(season) · E\(episode)" }
+        var label: String { "S\(season) E\(episode)" }
     }
 
     /// Stored ratings (1–10, half-stars doubled) by "season-episode", and names where known.

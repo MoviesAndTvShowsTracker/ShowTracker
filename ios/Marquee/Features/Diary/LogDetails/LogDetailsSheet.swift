@@ -136,9 +136,9 @@ struct LogDetailsSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(subject.title).houseText(.section).foregroundStyle(theme.ink).lineLimit(2)
+                Text(subject.title).houseText(.section).foregroundStyle(theme.ink).lineLimit(3)
                 if let subtitle = subject.subtitle, !subtitle.isEmpty {
-                    Text(subtitle).houseText(.caption).foregroundStyle(theme.muted).lineLimit(2)
+                    Text(subtitle).houseText(.caption).foregroundStyle(theme.muted).lineLimit(3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

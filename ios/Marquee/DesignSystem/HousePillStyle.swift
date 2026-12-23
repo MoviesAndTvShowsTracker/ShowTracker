@@ -13,6 +13,7 @@ struct HousePillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .houseText(.row)
+            .multilineTextAlignment(.center)
             .foregroundStyle(kind == .fill ? theme.onFill : theme.ink)
             .padding(.horizontal, 22)
             .padding(.vertical, 13)
