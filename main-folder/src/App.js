@@ -14,7 +14,11 @@ import Legal from './screens/Legal';
 import Library from './screens/Library';
 import Person from './screens/Person';
 import Search, { Browse } from './screens/Search';
+import Settings, { Import } from './screens/Settings';
 import Show from './screens/Show';
+import Stats, { Badges } from './screens/Stats';
+import Together, { Accept } from './screens/Together';
+import You from './screens/You';
 
 const google = process.env.REACT_APP_GOOGLE_CLIENT_ID;
 
@@ -50,6 +54,13 @@ export function Pages() {
             <Route path="/browse" element={<Browse />} />
             <Route path="/tv/:id" element={<Show />} />
             <Route path="/movies/:id" element={<Film />} />
+            <Route path="/you" element={<You />} />
+            <Route path="/you/stats" element={<Stats />} />
+            <Route path="/you/badges" element={<Badges />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/import" element={<Import />} />
+            <Route path="/together" element={<Together />} />
+            <Route path="/with/:code" element={<Accept />} />
             <Route path="/person/:id" element={<Person />} />
           </Route>
         </Route>

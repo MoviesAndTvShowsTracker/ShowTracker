@@ -7,7 +7,7 @@ const post = (path, body) => api.post(path, body).then((r) => r.data);
 
 /** A change to the diary, and what it puts out of date. */
 const change = (path, body) => post(path, body).then((data) => {
-  outdate('home', 'library', 'stats', 'diary', 'notes');
+  outdate('home', 'library', 'stats', 'diary', 'notes', 'pair');
   return data;
 });
 
@@ -23,9 +23,11 @@ export const tmdb = (path, params) => get(`/api/tmdb/${path}`, params);
 export const ratings = (kind, id) => get(`/api/ratings/${kind}/${id}`);
 
 export const useHome = () => useData('home', () => get('/api/home', { tz: timeZone() }), { keep: true });
+// One empty list, not a new one each time: pages work things out again whenever it changes.
+const NONE = [];
 export const useLibrary = () => {
   const answer = useData('library', () => get('/api/library').then((d) => d.items), { keep: true });
-  return { ...answer, items: answer.data || [] };
+  return { ...answer, items: answer.data || NONE };
 };
 export const useStats = () => useData('stats', () => get('/api/stats/dashboard', { tz: timeZone() }).then((d) => d.stats), { keep: true });
 export const usePair = () => useData('pair', pair.get, { keep: true });

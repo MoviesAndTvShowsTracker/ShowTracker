@@ -142,7 +142,7 @@ function Feature({ type }) {
   return (
     <To {...titleLink(i.media_type, i.id, { title: nameOf(i), poster: i.poster_path, backdrop: i.backdrop_path })} grow className="feature">
       <span className="art"><Picture path={i.backdrop_path} size="w1280" name={nameOf(i)} eager /></span>
-      <span className="words" style={{ display: 'block' }}><span className="m c">Everyone&apos;s watching</span><b className="heading" style={{ display: 'block' }}>{nameOf(i)}</b><span className="m lines" style={{ '--n': 2, marginTop: 4, maxWidth: '64ch' }}>{i.overview}</span></span>
+      <span className="words" style={{ display: 'block' }}><span className="m c">Everyone&apos;s watching</span><b className="heading" style={{ display: 'block' }}>{nameOf(i)}</b><span className="m lines" style={{ '--n': 4, marginTop: 6 }}>{i.overview}</span></span>
     </To>
   );
 }

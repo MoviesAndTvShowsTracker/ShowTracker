@@ -18,6 +18,8 @@ const NOW = new Date(2026, 11, 23, 20);
 const tv = (id, minutes, more = {}, air = '2026-12-01') => ({ nextAirDate: air, nextRuntime: minutes, track: { tvId: id, tvTitle: id, nextSeason: 1, nextEpisode: 2, watchedEpisodeCount: 1, airedEpisodeCount: 10, ...more } });
 const film = (id, runtime) => ({ movieId: id, movieTitle: id, runtime });
 
+import { filmPicture, seasonPicture, shareSeats } from './share';
+
 test('words for time', () => {
   expect([haveTime(45), haveTime(60), haveTime(95), haveTime(125), haveTime(180)]).toEqual(['45 minutes', '1 hour', '1 hour 35 min', '2 hours 5 min', 'As long as you like']);
   expect([time(1), time(59), time(60), time(95), time(5640)]).toEqual(['1 minute', '59 minutes', '1 hour', '1.6 hours', '94 hours']);
@@ -155,4 +157,15 @@ test('one name for each streaming service', () => {
   const flatrate = ['Paramount Plus', 'Paramount+ Amazon Channel', 'Paramount Plus Basic with Ads', 'Crave Amazon Channel', 'Netflix Standard with Ads'].map((provider_name, provider_id) => ({ provider_name, provider_id }));
   expect(providersIn({ CA: { flatrate } }, 'CA').map((p) => p.provider_name)).toEqual(['Paramount+', 'Crave', 'Netflix']);
   expect(providersIn(undefined, 'CA')).toEqual([]);
+});
+
+test('what goes on a shared picture', () => {
+  const film = filmPicture({ title: 'Heat', release_date: '1995-12-15' }, { rating: 9, watchedAt: '2026-03-03T20:00:00', note: 'private' }, new Date('2026-12-23T12:00:00'));
+  expect(film.line).toBe('Watched on 3 March');
+  expect(film.seats.map((s) => s.you)).toEqual([1, 1, 1, 1, 0.5]);
+  expect(JSON.stringify(film)).not.toContain('private');
+  const season = { title: 'Andor', season: 1, keys: ['1-1', '1-2', '1-3'], partner: 'Sam' };
+  expect(seasonPicture({ ...season, watched: ['1-1', '1-2', '1-3'], theirs: ['1-1', '1-2', '1-3'] })).toMatchObject({ line: 'Season 1, all 3 episodes', pairLine: 'Season 1 with Sam', together: true });
+  expect(seasonPicture({ ...season, watched: ['1-1', '1-2'], theirs: ['1-1'] })).toMatchObject({ line: 'Season 1, 2 of 3 episodes', together: false });
+  [1, 5, 10, 24, 120].forEach((n) => { const seats = shareSeats(n); expect(seats).toHaveLength(n); seats.forEach((s) => { expect(s.x - s.w / 2).toBeGreaterThan(15); expect(s.y + s.h / 2).toBeLessThan(487); }); });
 });

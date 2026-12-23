@@ -79,6 +79,16 @@ export default function ScrollRestoration() {
   const navigationType = useNavigationType();
   const prevKeyRef = useRef(location.key);
   const prevPathRef = useRef(location.pathname);
+  // Where you were before the next page went in. A shorter one moves the window at once.
+  const lastY = useRef(window.scrollY);
+  useEffect(() => {
+    const seen = () => { lastY.current = window.scrollY; };
+    // Your own hand wins over putting you back where you were.
+    const mine = () => { pendingRestore = null; }, hands = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    window.addEventListener('scroll', seen, { passive: true });
+    hands.forEach((name) => window.addEventListener(name, mine, { passive: true }));
+    return () => { window.removeEventListener('scroll', seen); hands.forEach((name) => window.removeEventListener(name, mine)); };
+  }, []);
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
@@ -101,14 +111,14 @@ export default function ScrollRestoration() {
     const prevPath = prevPathRef.current;
 
     if (prevKey !== key) {
-      positions.set(prevKey, window.scrollY);
+      positions.set(prevKey, lastY.current);
       writeStoredPositions();
       prevKeyRef.current = key;
     }
 
     if (navigationType === 'POP') {
       const y = positions.get(key) ?? 0;
-      pendingRestore = { key, y };
+      pendingRestore = y ? { key, y } : null;
       applyY(y);
 
       // Retry across a wider window so slow mobile networks (first visit, no

@@ -140,15 +140,8 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = async () => {
-    try {
-      await api.get('/users/logout');
-    } catch (err) {
-      console.error('Logout error', err);
-    } finally {
-      clearSession();
-    }
-  };
+  // At once, even with the server asleep: it keeps no session to end.
+  const logout = clearSession;
 
   const loginWithGoogle = async (idToken) => {
     try {
