@@ -83,12 +83,27 @@ async function watchedSummary(userId, movieId) {
   return summarizePlays(plays);
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function isValidClientId(raw) {
+  return typeof raw === 'string' && UUID.test(raw);
+}
+
 /**
  * Append a play. Never mutates an earlier play's watchedAt.
  * First play: isRewatch=false. Later plays: isRewatch=true.
+ * A repeat of a log already saved (same clientId) returns that play and adds nothing.
  */
 async function addFilmPlay(userId, fields) {
   const movieId = String(fields.movieId);
+  const clientId = isValidClientId(fields.clientId) ? fields.clientId.toLowerCase() : undefined;
+  const savedBefore = async () => {
+    const play = clientId && (await Watch.findOne({ userFrom: userId, clientId }));
+    return play ? { play, summary: await watchedSummary(userId, play.movieId) } : null;
+  };
+  const earlier = await savedBefore();
+  if (earlier) return earlier;
+
   const existingCount = await Watch.countDocuments({ userFrom: userId, movieId });
   const watchedAt = fields.watchedAt ? new Date(fields.watchedAt) : new Date();
   const doc = {
@@ -104,7 +119,17 @@ async function addFilmPlay(userId, fields) {
   if (fields.rating !== undefined) doc.rating = fields.rating;
   if (fields.note) doc.note = fields.note;
 
-  const play = await Watch.create(doc);
+  if (clientId) doc.clientId = clientId;
+
+  let play;
+  try {
+    play = await Watch.create(doc);
+  } catch (err) {
+    // Two copies of one log arrived together; the other one saved it.
+    const saved = err.code === 11000 ? await savedBefore() : null;
+    if (!saved) throw err;
+    return saved;
+  }
   // A backdated play can become the first watch; flags follow the dates.
   await syncRewatchFlags(userId, movieId);
   const summary = await watchedSummary(userId, movieId);
@@ -173,6 +198,7 @@ function ratingByMovieId(plays) {
 }
 
 module.exports = {
+  isValidClientId,
   rewatchFlags,
   syncRewatchFlags,
   updatePlay,

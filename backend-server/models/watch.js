@@ -45,6 +45,10 @@ var Watch = new Schema({
         min: 1,
         max: 10,
         default: null,
+    },
+    /** Made by the client for each log, so sending the same log twice saves it once. */
+    clientId: {
+        type: String
     }
 }, {
     timestamps: true
@@ -52,5 +56,9 @@ var Watch = new Schema({
 
 Watch.index({ userFrom: 1, movieId: 1, watchedAt: -1 });
 Watch.index({ userFrom: 1, watchedAt: -1 });
+Watch.index(
+  { userFrom: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Watch', Watch);

@@ -77,6 +77,7 @@ router.post('/addToWatch', authenticate.verifyUser, async (req, res, next) => {
       movieRuntime,
       watchedAt,
       note,
+      clientId: req.body.clientId,
     };
     if (req.body.rating !== undefined) fields.rating = rating;
 
