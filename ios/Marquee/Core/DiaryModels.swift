@@ -73,6 +73,8 @@ struct FavoriteMovieDoc: Codable, Identifiable, Sendable{
     let moviePost: String?
     let moviePosterImage: String?
     let movieImage: String?
+    /// Minutes, once the server knows.
+    var runtime: Int? = nil
 
     var posterPath: String? { moviePost ?? moviePosterImage ?? movieImage }
 }
@@ -244,6 +246,7 @@ struct TrackingRecord: Codable, Identifiable, Sendable{
     let airedEpisodeCount: Int?
     let timesCompleted: Int?
     let activeRewatchSessionId: String?
+    var nextEpisodeRuntime: Int? = nil
 
     init(
         tvId: String,

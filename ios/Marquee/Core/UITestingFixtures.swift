@@ -108,7 +108,18 @@ enum UITestingFixtures {
             totalEpisodes: 10,
             airedEpisodeCount: 10
         ),
+        TrackingRecord(tvId: "1398", status: "watching", tvTitle: "The Sopranos", nextSeason: 6, nextEpisode: 20, watchedEpisodeCount: 84, totalEpisodes: 86, airedEpisodeCount: 86),
+        TrackingRecord(tvId: "1438", status: "watching", tvTitle: "The Wire", nextSeason: 1, nextEpisode: 3, watchedEpisodeCount: 2, totalEpisodes: 60, airedEpisodeCount: 60),
     ]
+
+    static func weekAhead(from today: Date) -> [AgendaEpisode] {
+        [(0, 95480, "Slow Horses", 6, 4, nil), (1, 110492, "Peacemaker", 2, 8, nil), (1, 90228, "Dune: Prophecy", 2, 3, nil),
+         (3, 136315, "The Bear", 5, 1, 8), (5, 94997, "House of the Dragon", 3, 1, nil)].compactMap { days, id, title, season, episode, count in
+            guard let date = Calendar.current.date(byAdding: .day, value: days, to: today) else { return nil }
+            return AgendaEpisode(tvId: id, title: title, posterPath: nil, season: season, episode: episode, episodeName: nil,
+                                 airDate: HomeFeedLogic.key(date, .current), kind: "airing", dayCount: count)
+        }
+    }
 
     static var diaryItems: [DiaryActivityItem] {
         let cal = Calendar.current

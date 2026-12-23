@@ -28,7 +28,7 @@ function inWindow(airDate, todayKey, days) {
     && airDate >= todayKey && airDate <= addDays(todayKey, days);
 }
 
-function agendaEpisode(track, ep, season, kind) {
+function agendaEpisode(track, ep, season, kind, seasonJson) {
   return {
     tvId: Number(track.tvId),
     title: track.tvTitle || track.tvName || 'Show',
@@ -37,6 +37,8 @@ function agendaEpisode(track, ep, season, kind) {
     episode: ep.episode_number,
     episodeName: ep.name || null,
     airDate: ep.air_date.slice(0, 10),
+    // Only the first of a day's episodes is sent, so say how many land with it.
+    dayCount: seasonJson.episodes.filter((e) => e.air_date === ep.air_date).length,
     kind,
   };
 }
@@ -45,13 +47,13 @@ function upcomingFromSeason(track, seasonJson, todayKey, windowDays = AIRING_DAY
   const season = track.nextSeason || 1;
   return (seasonJson?.episodes || [])
     .filter((ep) => inWindow(ep.air_date, todayKey, windowDays))
-    .map((ep) => agendaEpisode(track, ep, season, 'airing'));
+    .map((ep) => agendaEpisode(track, ep, season, 'airing', seasonJson));
 }
 
 function firstReturnFromSeason(track, seasonJson, todayKey, windowDays = RETURNING_DAYS) {
   const first = (seasonJson?.episodes || []).find((ep) => (ep.air_date || '').length >= 10);
   if (!first || !inWindow(first.air_date, todayKey, windowDays)) return null;
-  return agendaEpisode(track, first, seasonJson.season_number, 'returning');
+  return agendaEpisode(track, first, seasonJson.season_number, 'returning', seasonJson);
 }
 
 function nextAirDateFor(track, agenda) {

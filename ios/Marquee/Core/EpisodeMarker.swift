@@ -100,13 +100,15 @@ enum EpisodeMarker {
 
     /// The row right after marking, for an instant update. Only when the cached season list confirms
     /// a later episode; otherwise nil and the row waits for the server's answer.
-    static func preview(track: TrackingRecord) async -> TrackingRecord? {
+    static func preview(_ item: UpNextItem) async -> UpNextItem? {
+        let track = item.track
         guard let tvId = Int(track.tvId), let next = ShowProgress.from(track: track).next,
               let cached = await store.get(key(tvId, next.season)),
               cached.contains(where: { $0.episode_number == next.episode }),
               let later = laterInSeason(after: next, seasonEpisodes: cached)
         else { return nil }
-        return advanced(track, watched: next, next: later)
+        let episode = cached.first { $0.episode_number == later.episode }
+        return UpNextItem(track: advanced(track, watched: next, next: later), nextAirDate: episode?.air_date, nextRuntime: episode?.runtime)
     }
 
     static func advanced(_ t: TrackingRecord, watched: EpisodePointer, next: EpisodePointer?) -> TrackingRecord {

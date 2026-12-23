@@ -59,6 +59,14 @@ test('mergeAgenda drops returns for shows already airing and sorts', () => {
   assert.deepStrictEqual(mergeAgenda([a, b], [r1, r2]).map((e) => e.tvId), [2, 1, 3]);
 });
 
+test('a day with several episodes of one show says how many', () => {
+  const ep = (n, day) => ({ season_number: 5, episode_number: n, air_date: day });
+  const season = { season_number: 5, episodes: [ep(1, '2026-11-27'), ep(2, '2026-11-27'), ep(3, '2026-11-27'), ep(4, '2026-11-28')] };
+  const airing = mergeAgenda(upcomingFromSeason({ tvId: '9', nextSeason: 5 }, season, '2026-11-24'), []);
+  assert.deepStrictEqual(airing.map((e) => [e.episode, e.dayCount]), [[1, 3], [4, 1]]);
+  assert.strictEqual(firstReturnFromSeason({ tvId: '9' }, season, '2026-11-24').dayCount, 3);
+});
+
 test('nextEpisodeAirDate reads the next episode from its season, however far off', () => {
   const season = { episodes: [{ episode_number: 5, air_date: '2026-12-20' }, { episode_number: 6, air_date: '' }] };
   assert.strictEqual(nextEpisodeAirDate({ nextSeason: 2, nextEpisode: 5 }, season), '2026-12-20');

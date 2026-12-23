@@ -4,6 +4,13 @@ struct EpisodePointer: Hashable {
     let season: Int
     let episode: Int
     var name: String?
+
+    /// "S1 E5, Forks"
+    var line: String {
+        let code = "S\(season) E\(episode)"
+        guard let name, !name.isEmpty else { return code }
+        return "\(code), \(name)"
+    }
 }
 
 struct ShowProgress {

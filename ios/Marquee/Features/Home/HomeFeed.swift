@@ -4,6 +4,11 @@ struct UpNextItem: Codable, Identifiable, Sendable {
     var id: String { track.tvId }
     var track: TrackingRecord
     var nextAirDate: String?
+    /// How long the next episode is. Older servers don't say.
+    var nextRuntime: Int? = nil
+
+    /// Known minutes for the next episode.
+    var minutes: Int? { [nextRuntime, track.nextEpisodeRuntime].compactMap { $0 }.first { $0 > 0 } }
 }
 
 struct AgendaEpisode: Codable, Identifiable, Sendable, Equatable {
@@ -16,6 +21,8 @@ struct AgendaEpisode: Codable, Identifiable, Sendable, Equatable {
     let episodeName: String?
     let airDate: String
     let kind: String // "airing" | "returning"
+    /// How many episodes land that day, when only the first is sent.
+    var dayCount: Int? = nil
 }
 
 struct HomeFeed: Codable, Sendable {
