@@ -7,6 +7,8 @@ var TvRewatchEpisode = require('../models/tvRewatchEpisode');
 var authenticate = require('../authenticate');
 const { syncTrackingCounts, clearWatchlistForShow } = require('./tvtracking');
 const {
+  batchEpisodeUpdate,
+  findTracking,
   deleteWatchedEpisode,
   deleteWatchedEpisodes,
 } = require('../services/tvTrackingService');
@@ -189,6 +191,10 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'No episodes provided' });
     }
 
+    const undated = req.body.undated === true;
+    // Filling in the past isn't watching something today.
+    const before = undated ? await findTracking(userId, tvId) : null;
+
     const missing = await unknownEpisodes(tvId, episodes);
     if (missing.length) return notListed(res, missing[0]);
 
@@ -201,18 +207,7 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
             seasonNumber: ep.seasonNumber,
             episodeNumber: ep.episodeNumber,
           },
-          {
-            $set: {
-              userFrom: userId,
-              tvId,
-              seasonNumber: ep.seasonNumber,
-              episodeNumber: ep.episodeNumber,
-              tmdbEpisodeId: ep.tmdbEpisodeId,
-              episodeName: ep.episodeName,
-              runtimeMinutes: ep.runtimeMinutes || 0,
-            },
-            $setOnInsert: { watchedAt: new Date() },
-          },
+          batchEpisodeUpdate(userId, tvId, ep, { undated }),
           { upsert: true, new: true }
         )
       )
@@ -244,6 +239,7 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
       nextEpisodeName,
       totalEpisodes,
       airedEpisodeCount,
+      ...(undated && { lastWatchedAt: before?.lastWatchedAt ?? null }),
     });
 
     const allEpisodes = await TvEpisodeWatch.find({ userFrom: userId, tvId }).sort({

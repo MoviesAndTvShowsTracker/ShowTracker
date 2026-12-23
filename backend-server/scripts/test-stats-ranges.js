@@ -165,3 +165,16 @@ test('weekday totals start on Monday', () => {
 });
 
 console.log('all stats range checks passed');
+
+test('tasteHeadline says one true thing, first match wins', () => {
+  const { tasteHeadline } = require('../services/lobbyDiaryStats');
+  const type = { pass: 'onePass', finish: 'sampler', schedule: 'mixed', media: 'mixed' };
+  const all = { pass: 'rewatcher', finish: 'completist', schedule: 'nightHouse', media: 'film' };
+  assert.strictEqual(tasteHeadline(all, 9), 'You’re just getting started');
+  assert.strictEqual(tasteHeadline(all, 10), 'You go back to the good ones');
+  assert.strictEqual(tasteHeadline({ ...all, pass: 'onePass' }, 10), 'You finish what you start');
+  assert.strictEqual(tasteHeadline({ ...type, schedule: 'nightHouse', media: 'film' }, 10), 'You watch when the house is asleep');
+  assert.strictEqual(tasteHeadline({ ...type, media: 'film' }, 10), 'You’re here for the films');
+  assert.strictEqual(tasteHeadline({ ...type, media: 'tv' }, 10), 'You like a long story');
+  assert.strictEqual(tasteHeadline(type, 10), 'You’ll try anything once');
+});

@@ -47,6 +47,25 @@ async function deleteWatchedEpisodes(userId, tvId, episodes) {
   );
 }
 
+/**
+ * Update for one episode of a batch. A date is only ever set on a new row; `undated` means
+ * watched before Marquee, on a day nobody remembers.
+ */
+function batchEpisodeUpdate(userId, tvId, ep, { undated = false } = {}) {
+  return {
+    $set: {
+      userFrom: userId,
+      tvId,
+      seasonNumber: ep.seasonNumber,
+      episodeNumber: ep.episodeNumber,
+      tmdbEpisodeId: ep.tmdbEpisodeId,
+      episodeName: ep.episodeName,
+      runtimeMinutes: ep.runtimeMinutes || 0,
+    },
+    $setOnInsert: { watchedAt: undated ? null : new Date() },
+  };
+}
+
 /** Return tracking for a show, or null if none / no watched episodes left. */
 async function resolveShowTracking(userId, tvId) {
   const watched = await getWatchedEpisodesForShow(userId, tvId);
@@ -63,6 +82,7 @@ async function resolveShowTracking(userId, tvId) {
 }
 
 module.exports = {
+  batchEpisodeUpdate,
   TRACKED_STATUSES,
   findTracking,
   getWatchedEpisodesForShow,

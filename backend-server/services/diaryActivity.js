@@ -10,7 +10,8 @@ async function buildActivity(userId, limit) {
       .sort({ watchedAt: -1, updatedAt: -1 })
       .limit(limit)
       .lean(),
-    TvEpisodeWatch.find({ userFrom: userId })
+    // Episodes from before Marquee have no date, so they never happened "recently".
+    TvEpisodeWatch.find({ userFrom: userId, watchedAt: { $ne: null } })
       .sort({ watchedAt: -1, updatedAt: -1 })
       .limit(limit)
       .lean(),
@@ -53,7 +54,7 @@ async function buildActivity(userId, limit) {
       posterPath: posterByTv[String(e.tvId)] || null,
       subtitle: `S${e.seasonNumber}E${e.episodeNumber}${e.episodeName ? ` · ${e.episodeName}` : ''}`,
       isRewatch: false,
-      watchedAt: e.watchedAt || e.updatedAt || e.createdAt,
+      watchedAt: e.watchedAt,
       rating: e.rating ?? null,
       note: e.note || null,
     })),
@@ -67,7 +68,7 @@ async function buildActivity(userId, limit) {
         e.episodeName ? ` · ${e.episodeName}` : ''
       }`,
       isRewatch: true,
-      watchedAt: e.watchedAt || e.updatedAt || e.createdAt,
+      watchedAt: e.watchedAt,
       rating: e.rating ?? null,
     })),
   ]

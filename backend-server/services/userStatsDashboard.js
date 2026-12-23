@@ -27,6 +27,7 @@ const { dedupeFilms } = require('./filmDedupe');
 const {
   buildHourRhythm,
   buildLobbyType,
+  tasteHeadline,
   buildSeasonArcs,
   buildBiggestNight,
   buildHotTakes,
@@ -322,7 +323,7 @@ function buildInsight({ overview, activity, year, taste, funFacts, mostWatched }
 }
 
 /** Bump when the payload shape changes so cached snapshots rebuild. */
-const STATS_SCHEMA_VERSION = 12;
+const STATS_SCHEMA_VERSION = 13;
 
 async function buildUserStatsDashboard(userId, options = {}) {
   const timeZone = resolveTimeZone(options.timeZone);
@@ -595,6 +596,7 @@ async function buildUserStatsDashboard(userId, options = {}) {
     library: libraryFull,
     rhythm,
     lobbyType,
+    tasteHeadline: tasteHeadline(lobbyType, episodePlays.length + rawFilms.length),
     seasonArcs,
     biggestNight,
     hotTakes,

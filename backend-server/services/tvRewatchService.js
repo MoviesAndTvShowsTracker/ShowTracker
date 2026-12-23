@@ -68,7 +68,7 @@ async function getEpisodePlayCounts(userId, tvId) {
   const [canonical, rewatchRows] = await Promise.all([
     getWatchedEpisodesForShow(userId, id),
     TvRewatchEpisode.find({ userFrom: userId, tvId: id })
-      .select('seasonNumber episodeNumber watchedAt createdAt')
+      .select('seasonNumber episodeNumber watchedAt')
       .lean(),
   ]);
 
@@ -77,12 +77,12 @@ async function getEpisodePlayCounts(userId, tvId) {
   for (const ep of canonical) {
     const key = episodeKey(ep.seasonNumber, ep.episodeNumber);
     plays[key] = 1;
-    pushPlayDate(playDates, key, ep.watchedAt || ep.createdAt);
+    pushPlayDate(playDates, key, ep.watchedAt);
   }
   for (const ep of rewatchRows) {
     const key = episodeKey(ep.seasonNumber, ep.episodeNumber);
     plays[key] = (plays[key] || 0) + 1;
-    pushPlayDate(playDates, key, ep.watchedAt || ep.createdAt);
+    pushPlayDate(playDates, key, ep.watchedAt);
   }
 
   for (const key of Object.keys(playDates)) {
