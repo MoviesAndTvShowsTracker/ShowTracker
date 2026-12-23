@@ -9,13 +9,10 @@ struct AppearanceSettingsView: View {
             Section {
                 AppearancePicker(selection: Bindable(preferences).appearance)
             } footer: {
-                Text("Night uses a warm lobby grey so posters stay readable.")
+                Text("Night is the same cinema with the lights down.")
             }
 
             Section {
-                Toggle(isOn: Bindable(preferences).blobsEnabled) {
-                    SettingsLabel("Ambient color", systemImage: "circle.hexagongrid.fill")
-                }
                 Toggle(isOn: Bindable(preferences).heroAutoplay) {
                     SettingsLabel("Autoplay carousels", systemImage: "play.square.stack")
                 }
@@ -28,8 +25,6 @@ struct AppearanceSettingsView: View {
                 } label: {
                     SettingsLabel("Poster size", systemImage: "square.grid.2x2")
                 }
-            } footer: {
-                Text("Ambient color drifts olive and pink behind the diary. Turn it off for a still background.")
             }
         }
         .listStyle(.insetGrouped)

@@ -38,7 +38,7 @@ enum UITestingFixtures {
     }
 
     static var startTab: String? {
-        #if DEBUG
+        #if DEBUG || PERF
         guard let raw = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-startTab=") }) else {
             return nil
         }

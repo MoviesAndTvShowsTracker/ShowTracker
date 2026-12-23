@@ -62,6 +62,7 @@ targets:
       path: Marquee/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
+        CADisableMinimumFrameDurationOnPhone: true
         UIAppFonts:
           - Figtree-Regular.ttf
           - Figtree-Medium.ttf

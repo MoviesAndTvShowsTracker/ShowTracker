@@ -19,6 +19,14 @@ struct MainTabView: View {
     @Namespace private var posterNamespace
 
     var body: some View {
+        #if DEBUG || PERF
+        if UITestingFixtures.startTab == "wall" { WallLab() } else { tabs }
+        #else
+        tabs
+        #endif
+    }
+
+    private var tabs: some View {
         TabView(selection: tabBinding) {
             Tab("Home", systemImage: "house.fill", value: .home) {
                 NavigationStack { HomeView() }

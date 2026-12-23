@@ -3,6 +3,7 @@
 #   DEVICE=<phone id> ios/scripts/perf.sh                   # Release build, signed-in account, phone unlocked
 #   DEVICE=<simulator id> CONFIG=Debug ios/scripts/perf.sh  # only checks the tests run: no hitch numbers there
 #   STEP=build | STEP=test                                  # just one half (default: both)
+#   EXTRA="SWIFT_ACTIVE_COMPILATION_CONDITIONS=PERF"        # adds the wall lab to a Release build
 #   TESTS="testLaunch" DEVICE=... ios/scripts/perf.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,7 +16,7 @@ DD=${DD:-$HOME/Library/Developer/Xcode/DerivedData/Marquee-perf}
 common=(-project Marquee.xcodeproj -scheme Marquee -configuration "$CONFIG" -destination "id=$DEVICE" -derivedDataPath "$DD")
 
 if [ "$STEP" != test ]; then
-  xcodebuild build-for-testing "${common[@]}" -allowProvisioningUpdates ENABLE_TESTABILITY=YES >"$LOG.build" 2>&1 \
+  xcodebuild build-for-testing "${common[@]}" -allowProvisioningUpdates ENABLE_TESTABILITY=YES ${EXTRA:-} >"$LOG.build" 2>&1 \
     || { grep "error:" "$LOG.build" | sort -u | head; exit 1; }
 fi
 [ "$STEP" = build ] && exit 0
