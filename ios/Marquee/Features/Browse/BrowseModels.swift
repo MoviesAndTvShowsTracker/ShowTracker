@@ -10,7 +10,7 @@ enum BrowseSort: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .popular: return "Popular"
-        case .topRated: return "Top rated"
+        case .topRated: return "Best rated"
         case .newest: return "Newest"
         }
     }
@@ -79,26 +79,33 @@ struct BrowseQuery: Equatable {
     var providerIds: Set<Int> = []
     var watchRegion: String = Locale.current.region?.identifier.uppercased() ?? "US"
     var years: ClosedRange<Int>? = nil
-    var page: Int = 1
+    /// Brings its own rules; sort and genre don't apply on top.
+    var collection: FilmCollection? = nil
 
-    var summary: String {
-        var bits: [String] = [sort.label.lowercased()]
-        if let genreId,
-           let genre = BrowseGenre.catalog(for: kind).first(where: { $0.id == genreId }) {
-            bits.append(genre.name.lowercased())
-        }
-        let kindWord = kind == .movie ? "films" : "shows"
-        var line = "Showing \(bits.joined(separator: " ")) \(kindWord)"
-        if !providerIds.isEmpty {
-            let names = StreamingProviderOption.allCases
-                .filter { providerIds.contains($0.rawValue) }
-                .map(\.title)
-            if names.count == 1 {
-                line += " on \(names[0])"
-            } else if names.count > 1 {
-                line += " on your services"
+    var request: DiscoverRequest {
+        let date = kind == .movie ? "primary_release_date" : "first_air_date"
+        var params: [String: String]
+        if let collection {
+            params = collection.params(type: kind == .movie ? .films : .shows, region: watchRegion)
+        } else {
+            params = ["sort_by": sort.tmdbValue(kind: kind)]
+            params["with_genres"] = genreId.map(String.init)
+            switch sort {
+            case .popular: break
+            // One person's 10 isn't the best there is.
+            case .topRated: params["vote_count.gte"] = "300"
+            case .newest:
+                params["\(date).lte"] = HomeFeedLogic.key(.now, .current)
+                params["vote_count.gte"] = "5"
             }
         }
-        return line + "."
+        if let years {
+            params["\(date).gte"] = "\(years.lowerBound)-01-01"
+            params["\(date).lte"] = min("\(years.upperBound)-12-31", params["\(date).lte"] ?? "9999")
+        }
+        if !providerIds.isEmpty {
+            params.merge(StreamingProviderOption.query(providerIds, region: watchRegion)) { _, new in new }
+        }
+        return .discover(kind, params)
     }
 }

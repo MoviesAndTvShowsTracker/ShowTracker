@@ -384,23 +384,12 @@ struct RewatchMutationResponse: Decodable, Sendable {
     let removedRewatch: Bool?
 }
 
-struct ContinueResponse: Decodable, Sendable{
+struct LibraryTabResponse: Decodable, Sendable{
     let success: Bool?
     let tracks: [TrackingRecord]?
 }
 
-struct LibraryCounts: Decodable, Sendable{
-    let watching: Int?
-    let paused: Int?
-    let completed: Int?
-}
-
-struct LibrarySummaryResponse: Decodable, Sendable{
-    let success: Bool?
-    let counts: LibraryCounts?
-}
-
-struct LibraryTabResponse: Decodable, Sendable{
+struct ContinueResponse: Decodable, Sendable{
     let success: Bool?
     let tracks: [TrackingRecord]?
 }

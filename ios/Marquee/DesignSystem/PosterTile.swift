@@ -41,98 +41,6 @@ struct PosterTile: View {
     }
 }
 
-struct PosterGridTile: View {
-    @Environment(\.marqueeTheme) private var theme
-    let title: String
-    let posterPath: String?
-    var caption: String? = nil
-    var progress: Double? = nil
-    /// Small Film/TV pill on the poster (search mixed results).
-    var kindLabel: String? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Color.clear
-                .aspectRatio(2 / 3, contentMode: .fit)
-                .overlay {
-                    CachedAsyncImage(url: AppConfig.posterURL(path: posterPath))
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(alignment: .bottomLeading) {
-                    if let kindLabel {
-                        Text(kindLabel)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(.black.opacity(0.55), in: Capsule())
-                            .padding(6)
-                    }
-                }
-                .overlay(alignment: .bottom) {
-                    if let progress {
-                        ProgressTrack(progress: progress)
-                            .padding(7)
-                    }
-                }
-                .accessibilityLabel(title)
-
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(theme.ink)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-
-            if let caption {
-                Text(caption)
-                    .font(.caption2)
-                    .foregroundStyle(theme.inkMuted)
-                    .lineLimit(1)
-            }
-        }
-        .accessibilityIdentifier("posterTile")
-    }
-}
-
-struct PosterGridSection: View {
-    @Environment(\.marqueeTheme) private var theme
-    let title: String
-    let items: [MediaItem]
-    let kind: MediaKind
-    var limit: Int = 6
-
-    private let columns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
-
-    var body: some View {
-        if items.isEmpty {
-            EmptyView()
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(theme.ink)
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(items.prefix(limit)) { item in
-                        MediaNavLink(id: item.id, kind: kind) {
-                            PosterGridTile(
-                                title: item.displayTitle,
-                                posterPath: item.poster_path,
-                                caption: item.year
-                            )
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-    }
-}
-
 struct CastBubble: View {
     @Environment(\.marqueeTheme) private var theme
     let name: String
@@ -163,40 +71,6 @@ struct CastBubble: View {
             .frame(width: diameter + 8, alignment: .top)
         }
         .frame(width: diameter + 8, alignment: .top)
-    }
-}
-
-struct PosterRail: View {
-    @Environment(\.marqueeTheme) private var theme
-    let title: String
-    let items: [MediaItem]
-    var onSelect: (MediaItem) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(theme.ink)
-                .padding(.horizontal, 20)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(items) { item in
-                        Button {
-                            onSelect(item)
-                        } label: {
-                            PosterTile(
-                                title: item.displayTitle,
-                                posterPath: item.poster_path,
-                                year: item.year
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-        }
     }
 }
 

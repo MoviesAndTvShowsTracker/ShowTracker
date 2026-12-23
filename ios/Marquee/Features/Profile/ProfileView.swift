@@ -234,14 +234,14 @@ struct ProfileView: View {
     private func profileRail(_ title: String, items: [Entry], isTV: Bool, list: ProfileListKind) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                CatalogShelfHeader(
-                    title: title,
-                    seeAll: AnyView(
-                        NavigationLink("All \(items.count.formatted())") { ProfileListView(kind: list) }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(theme.olive)
-                    )
-                )
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).houseText(.section).foregroundStyle(theme.ink)
+                    Spacer()
+                    NavigationLink("All \(items.count.formatted())") { ProfileListView(kind: list) }
+                        .houseText(.row)
+                        .foregroundStyle(theme.fill)
+                }
+                .padding(.horizontal, 20)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items.prefix(15), id: \.id) { item in
@@ -300,8 +300,6 @@ struct ProfileView: View {
     private var moreLinks: some View {
         VStack(spacing: 0) {
             linkRow("Watchlist", systemImage: "bookmark") { WatchlistView() }
-            Divider().overlay(theme.border).padding(.leading, 52)
-            linkRow("TV library", systemImage: "rectangle.stack") { TVLibraryView() }
         }
         .background(theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.border, lineWidth: 1))

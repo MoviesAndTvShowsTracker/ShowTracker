@@ -123,8 +123,8 @@ struct ShowProgressBar: View {
 
     var body: some View {
         let total = max(segments.reduce(0) { $0 + $1.1 }, 1)
-        NavigationLink {
-            TVLibraryView()
+        Button {
+            AppRouter.shared.open(.library(nil))
         } label: {
             GlassCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {

@@ -13,9 +13,6 @@ struct AppearanceSettingsView: View {
             }
 
             Section {
-                Toggle(isOn: Bindable(preferences).heroAutoplay) {
-                    SettingsLabel("Autoplay carousels", systemImage: "play.square.stack")
-                }
                 Toggle(isOn: Bindable(preferences).hapticsEnabled) {
                     SettingsLabel("Haptics", systemImage: "hand.tap")
                 }

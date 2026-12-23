@@ -35,7 +35,7 @@ struct MainTabView: View {
                 stack(.diary) { DiaryView() }
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
-                stack(.search) { SearchView(focusToken: router.toTop[.search, default: 0]) }
+                stack(.search) { SearchView() }
             }
             Tab("You", systemImage: "person.fill", value: .you) {
                 stack(.you) { ProfileView() }

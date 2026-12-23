@@ -33,7 +33,7 @@ struct TitleAbout<Extra: View>: View {
             people
             extra()
             if !similar.isEmpty {
-                CatalogShelf(title: "More like this", items: similar, kind: kind).padding(.horizontal, -20)
+                PosterShelf(title: "More like this", items: Array(similar.prefix(14))).padding(.horizontal, -20).padding(.top, -28)
             }
         }
         .animation(MarqueeMotion.settle, value: providers.count)

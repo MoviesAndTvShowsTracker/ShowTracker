@@ -1,16 +1,16 @@
 import Foundation
 
 actor APIClient {
-    static let shared = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(waits: false))
+    static let shared = APIClient(session: APIClient.makeSession(), sender: APIClient.makeSession(limit: 300))
 
     /// The app's session: a real response cache (ETag revalidation, `Cache-Control`), a request
-    /// timeout suited to a phone, and waiting briefly for a connection instead of failing at once.
-    /// `waits: false` is for saves: they fail at once without a signal, so you hear about it.
-    static func makeSession(waits: Bool = true) -> URLSession {
+    /// timeout suited to a phone, and no waiting for a signal: screens keep their saved copy or say so.
+    /// `limit` is the longest a request may take in all; sending an import file needs more.
+    static func makeSession(limit: TimeInterval = 40) -> URLSession {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = waits ? 40 : 300
-        config.waitsForConnectivity = waits
+        config.timeoutIntervalForResource = limit
+        config.waitsForConnectivity = false
         config.requestCachePolicy = .useProtocolCachePolicy
         config.urlCache = URLCache(memoryCapacity: 20 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024)
         return URLSession(configuration: config)

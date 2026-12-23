@@ -87,6 +87,18 @@ enum StreamingProviderOption: Int, CaseIterable, Identifiable, Hashable {
     }
 }
 
+extension StreamingProviderOption {
+    /// Asks TMDB for titles on any of these services, under every id each one goes by.
+    static func query(_ services: Set<Int>, region: String) -> [String: String] {
+        let ids = services.reduce(into: Set<Int>()) { $0.formUnion(StreamingProviderOption(rawValue: $1)?.aliases ?? [$1]) }
+        return [
+            "with_watch_providers": ids.map(String.init).sorted().joined(separator: "|"),
+            "watch_region": region,
+            "with_watch_monetization_types": "flatrate|free|ads",
+        ]
+    }
+}
+
 /// JustWatch-style WatchBar: icon tiles, not finicky text capsules.
 struct StreamingFilterBar: View {
     @Environment(\.marqueeTheme) private var theme

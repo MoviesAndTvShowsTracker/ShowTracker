@@ -31,6 +31,8 @@ struct MediaItem: Codable, Identifiable, Hashable, Sendable{
     var known_for_department: String? = nil
 
     var displayTitle: String { title ?? name ?? "Untitled" }
+    /// Lists of one kind don't say which; only films have a `title`.
+    var kind: MediaKind { media_type.map { $0 == "tv" } ?? (title == nil) ? .tv : .movie }
     var year: String? {
         let date = release_date ?? first_air_date
         guard let date, date.count >= 4 else { return nil }
@@ -233,18 +235,6 @@ struct PersonCredit: Decodable, Hashable, Sendable, Identifiable {
     var isAdult: Bool { adult == true }
 }
 
-
-struct TrendingPerson: Codable, Identifiable, Hashable, Sendable {
-    let id: Int
-    let name: String
-    let profile_path: String?
-    let known_for_department: String?
-    let known_for: [KnownFor]?
-
-    struct KnownFor: Codable, Hashable, Sendable {
-        let media_type: String?
-    }
-}
 
 struct TMDBVideoList: Decodable, Sendable {
     struct Video: Decodable, Sendable {

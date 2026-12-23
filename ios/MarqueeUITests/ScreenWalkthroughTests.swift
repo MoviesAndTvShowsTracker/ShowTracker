@@ -20,7 +20,7 @@ final class ScreenWalkthroughTests: XCTestCase {
         shot("03-home")
 
         tapTab(app, "Search")
-        app.buttons["Browse films"].tap()
+        
         sleep(2)
         shot("04-films")
         tapFirstPoster(app)
@@ -33,9 +33,9 @@ final class ScreenWalkthroughTests: XCTestCase {
         swipeBack(app)
         swipeBack(app)
 
-        app.buttons["Browse TV"].tap()
+        app.buttons["Shows"].tap()
         sleep(2)
-        shot("06-tv")
+        shot("06-shows")
 
         tapFirstPoster(app)
         sleep(3)
@@ -56,7 +56,7 @@ final class ScreenWalkthroughTests: XCTestCase {
         tapTab(app, "Search")
         sleep(1)
         shot("09-search")
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["Films, shows and people"]
         if search.waitForExistence(timeout: 4) {
             search.tap()
             search.typeText("severance")

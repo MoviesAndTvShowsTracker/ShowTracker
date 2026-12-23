@@ -361,10 +361,6 @@ enum DiaryService {
         return res.tracks ?? []
     }
 
-    static func librarySummary() async throws -> LibrarySummaryResponse {
-        try await APIClient.shared.get("/api/tv/tracking/library/summary")
-    }
-
     static func library(tab: String) async throws -> [TrackingRecord] {
         let res: LibraryTabResponse = try await APIClient.shared.get("/api/tv/tracking/library/\(tab)")
         return res.tracks ?? []

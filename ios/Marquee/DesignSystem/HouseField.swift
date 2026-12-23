@@ -6,6 +6,8 @@ struct HouseField: View {
     @FocusState private var focused: Bool
     let prompt: String
     @Binding var text: String
+    /// For a page that changes while you type.
+    var editing: Binding<Bool>? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -31,5 +33,7 @@ struct HouseField: View {
         .overlay { if focused { Capsule().strokeBorder(theme.fill, lineWidth: 2) } }
         .contentShape(Capsule())
         .onTapGesture { focused = true }
+        .onChange(of: focused) { editing?.wrappedValue = focused }
+        .onChange(of: editing?.wrappedValue) { _, wanted in if let wanted, wanted != focused { focused = wanted } }
     }
 }
