@@ -42,6 +42,8 @@ extension ShowChange {
 final class ShowModel {
     enum Sheet: Identifiable, Hashable {
         case new(TVEpisode, pickDay: Bool), edit(TVEpisode), rateShow, actions
+        /// You're both on this one: did you watch it together?
+        case who(TVEpisode)
 
         var id: String {
             switch self {
@@ -49,6 +51,7 @@ final class ShowModel {
             case .edit(let ep): "edit-\(ep.diaryKey)"
             case .rateShow: "show"
             case .actions: "actions"
+            case .who(let ep): "who-\(ep.diaryKey)"
             }
         }
     }
@@ -64,6 +67,8 @@ final class ShowModel {
         let rewatching: Bool
         /// Logged over a saved copy that may be old.
         let offline: Bool
+        /// Went in both diaries, under this log's id.
+        let both: MarkEpisodeBody?
     }
 
     let tvId: Int
@@ -83,6 +88,7 @@ final class ShowModel {
     /// Whose diary this is, so a late answer is never saved into someone else's.
     @ObservationIgnored private let owner = APIClient.shared.owner
     @ObservationIgnored private let server: ShowServer
+    @ObservationIgnored private let pair: PairStore
     @ObservationIgnored private var refreshing: Task<Bool, Never>?
     /// Working from the saved copy, because nothing answers.
     @ObservationIgnored private var offline = false
@@ -92,9 +98,10 @@ final class ShowModel {
     @ObservationIgnored private var celebrated: Set<Int> = []
     @ObservationIgnored private var choseSeason = false
 
-    init(tvId: Int, server: ShowServer = .live) {
+    init(tvId: Int, server: ShowServer = .live, pair: PairStore = .shared) {
         self.tvId = tvId
         self.server = server
+        self.pair = pair
     }
 
     private var id: String { String(tvId) }
@@ -130,6 +137,15 @@ final class ShowModel {
     }
 
     func isNext(_ ep: TVEpisode) -> Bool { next.map { $0.season == ep.season_number && $0.episode == ep.episode_number } ?? false }
+
+    /// This show with the person you watch with, if you share it. Your side is what's on this screen.
+    var shared: PairShow? {
+        guard !log.isRewatching else { return nil }
+        return pair.show(id)?.seen(from: PairPlace(next: next, seen: Array(log.watched)))
+    }
+
+    /// The one you're both on.
+    func isShared(_ ep: TVEpisode) -> Bool { isNext(ep) && !log.isRewatching && pair.isInStep(id, next: next) }
 
     func watched(in season: Int) -> Int { log.watched.count { $0.hasPrefix("\(season)-") } }
 
@@ -246,7 +262,8 @@ final class ShowModel {
             known = await catalog(seasons.map(\.number).filter { $0 > 0 && $0 <= (ep.season_number ?? 0) && !isDone($0) })
         }
         switch TVShowPageLogic.tap(ep, next: next, catalog: known, watched: log.watched, rewatching: log.isRewatching) {
-        case .log(let episodes): await add(episodes)
+        case .log(let episodes):
+            if episodes.count == 1, isShared(ep) { sheet = .who(ep) } else { await add(episodes) }
         case .open: sheet = .edit(ep)
         case .takeBack: await takeBack([ep])
         case .notYet: Haptics.tick()
@@ -257,6 +274,12 @@ final class ShowModel {
     func logOnly(_ ep: TVEpisode) async {
         guard await upToDate(), ep.hasAired, !log.watched.contains(ep.diaryKey) else { return }
         await add([ep])
+    }
+
+    /// One press, both diaries.
+    func markTogether(_ ep: TVEpisode) async {
+        guard await upToDate(), ep.hasAired, isShared(ep) else { return }
+        await add([ep], both: single(ep))
     }
 
     func mark(season: Int) async {
@@ -276,7 +299,8 @@ final class ShowModel {
         Feedback.failed("Couldn't load the earlier seasons. Try again.")
     }
 
-    private func add(_ new: [TVEpisode]) async {
+    /// `both` is the log that goes in the two diaries, when you watched it together.
+    private func add(_ new: [TVEpisode], both: MarkEpisodeBody? = nil) async {
         guard let first = new.first, let last = new.last else { return }
         let before = log
         for ep in new {
@@ -286,7 +310,7 @@ final class ShowModel {
             if let name = ep.name { log.names[ep.diaryKey] = name }
         }
         log.onWatchlist = false
-        lastLog = LastLog(episodes: new, before: before, rewatching: before.isRewatching, offline: offline)
+        lastLog = LastLog(episodes: new, before: before, rewatching: before.isRewatching, offline: offline && both == nil, both: both)
 
         let done = Set(new.compactMap(\.season_number)).filter { $0 > 0 && isDone($0) }.max()
         if let done, celebrated.insert(done).inserted {
@@ -295,17 +319,36 @@ final class ShowModel {
         } else {
             Haptics.thud()
         }
-        let what = if let done { "Season \(done) finished" }
+        let what = if both != nil { "Logged for you both" }
+            else if let done { "Season \(done) finished" }
             else if new.count > 1 { "\(new.count) episodes logged" }
             else { "Episode \(first.episode_number) logged" }
         let toast = UndoToast(title: what)
         self.toast = toast
 
+        if let both {
+            // Theirs moves on now, not when it's this one's turn to save.
+            let saving = Task { try await pair.watched(both, then: next) }
+            await inLine { [self] in
+                do {
+                    apply(ShowChange(tracking: try await saving.value?.tracking))
+                    await pair.refresh()
+                } catch {
+                    putBack(new, before)
+                    if self.toast?.id == toast.id { self.toast = nil }
+                    Haptics.error()
+                    Feedback.failed(PairWords.failed(error))
+                }
+            }
+            return
+        }
         let body = batch(new, lastSeen: last)
         await inLine { [self] in
             do {
                 let change = try await server.mark(body, before.isRewatching)
                 apply(change)
+                // Their rating opens once you've watched it too.
+                if pair.show(id) != nil { Task { await pair.refresh() } }
                 if change.rewatchDone, self.toast?.id == toast.id {
                     lastLog = nil
                     self.toast = UndoToast(title: "Rewatch finished", canUndo: false)
@@ -336,7 +379,13 @@ final class ShowModel {
         putBack(last.episodes, last.before)
         await inLine { [self] in
             do {
-                apply(try await server.unmark(body, last.rewatching), emptied: last.before.watched.isEmpty)
+                if let both = last.both {
+                    let undone = try await pair.unwatched(both)
+                    apply(ShowChange(tracking: undone.tracking), emptied: last.before.watched.isEmpty)
+                    if !undone.both { toast = UndoToast(title: "Taken out of yours. \(pair.name)'s stays.", canUndo: false) }
+                } else {
+                    apply(try await server.unmark(body, last.rewatching), emptied: last.before.watched.isEmpty)
+                }
                 // Logging took it off the watchlist and out of Paused.
                 if last.before.onWatchlist, let detail { try await DiaryService.addTVWatchlist(detail.idBody) }
                 if let status = last.before.tracking?.status, ["paused", "dropped"].contains(status) {

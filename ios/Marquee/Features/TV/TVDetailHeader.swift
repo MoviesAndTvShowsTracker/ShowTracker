@@ -15,7 +15,8 @@ struct ShowHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .frame(height: typeSize.isAccessibilitySize ? 170 : 248)
+                // Shorter with someone, so the button that logs it stays clear of the undo bar.
+                .frame(height: typeSize.isAccessibilitySize || model.shared != nil ? 170 : 248)
                 .overlay { TitleArtImage(title: .show(model.tvId), name: "", posterPath: posterPath, size: "w1280") }
                 .clipped()
                 .allowsHitTesting(false)

@@ -75,7 +75,7 @@ struct SeasonStrip: View {
 }
 
 /// Each bar hops in turn, spreading out from the season you finished.
-private struct Wave: ViewModifier {
+struct Wave: ViewModifier {
     let trigger: Int
     let distance: Int
 

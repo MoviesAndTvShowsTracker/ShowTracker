@@ -20,6 +20,7 @@ struct TVDetailView: View {
     }
 
     private var entry: LibraryEntry? { LibraryStore.shared.entry(LibraryEntry.key(.tv, String(tvId))) }
+    private let pair = PairStore.shared
     private var name: String { model.detail?.displayTitle ?? entry?.title ?? " " }
     private var link: URL { URL(string: "https://www.themoviedb.org/tv/\(tvId)")! }
 
@@ -74,6 +75,7 @@ struct TVDetailView: View {
                 : "Its dates, ratings and notes go too.")
         }
         .task { await model.load() }
+        .task { await pair.refreshIfStale() }
         .task(id: "\(model.season)-\(model.seasons.count)") { await model.loadSeason() }
     }
 
@@ -105,7 +107,13 @@ struct TVDetailView: View {
                 StaleLine(text: "Couldn't refresh. Pull to try again.").padding(.horizontal, -20)
             }
             switch pane {
-            case .episodes: SeasonEpisodes(model: model)
+            case .episodes:
+                if let shared = model.shared {
+                    TogetherPanel(model: model, show: shared, name: pair.name)
+                } else if let asked = pair.asking.first(where: { $0.tvId == String(tvId) }) {
+                    TogetherAsk(show: asked, name: pair.name)
+                }
+                SeasonEpisodes(model: model)
             case .about:
                 ShowAbout(detail: detail, log: model.log) { best in
                     chosenPane = .episodes
@@ -128,7 +136,8 @@ struct TVDetailView: View {
     private func place(_ proxy: ScrollViewProxy) {
         fold.placing = true
         let next = model.next.map { "\($0.season)-\($0.episode)" }
-        let row = pane == .episodes ? model.episodes[model.season]?.first { $0.diaryKey == next && $0.episode_number > 3 }?.diaryKey : nil
+        // With someone, the way to log it is at the top.
+        let row = pane == .episodes && model.shared == nil ? model.episodes[model.season]?.first { $0.diaryKey == next && $0.episode_number > 3 }?.diaryKey : nil
         Task {
             // The new list has to exist before we can point at a row in it.
             try? await Task.sleep(for: .milliseconds(20))
@@ -157,6 +166,10 @@ struct TVDetailView: View {
                 case .cancelRewatch, .unmarkSeason: confirming = action
                 default: Task { await model.perform(action) }
                 }
+            }
+        case .who(let ep):
+            WhoSheet(title: name, episode: "episode \(ep.episode_number)", name: pair.name) { both in
+                Task { if both { await model.markTogether(ep) } else { await model.logOnly(ep) } }
             }
         case .rateShow:
             LogDetailsSheet(subject: subject(nil), mode: .rate, initial: LogDetailsDraft(rating: model.log.rating > 0 ? model.log.rating : nil), showsRating: true) {

@@ -105,4 +105,59 @@ final class TogetherTests: XCTestCase {
         app.alerts.buttons["Stop sharing"].tap()
         see("Watch with someone")
     }
+
+    /// Opens a show from the page's own link.
+    private func openShow(_ id: String) {
+        XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 20))
+        sleep(2)
+        app.open(URL(string: "marquee://show/\(id)")!)
+    }
+
+    func testAShowYouShare() async throws {
+        try await open("home", joined: true)
+        openShow("95396")
+        see("You're in step", 20)
+        sleep(2)
+        shot("s1-step")
+        let strip = app.descendants(matching: .any)["pair-strip"]
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.4)).press(forDuration: 0.05, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        see("You've both seen it", 3)
+        shot("s2-touched")
+        app.buttons["we-watched"].tap()
+        see("Logged for you both", 3)
+        shot("s3-logged")
+        app.buttons["Undo"].tap()
+        sleep(2)
+        let theirs = try await sam("/do?path=/api/pair")
+        XCTAssertEqual((theirs["news"] as? [Any])?.count, 0, "undo took Sam's back too")
+        app.buttons["episode-2-5"].tap()
+        see("Was Sam there?", 5)
+        sleep(1)
+        shot("s4-who")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Just me'")).element(boundBy: 0).tap()
+        see("You're 1 ahead", 8)
+        sleep(1)
+        shot("s5-ahead")
+    }
+
+    func testAShowTheyreAheadOn() async throws {
+        try await open("home", joined: true)
+        openShow("136315")
+        see("Sam is 2 ahead", 20)
+        sleep(2)
+        shot("b1-behind")
+        app.buttons["I watched episode 6"].tap()
+        see("Sam gave it", 5)
+        shot("b2-rating")
+        see("Sam is 1 ahead", 8)
+        app.buttons["I watched episode 7"].tap()
+        sleep(1)
+        shot("b3-wave")
+        see("You're in step", 8)
+        sleep(1)
+        shot("b4-step")
+        app.swipeUp()
+        sleep(1)
+        shot("b5-list")
+    }
 }
