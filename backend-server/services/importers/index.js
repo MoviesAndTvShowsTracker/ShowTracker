@@ -14,7 +14,10 @@ const baseOf = (name) => name.toLowerCase().split('/').pop().replace(/([ _-]?\(\
 const WANTED = [
   /^(diary|watched|ratings|watchlist|reviews)\.csv$/,
   /^likes\/films\.csv$/,
-  /^((lists[-/])?(watchlist|favorites)|(watched[-/])?history|watched[-/](movies|shows)|ratings([-/](movies|shows|episodes))?)(-(movies|shows))?\.json$/,
+  // Trakt
+  /^(watched|history|ratings|watchlist|favorites)[-\w]*\.json$/,
+  /^(watched|ratings|lists)\/(history|movies|shows|episodes|watchlist|favorites)[-\w]*\.json$/,
+  /^lists-(watchlist|favorites)[-\w]*\.json$/,
   /^simklbackup.*\.json$/,
   /^tvtime-(series|movies).*\.(csv|json)$/,
   /^(activity_history|tv-time-export)\.csv$/,

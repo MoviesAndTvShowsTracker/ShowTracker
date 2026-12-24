@@ -465,11 +465,11 @@ enum DiaryService {
     }
 
     static func importStatus() async throws -> ImportStatusResponse {
-        try await APIClient.shared.get("/api/import/tvtime/status")
+        try await APIClient.shared.get("/api/import/status")
     }
 
-    static func uploadTVTime(fileURL: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> ImportStatusResponse {
-        try await APIClient.shared.upload("/api/import/tvtime", fileURL: fileURL, progress: progress)
+    static func sendHistory(_ files: [URL], progress: @escaping @Sendable (Double) -> Void) async throws -> ImportStatusResponse {
+        try await APIClient.shared.upload("/api/import", files: files, progress: progress)
     }
 }
 

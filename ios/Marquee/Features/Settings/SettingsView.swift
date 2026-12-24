@@ -50,7 +50,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16)
                 }
                 SettingsGroup(title: "Your diary") {
-                    Button { importing = true } label: { SettingsRow("Bring in TV Time", "square.and.arrow.down") }
+                    Button { importing = true } label: { SettingsRow("Bring your history", "square.and.arrow.down") }
                     NavigationLink { ExportDiaryView() } label: { SettingsRow("Export everything", "square.and.arrow.up") }
                     Button {
                         preferences.clearSearchHistory()

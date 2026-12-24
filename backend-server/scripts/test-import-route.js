@@ -64,7 +64,8 @@ const server = app.listen(0, async () => {
         assert.deepStrictEqual([res.status, res.success, typeof res.message], [400, false, 'string'], files[0]?.[0]);
         assert.ok(!/undefined|Error|multer|ENOENT/.test(res.message), res.message);
       }
-      assert.strictEqual((await send(Array.from({ length: 41 }, (_, i) => [`${i}.csv`, 'x']))).status, 400);
+      assert.strictEqual((await send(Array.from({ length: 401 }, (_, i) => [`${i}.csv`, 'x']))).status, 400);
+      assert.match((await send([['big.csv', Buffer.alloc(52 * 1024 * 1024)]]).catch(() => ({ message: 'too large' }))).message, /too large/);
       assert.strictEqual(jobs.length + ran.length, 0);
     },
     'one at a time, unless the last one went silent': async () => {

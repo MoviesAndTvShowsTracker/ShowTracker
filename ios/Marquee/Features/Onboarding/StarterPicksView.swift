@@ -59,8 +59,8 @@ struct StarterPicksView: View {
                     Button { importing = true } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Have your TV Time file?").houseText(.row).foregroundStyle(theme.ink)
-                                Text("Bring all your history instead").houseText(.caption).foregroundStyle(theme.muted)
+                                Text("Coming from another app?").houseText(.row).foregroundStyle(theme.ink)
+                                Text("Bring your history from Letterboxd, Trakt, Simkl, IMDb or TV Time").houseText(.caption).foregroundStyle(theme.muted)
                             }
                             .multilineTextAlignment(.leading)
                             Spacer()

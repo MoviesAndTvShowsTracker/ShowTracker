@@ -16,7 +16,7 @@ struct MainTabView: View {
 
     var body: some View {
         #if DEBUG || PERF
-        if UITestingFixtures.startTab == "wall" { WallLab() } else if UITestingFixtures.startTab == "import" { ImportView(model: UITestingFixtures.importModel) } else { house }
+        if UITestingFixtures.startTab == "wall" { WallLab() } else if UITestingFixtures.startTab == "import" { ImportView(model: UITestingFixtures.importModel) } else if UITestingFixtures.startTab == "bring" { ImportView(model: UITestingFixtures.importStart, path: [UITestingFixtures.importFrom].compactMap(\.self)) } else { house }
         #else
         house
         #endif

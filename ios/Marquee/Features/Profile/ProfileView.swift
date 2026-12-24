@@ -121,7 +121,7 @@ struct ProfileView: View {
             VStack(spacing: 10) {
                 Button("Find something to watch") { AppRouter.shared.open(.search) }
                     .buttonStyle(HousePillStyle(wide: true))
-                Button("Have your TV Time file?") { importing = true }
+                Button("Coming from another app?") { importing = true }
                     .buttonStyle(HousePillStyle(kind: .soft, wide: true))
                     .fullScreenCover(isPresented: $importing) { ImportView() }
             }

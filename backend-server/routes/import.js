@@ -18,11 +18,12 @@ const UPLOAD_ROOT = path.join(__dirname, '../tmp/imports');
 fs.rmSync(UPLOAD_ROOT, { recursive: true, force: true });
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
-/** Letterboxd unzipped is six files; Trakt splits a long history into more. */
-const MAX_FILES = 40;
+/** Unzipped by the browser, a long Trakt history is well over a hundred files. */
+const MAX_FILES = 400;
 /** A running import saves progress every few seconds. Silent this long means the server restarted; starting again is safe. */
 const STALE_JOB_MS = 10 * 60 * 1000;
 
+const TOO_LARGE = 'That file is too large. The most we can take is 50 MB.';
 const PICK_UP_AGAIN = 'The import stopped part way. Choose the same file again and it picks up where it left off.';
 
 const refuse = (message) => Object.assign(new Error(message), { status: 400 });
@@ -47,10 +48,12 @@ const deleteAll = (dir) => dir && fs.promises.rm(dir, { recursive: true, force: 
 
 /** Turns what multer says into something a person can act on, and leaves nothing behind. */
 function receive(req, res, next) {
+  // All the files together, and a little for the form around them. No length at all is refused too.
+  if (!(Number(req.headers['content-length']) <= MAX_FILE_BYTES + 1024 * 1024)) return next(refuse(TOO_LARGE));
   upload(req, res, async (err) => {
     if (!err) return next();
     await deleteAll(req.importDir);
-    if (err.code === 'LIMIT_FILE_SIZE') return next(refuse('That file is too large. The most we can take is 50 MB.'));
+    if (err.code === 'LIMIT_FILE_SIZE') return next(refuse(TOO_LARGE));
     if (err.code === 'LIMIT_FILE_COUNT') return next(refuse(`That's too many files at once. Choose up to ${MAX_FILES}.`));
     return next(err);
   });

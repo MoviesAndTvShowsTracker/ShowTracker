@@ -184,4 +184,28 @@ final class APIClientTests: XCTestCase {
         } catch {}
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
+
+    /// Several files in one go, each named as the server expects to find it.
+    func testFilesAreSentWithTheirNames() async throws {
+        nonisolated(unsafe) var sent = ""
+        StubURLProtocol.handler = { request in
+            guard let stream = request.httpBodyStream else { return (400, Data(), 0) }
+            stream.open()
+            defer { stream.close() }
+            var body = Data(), piece = [UInt8](repeating: 0, count: 4096)
+            while case let read = stream.read(&piece, maxLength: piece.count), read > 0 { body.append(contentsOf: piece[0..<read]) }
+            sent = String(decoding: body, as: UTF8.self)
+            return (202, Data(#"{"success":true}"#.utf8), 0)
+        }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = ["ratings.csv", "watch\"list.csv"].map { folder.appending(path: $0) }
+        for file in files { try Data("Const,Title\n".utf8).write(to: file) }
+        let _: SuccessMessage = try await client().upload("/api/import", files: files, auth: false)
+        XCTAssertEqual(sent.components(separatedBy: "name=\"file\"; filename=\"").count, 3)
+        XCTAssertTrue(sent.contains(#"filename="ratings.csv""#) && sent.contains(#"filename="watch_list.csv""#), sent)
+        XCTAssertEqual(sent.components(separatedBy: "\r\n\r\nConst,Title\n\r\n--").count, 3)
+        XCTAssertTrue(sent.hasSuffix("--\r\n"))
+    }
 }
