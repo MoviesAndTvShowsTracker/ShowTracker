@@ -168,7 +168,7 @@ async function accept(user, { code, name }) {
     joined = await Pair.findOneAndUpdate(
       { _id: pair._id, code: pair.code, expiresAt: { $gt: new Date() }, people: { $size: 1 } },
       { $push: { people: user._id }, $addToSet: { 'shows.$[].yes': user._id }, $unset: { code: 1, expiresAt: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   } catch (err) {
     if (err.code === 11000) throw fail(409, "You're already watching with someone. Stop that first.");

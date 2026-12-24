@@ -1,5 +1,4 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 var router = express.Router();
 var TvShowTracking = require('../models/tvShowTracking');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
@@ -8,7 +7,6 @@ const TvRewatchSession = require('../models/tvRewatchSession');
 const { invalidateUserStats } = require('../services/statsCache');
 var authenticate = require('../authenticate');
 
-router.use(bodyParser.json());
 
 router.post('/watched', authenticate.verifyUser, async (req, res, next) => {
   try {

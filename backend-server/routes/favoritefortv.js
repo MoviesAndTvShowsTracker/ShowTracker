@@ -1,12 +1,10 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 var router = express.Router();
 var FavoriteTv = require('../models/favoritefortv');
 var TvShowTracking = require('../models/tvShowTracking');
 const tvwatchlist = require('../models/tvwatchlist');
 var authenticate = require('../authenticate');
 
-router.use(bodyParser.json());
 
 router.get('/', function (req, res) {
   res.send('respond with a resource');
@@ -30,7 +28,7 @@ router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) =>
     await FavoriteTv.findOneAndUpdate(
       key,
       { ...req.body, ...key, favoritedAt: req.body.favoritedAt || new Date() },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     // Only once it's saved, or a failure would lose it from both.
     await tvwatchlist.deleteMany(key);

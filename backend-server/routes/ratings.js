@@ -144,7 +144,7 @@ const ratingsStore = createRatingsStore({
   },
 });
 
-router.get('/:kind(movie|tv)/:id(\\d{1,9})', async (req, res) => {
+router.get(/^\/(?<kind>movie|tv)\/(?<id>\d{1,9})\/?$/, async (req, res) => {
   try {
     res.json(await ratingsStore.get(req.params.kind, req.params.id));
   } catch (err) {

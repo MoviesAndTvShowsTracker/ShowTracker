@@ -101,7 +101,7 @@ async function saveCachedMeta(mediaType, tmdbId, meta) {
       releaseYear: meta.releaseYear ?? null,
       voteAverage: meta.voteAverage ?? null,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 

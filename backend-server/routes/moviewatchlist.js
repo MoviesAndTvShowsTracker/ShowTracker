@@ -1,10 +1,8 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 const moviewatchlist = require('../models/moviewatchlist');
 var router = express.Router();
 var authenticate = require('../authenticate');
 
-router.use(bodyParser.json());
 
 router.get('/', function (req, res) {
   res.send('respond with a resource');

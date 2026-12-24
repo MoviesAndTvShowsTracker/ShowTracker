@@ -137,7 +137,7 @@ const FAKES = {
       const saved = structuredCloneDoc(full(this, next));
       checkUnique(this, saved);
       if (before) all[at] = saved; else all.push(saved);
-      return options.new ? saved : before;
+      return options.returnDocument === 'after' ? saved : before;
     });
   },
   updateOne(query, update, options) { return new Query(this, async () => { await this.findOneAndUpdate(query, update, options); return null; }); },

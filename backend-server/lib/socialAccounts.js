@@ -2,17 +2,7 @@ const crypto = require('crypto');
 const User = require('../models/user');
 const { uniqueUsername, findUserByEmail } = require('./userHelpers');
 const { linkDecision } = require('./socialLink');
-const { setPassword } = require('./passwordReset');
 const { claimUpdates } = require('./accountOwnership');
-
-function registerUser(user, password) {
-  return new Promise((resolve, reject) => {
-    User.register(user, password, (err, registered) => {
-      if (err) reject(err);
-      else resolve(registered);
-    });
-  });
-}
 
 /**
  * The account a verified Google/Apple sign-in maps to (see linkDecision).
@@ -41,7 +31,7 @@ async function resolveSocialUser({ idField, providerId, email, emailVerified, na
     if (decision.claim) {
       // The verified email owner takes the account over: whoever set its password before
       // (possibly someone who pre-registered this address) loses it, and their sessions end.
-      await setPassword(user, crypto.randomBytes(32).toString('hex'));
+      await user.setPassword(crypto.randomBytes(32).toString('hex'));
       user.passwordChangedAt = new Date();
     }
     user.emailVerified = true;
@@ -56,7 +46,7 @@ async function resolveSocialUser({ idField, providerId, email, emailVerified, na
   }
 
   const username = await uniqueUsername(email.split('@')[0] || 'marquee');
-  return registerUser(
+  return User.register(
     new User({
       username,
       email,

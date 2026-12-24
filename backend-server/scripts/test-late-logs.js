@@ -30,6 +30,7 @@ Track.distinct = async () => [];
 
 (async () => {
   const app = express();
+  app.use(express.json());
   app.use('/films', require('../routes/moviewatchlist'));
   app.use('/shows', require('../routes/tvwatchlist'));
   const server = http.createServer(app).listen(0);

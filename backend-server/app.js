@@ -70,7 +70,6 @@ const corsOptions = {
 
 // CORS must run before any routes or body parsers so preflight OPTIONS succeeds
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
 
 const loopMonitor = startLoopMonitor();
 app.use(requestTimer({ slowMs: 500 }));
@@ -79,6 +78,8 @@ app.use(logger(process.env.NODE_ENV === 'production' ? 'tiny' : 'dev'));
 app.use(['/api/tv/episodes', '/api/tv/rewatch'], express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+// Express 5 leaves the body undefined when nothing was sent.
+app.use((req, res, next) => { req.body ??= {}; next(); });
 app.use(rejectOperators);
 
 app.use(passport.initialize());

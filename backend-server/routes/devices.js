@@ -1,10 +1,8 @@
 const express = require('express');
-const bodyParser = require('body-parser');
 const authenticate = require('../authenticate');
 const Device = require('../models/device');
 
 const router = express.Router();
-router.use(bodyParser.json());
 
 router.post('/register', authenticate.verifyUser, async (req, res, next) => {
   try {
@@ -23,7 +21,7 @@ router.post('/register', authenticate.verifyUser, async (req, res, next) => {
         appVersion,
         lastSeenAt: new Date(),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
     res.status(200).json({ success: true, deviceId: doc._id });
   } catch (err) {

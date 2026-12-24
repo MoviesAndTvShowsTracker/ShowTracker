@@ -14,7 +14,7 @@ async function saveCachedUserStats(userId, stats, builtAt = new Date()) {
   await UserStatsCache.findOneAndUpdate(
     { userFrom: userId },
     { stats, builtAt },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
   return builtAt;
 }

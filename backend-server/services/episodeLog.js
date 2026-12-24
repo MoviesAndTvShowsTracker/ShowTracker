@@ -25,6 +25,11 @@ function notListedMessage(ep) {
   return `S${ep.seasonNumber}E${ep.episodeNumber} isn't listed for this show.`;
 }
 
+/** Without real numbers a saved row belongs to no episode and could never be shown or removed. */
+function isEpisode(ep) {
+  return [ep?.seasonNumber, ep?.episodeNumber].every((n) => n != null && n !== '' && Number.isInteger(Number(n)) && Number(n) >= 0);
+}
+
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
@@ -34,6 +39,7 @@ function badRequest(message) {
  * `added` is false when it was there already. Throws a 400 for input we can't use.
  */
 async function logEpisode(userId, body) {
+  if (!body.tvId || !isEpisode(body)) throw badRequest('Which episode?');
   const tvId = String(body.tvId);
   const {
     seasonNumber,
@@ -81,7 +87,7 @@ async function logEpisode(userId, body) {
   const row = await TvEpisodeWatch.findOneAndUpdate(
     { userFrom: userId, tvId, seasonNumber, episodeNumber },
     { $set: epSet, $setOnInsert: { watchedAt, ...(clientId && { clientId }) } },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
   const added = !clientId || row.clientId === clientId;
 
@@ -101,4 +107,4 @@ async function logEpisode(userId, body) {
   return { added, tracking };
 }
 
-module.exports = { logEpisode, notListedMessage, unknownEpisodes };
+module.exports = { isEpisode, logEpisode, notListedMessage, unknownEpisodes };

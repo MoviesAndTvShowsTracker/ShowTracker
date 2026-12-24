@@ -26,6 +26,12 @@ const { start } = require('./local-app');
   assert.deepStrictEqual([missing.status, missing.body.message], [400, "S1E9 isn't listed for this show."]);
   assert.strictEqual((await mark(2, { rating: 99 })).status, 400);
 
+  const before = (await me.get('/api/tv/episodes/7')).body.episodes.length;
+  for (const [path, body] of [['mark', {}], ['mark', { tvId: '7', seasonNumber: 1 }], ['mark-batch', { tvId: '7', episodes: [{}] }]]) {
+    assert.strictEqual((await me.post(`/api/tv/episodes/${path}`, body)).status, 400, 'no episode named');
+  }
+  assert.strictEqual((await me.get('/api/tv/episodes/7')).body.episodes.length, before, 'and nothing saved');
+
   await mark(2);
   assert.strictEqual((await mark(3)).body.tracking.status, 'completed');
 

@@ -1,5 +1,4 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 var router = express.Router();
 var TvShowTracking = require('../models/tvShowTracking');
 var TvEpisodeWatch = require('../models/tvEpisodeWatch');
@@ -22,10 +21,10 @@ const {
 const { normalizeRating } = require('../services/ratings');
 const { invalidateUserStats } = require('../services/statsCache');
 
-router.use(bodyParser.json());
 
 router.post('/start', authenticate.verifyUser, async (req, res, next) => {
   try {
+    if (!req.body.tvId) return res.status(400).json({ success: false, message: 'Which show?' });
     const userId = req.user._id;
     const tvId = String(req.body.tvId);
     const data = {
@@ -43,7 +42,7 @@ router.post('/start', authenticate.verifyUser, async (req, res, next) => {
     const tracking = await TvShowTracking.findOneAndUpdate(
       { userFrom: userId, tvId },
       data,
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     await Promise.all([clearWatchlistForShow(userId, tvId), invalidateUserStats(userId)]);
@@ -154,7 +153,7 @@ router.post('/stop', authenticate.verifyUser, async (req, res, next) => {
     const tracking = await TvShowTracking.findOneAndUpdate(
       { userFrom: req.user._id, tvId: req.body.tvId },
       { status },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!tracking) {
       return res.status(404).json({ success: false, message: 'Not tracking this show' });
@@ -202,7 +201,7 @@ router.post('/update-next', authenticate.verifyUser, async (req, res, next) => {
         nextEpisodeRuntime: null,
         totalEpisodes: req.body.totalEpisodes,
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     res.status(200).json({ success: true, tracking });
   } catch (err) {

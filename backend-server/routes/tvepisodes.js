@@ -1,5 +1,4 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 var router = express.Router();
 var TvEpisodeWatch = require('../models/tvEpisodeWatch');
 var TvRewatchEpisode = require('../models/tvRewatchEpisode');
@@ -18,13 +17,12 @@ const { normalizeRating } = require('../services/ratings');
 const { parseWatchedAt, parseNote } = require('../lib/diaryInput');
 const { mergeEpisodePlaysForTime } = require('../services/userStatsDashboard');
 const { claim } = require('../services/pair');
-const { logEpisode, notListedMessage, unknownEpisodes } = require('../services/episodeLog');
+const { isEpisode, logEpisode, notListedMessage, unknownEpisodes } = require('../services/episodeLog');
 
 function notListed(res, ep) {
   return res.status(400).json({ success: false, message: notListedMessage(ep) });
 }
 
-router.use(bodyParser.json());
 
 router.get('/stats', authenticate.verifyUser, async (req, res, next) => {
   try {
@@ -92,6 +90,10 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
 
     if (!Array.isArray(episodes) || !episodes.length) {
       return res.status(400).json({ success: false, message: 'No episodes provided' });
+    }
+
+    if (!req.body.tvId || !episodes.every(isEpisode)) {
+      return res.status(400).json({ success: false, message: 'Which episode?' });
     }
 
     const undated = req.body.undated === true;
@@ -190,7 +192,7 @@ router.post('/update', authenticate.verifyUser, async (req, res, next) => {
     const episode = await TvEpisodeWatch.findOneAndUpdate(
       { userFrom: userId, tvId, seasonNumber, episodeNumber },
       { $set: set },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!episode) {
       return res.status(404).json({ success: false, message: 'Log this episode first.' });
@@ -218,7 +220,7 @@ router.post('/rate-episode', authenticate.verifyUser, async (req, res, next) => 
     const episode = await TvEpisodeWatch.findOneAndUpdate(
       { userFrom: userId, tvId, seasonNumber, episodeNumber },
       { $set: { rating } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!episode) {

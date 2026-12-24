@@ -1,5 +1,4 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 const tvwatchlist = require('../models/tvwatchlist');
 const {
   TRACKED_STATUSES,
@@ -12,7 +11,6 @@ const inLibrary = async (userId, tvId) => TRACKED_STATUSES.includes((await findT
 var router = express.Router();
 var authenticate = require('../authenticate');
 
-router.use(bodyParser.json());
 
 router.get('/', function (req, res) {
   res.send('respond with a resource');

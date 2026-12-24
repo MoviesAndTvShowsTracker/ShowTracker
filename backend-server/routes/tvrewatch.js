@@ -1,5 +1,4 @@
 const express = require('express');
-const bodyParser = require('body-parser');
 const authenticate = require('../authenticate');
 const { invalidateUserStats } = require('../services/statsCache');
 const {
@@ -13,7 +12,6 @@ const {
 } = require('../services/tvRewatchService');
 
 const router = express.Router();
-router.use(bodyParser.json());
 
 function handleServiceError(err, res, next) {
   if (err.status) {

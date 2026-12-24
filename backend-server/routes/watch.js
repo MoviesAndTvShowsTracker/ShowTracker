@@ -1,5 +1,4 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 var router = express.Router();
 const mongoose = require('mongoose');
 var Watch = require('../models/watch');
@@ -21,7 +20,6 @@ const {
   updatePlay,
 } = require('../services/filmWatchService');
 
-router.use(bodyParser.json());
 
 router.get('/', function (req, res) {
   res.send('respond with a resource');
