@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { pair as api, useLibrary, usePair, useProfile, wrong } from '../data/api';
 import { outdate } from '../data/cache';
@@ -150,7 +150,7 @@ function Two({ pair }) {
 function Add({ pair }) {
   const { items } = useLibrary(), already = new Set(pair.shows.map((s) => String(s.tvId))), shows = startedShows(items).filter((i) => !already.has(String(i.id)));
   const [chosen, setChosen] = useState([]), { act, busy, oops } = useAct(), close = useCloseSheet();
-  const offer = () => act(async () => { for (const tvId of chosen) await api.send('share', { tvId, on: true }); close(); }); // eslint-disable-line no-await-in-loop
+  const offer = () => act(async () => { for (const tvId of chosen) await api.send('share', { tvId, on: true }); close(); });
   return (
     <div className="stack" style={{ gap: 14 }}>
       <div className="between"><h2 className="heading">Share another show</h2><CloseButton /></div>
@@ -172,7 +172,7 @@ export function Accept() {
     if (asked.current) return;
     asked.current = true;
     act(async () => { if (!code) throw Object.assign(new Error(), { response: { status: 400, data: { message: "That isn't a full code. It looks like K7Q M2X." } } }); setOffer(await api.preview(code)); });
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  });
   const take = () => act(async () => { await api.send('accept', { code, ...name.body }); name.done(); setJoined(true); });
   const mine = (show) => { const n = items.find((i) => i.k === 'tv' && String(i.id) === String(show.tvId))?.n || 0; return n ? `You're ${plural(n, 'episode')} in` : 'New to you'; };
   if (joined) {

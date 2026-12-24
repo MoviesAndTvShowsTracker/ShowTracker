@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router';
 import { tmdb, useLibrary } from '../data/api';
 import { useData } from '../data/cache';
 import { aboutPerson, works, worksLine } from '../lib/people';

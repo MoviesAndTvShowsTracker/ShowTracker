@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 
 const quiet = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const still = () => quiet.matches;

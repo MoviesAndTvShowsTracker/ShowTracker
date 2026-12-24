@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { useLibrary } from '../data/api';
 import { arrange, countIn, itemKey, LISTS, showsOnly, SORTS, TYPES } from '../lib/library';
 import { findColours } from '../lib/colour';

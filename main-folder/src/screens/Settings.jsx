@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import api from '../api/axios';
+import api from '../api/client';
 import { account, diary, useProfile, wrong } from '../data/api';
 import { outdate, setData } from '../data/cache';
 import { myServices, saveServices } from '../lib/discover';

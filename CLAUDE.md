@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Marquee (repo name ShowTracker) is a personal film and TV watch diary with three clients sharing one API:
 
-- `backend-server/` — Express + Mongoose API with JWT auth (deployed on Render, see `render.yaml`)
-- `main-folder/` — React 18 web app built with Create React App and Tailwind (deployed on Vercel)
+- `backend-server/` — Express 5 + Mongoose 9 API with JWT auth (deployed on Render, see `render.yaml`)
+- `main-folder/` — React 19 web app built with Vite (deployed on Vercel)
 - `ios/` — native SwiftUI app for iOS 26, with a widget extension (`MarqueeWidgets`) and UI tests (`MarqueeUITests`)
 
 ## Commands
@@ -19,9 +19,9 @@ cd backend-server && npm start
 # API only (use this when working on iOS)
 cd backend-server && npm run start:api
 
-# Web client (README says use Yarn where you can)
-cd main-folder && yarn start | yarn build | yarn test
-yarn test -- -t "test name"        # run a single Jest test
+# Web client (npm only; Vercel installs from package-lock.json)
+cd main-folder && npm start | npm run build | npm test | npm run lint
+npm test -- -t "test name"         # run a single Vitest test
 
 # Backend logic tests: plain Node assert scripts, no DB, no framework
 node backend-server/scripts/test-stats-calendar.js   # also: npm run test:stats
@@ -53,7 +53,7 @@ Port 5001 is used because macOS reserves 5000 for AirPlay Receiver. Env template
 - Stats calendar math (weeks, streaks, periods) depends on the user's timezone (`services/statsCalendar.js`).
 
 **Web (`main-folder/src/`)**
-- `api/axios.js` is the shared client. It attaches the token from `localStorage` and handles 401s. Routes are defined in `components/MainComponent.js`, and most are wrapped in `ProtectedRoute`. Auth and theme state live in `context/`.
+- `api/client.js` is the shared client, a small wrapper around `fetch`. It attaches the token from `localStorage` and handles 401s. Routes are defined in `App.js`. `lib/` holds the rules as plain functions, `data/` the cached server data, `house/` the shared parts and styles (`house.css` has the tokens), `screens/` the pages. Auth and theme state live in `context/`.
 
 **iOS (`ios/Marquee/`)**
 - `Core/` holds networking (`APIClient`, which has a Keychain-stored JWT and clears the session on 401), services and models, plus caches. `DesignSystem/` holds shared UI and theme tokens. `Features/` holds the screens.
@@ -61,11 +61,12 @@ Port 5001 is used because macOS reserves 5000 for AirPlay Receiver. Env template
 
 ## iOS design rules (from `.cursor/rules/marquee-ios.mdc` and `ios/DESIGN.md`)
 
-- The palette is locked ("Lobby Light"): Salt Grey `#E5E5DE`, Deep Olive `#3D3B2E`, Hibiscus Pink `#FF4F8B` (used only for actions such as CTAs, mark, rate, and progress), and Olive Leaf `#5C6B4A`. Dark surfaces are `#1C1B16` and `#2A281F`. Never add a second accent or purple/indigo gradients.
+- The design is "the House": a small cinema whose seats light up as you watch. `ios/DESIGN.md` is the source of truth; read it before iOS UI work. The root `DESIGN.md` is a link to it, so design skills can find it. It covers iOS only, not the web app.
+- Colours come from `MarqueeTheme` tokens only (`ground`, `soft`, `line`, `ink`, `muted`, `fill`, `onFill`, `seat`, `seatOff`, `tint`). `seat` is for shapes, never text. No second accent, decorative gradients or glows.
+- Type is Figtree through `.houseText(role)`. System fonts are for SF Symbols only.
 - Liquid Glass goes on chrome only: tab bar, toolbars, sheets, search, FABs. Never use it on posters, list rows, or full-screen backgrounds. Prefer the system `TabView`, `ToolbarItem`, `sheet`, and `searchable`, and group custom glass in `GlassEffectContainer`.
 - Use SwiftUI with `@Observable` and async/await. Load posters through the cached, downsampled image path, not raw `AsyncImage` in rails.
-- Animate with springs of 100–250ms and respect Reduce Motion. Use SF Pro only. Copy should be a short diary voice.
-- Read `ios/DESIGN.md` before UI work.
+- Animate with the `MarqueeMotion` tokens and respect Reduce Motion. Copy should be a short diary voice.
 
 ## Conventions
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { useTheme } from '../context/ThemeContext';
 
-const clientId = process.env.REACT_APP_GOOGLE_CLIENT_ID;
+const clientId = import.meta.env.REACT_APP_GOOGLE_CLIENT_ID;
 export const googleOn = Boolean(clientId);
 
 /** Google draws its own button, so it needs telling how wide to be. Its script only loads where the button is. */

@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import api from '../api/axios';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import api from '../api/client';
 import { forgetEverything, load, problem } from '../data/cache';
 
 const AuthContext = createContext(null);
@@ -114,10 +114,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       return {
         success: false,
-        message:
-          error.response?.data?.message ||
-          error.response?.data?.err?.message ||
-          'Invalid email or password',
+        message: error.response?.data?.message || error.message,
       };
     }
   };
@@ -136,8 +133,7 @@ export const AuthProvider = ({ children }) => {
         message:
           (typeof data?.err === 'string' ? data.err : data?.err?.message) ||
           data?.message ||
-          error.message ||
-          'Registration failed',
+          error.message,
       };
     }
   };
@@ -160,7 +156,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       return {
         success: false,
-        message: error.response?.data?.message || 'Google sign-in failed',
+        message: error.response?.data?.message || error.message,
       };
     }
   };

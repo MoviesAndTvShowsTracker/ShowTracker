@@ -114,7 +114,7 @@ Liquid Glass is used only on chrome (tab bar, toolbars, sheets). Posters and con
 | Folder | What it is |
 |---|---|
 | [`ios/`](ios) | Native SwiftUI app for iOS 26, using `@Observable`, async/await, a widget extension and UI tests. The project is generated with XcodeGen. |
-| [`main-folder/`](main-folder) | React 18 web client (Create React App), deployed on Vercel. |
+| [`main-folder/`](main-folder) | React 19 web client (Vite), deployed on Vercel. |
 | [`backend-server/`](backend-server) | Express + Mongoose API with JWT auth, deployed on Render. Holds all diary, stats and import logic. |
 
 All TMDB calls go through the API, which rate-limits them and caches results in memory and in MongoDB. API keys never ship inside a client.
@@ -134,13 +134,13 @@ A few things that took more than a CRUD route:
 
 ## Run it locally
 
-**You'll need:** Node 18+, a MongoDB connection string, and a [TMDB API key](https://www.themoviedb.org/settings/api). For iOS you also need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+**You'll need:** Node 24, a MongoDB connection string, and a [TMDB API key](https://www.themoviedb.org/settings/api). For iOS you also need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 # 1. API (port 5001) and web app (port 3000)
 cd backend-server
 cp .env.example .env          # fill in MONGODB_URI, JWT_SECRET, TMDB_API_KEY
-npm install && (cd ../main-folder && yarn)
+npm install && (cd ../main-folder && npm install)
 npm start
 
 # 2. iOS
@@ -166,7 +166,7 @@ You can run the seed again safely. The pictures in this README, and the App Stor
 ### Tests
 
 ```bash
-cd main-folder && yarn test                       # web
+cd main-folder && npm test                        # web
 node backend-server/scripts/test-stats-calendar.js # API logic (plain Node asserts, no DB)
 node backend-server/scripts/test-tv-rewatch.js
 ```

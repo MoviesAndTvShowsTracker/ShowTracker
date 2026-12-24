@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router';
 import { Bookmark, Check as Tick, Heart, Share as ShareIcon } from 'lucide-react';
 import { diary, film as api, usePair, wrong } from '../data/api';
 import { setData, useData } from '../data/cache';

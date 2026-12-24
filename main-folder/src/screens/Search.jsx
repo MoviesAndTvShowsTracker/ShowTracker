@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { tmdb, useLibrary } from '../data/api';
 import { useData } from '../data/cache';
 import { BROWSE_SORTS, browse, COLLECTIONS, GENRES, myServices, SERVICES, saveServices, shelves, takeTurns, trending } from '../lib/discover';

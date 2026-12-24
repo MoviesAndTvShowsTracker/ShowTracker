@@ -1,24 +1,30 @@
-import { act } from 'react-dom/test-utils';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import api from '../api/axios';
+import api from '../api/client';
 import { useProfile } from '../data/api';
 import { forgetEverything } from '../data/cache';
 import { AuthProvider, useAuth } from './AuthContext';
 
-jest.mock('../api/axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
+vi.mock('../api/client', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 
 let auth;
 const Peek = () => { auth = useAuth(); useProfile(auth.user?.id); return null; };
 const answer = (firstName) => ({ data: { success: true, found: { firstName, email: `${firstName}@example.com` } } });
 
-beforeEach(() => { global.IS_REACT_ACT_ENVIRONMENT = true; forgetEverything(); localStorage.clear(); jest.clearAllMocks(); });
+// Closed after each test: one left open would go on answering as `auth`.
+const roots = [];
+const show = () => act(async () => { roots.push(createRoot(document.createElement('div'))); roots.at(-1).render(<AuthProvider><Peek /></AuthProvider>); });
+const close = () => act(async () => { roots.splice(0).forEach((root) => root.unmount()); });
+afterEach(close);
+
+beforeEach(() => { global.IS_REACT_ACT_ENVIRONMENT = true; forgetEverything(); localStorage.clear(); vi.clearAllMocks(); });
 
 async function open() {
   let done;
   api.get.mockReturnValue(new Promise((ok) => { done = ok; }));
   localStorage.setItem('token', 'a-token');
   localStorage.setItem('userId', 'a');
-  await act(async () => { createRoot(document.createElement('div')).render(<AuthProvider><Peek /></AuthProvider>); });
+  await show();
   return (name) => act(async () => { done(answer(name)); });
 }
 
@@ -34,10 +40,11 @@ test('an account that has gone signs you out, a server that is down does not', a
     localStorage.setItem('token', 'a-token');
     localStorage.setItem('userId', 'a');
     api.get.mockRejectedValue({ response: { status } });
-    await act(async () => { createRoot(document.createElement('div')).render(<AuthProvider><Peek /></AuthProvider>); });
+    await show();
     return auth.isAuthenticated;
   };
   expect(await fail(503)).toBe(true);
+  await close();
   forgetEverything();
   expect(await fail(404)).toBe(false);
 });

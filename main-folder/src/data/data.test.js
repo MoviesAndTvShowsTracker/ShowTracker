@@ -1,7 +1,7 @@
 import { forgetEverything, load, outdate, peek } from './cache';
 import { ShowModel } from './showModel';
 
-jest.mock('../api/axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
+vi.mock('../api/client', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 
 const signIn = (id) => localStorage.setItem('userId', id);
 const later = () => { let done, fail; const wait = new Promise((a, b) => { done = a; fail = b; }); return { wait, done, fail }; };
