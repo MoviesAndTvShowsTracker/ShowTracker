@@ -12,19 +12,10 @@ router.get('/', function (req, res) {
   res.send('respond with a resource');
 });
 
-router.post('/favoriteNumber', authenticate.verifyUser, async (req, res, next) => {
-  try {
-    const favorite = await FavoriteTv.find({ tvId: req.body.tvId });
-    res.status(200).json({ success: true, favoriteNumber: favorite.length });
-  } catch (err) {
-    next(err);
-  }
-});
-
 router.post('/favorited', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const favorite = await FavoriteTv.find({ tvId: req.body.tvId, userFrom: req.user._id });
-    res.status(200).json({ success: true, favorited: favorite.length !== 0 });
+    const favorited = Boolean(await FavoriteTv.exists({ tvId: String(req.body.tvId), userFrom: req.user._id }));
+    res.status(200).json({ success: true, favorited });
   } catch (err) {
     next(err);
   }
@@ -33,15 +24,16 @@ router.post('/favorited', authenticate.verifyUser, async (req, res, next) => {
 router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const data = { ...req.body, userFrom: userId };
-
-    await tvwatchlist.deleteMany({ tvId: String(req.body.tvId), userFrom: userId });
+    if (!req.body.tvId) return res.status(400).json({ success: false, message: 'Which show?' });
+    const key = { tvId: String(req.body.tvId), userFrom: userId };
 
     await FavoriteTv.findOneAndUpdate(
-      { tvId: req.body.tvId, userFrom: userId },
-      { ...data, favoritedAt: data.favoritedAt || new Date() },
+      key,
+      { ...req.body, ...key, favoritedAt: req.body.favoritedAt || new Date() },
       { upsert: true, new: true }
     );
+    // Only once it's saved, or a failure would lose it from both.
+    await tvwatchlist.deleteMany(key);
 
     res.status(200).json({ success: true });
   } catch (err) {
@@ -52,11 +44,9 @@ router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) =>
 router.post('/removeFromFavorite', authenticate.verifyUser, async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const query = { tvId: req.body.tvId, userFrom: userId };
-
-    const doc = await FavoriteTv.findOneAndDelete(query);
-
-    res.status(200).json({ success: true, doc });
+    // Every copy: two quick taps could save it twice.
+    await FavoriteTv.deleteMany({ tvId: String(req.body.tvId), userFrom: userId });
+    res.status(200).json({ success: true });
   } catch (err) {
     next(err);
   }

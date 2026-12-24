@@ -5,7 +5,7 @@ import { diary, film as api, usePair, wrong } from '../data/api';
 import { setData, useData } from '../data/cache';
 import { v4 } from '../lib/id';
 import { daysBetween, friendlyDay, plainDay } from '../lib/dates';
-import { countWord, haveTime } from '../lib/words';
+import { countWord, spell } from '../lib/words';
 import LogSheet from '../house/LogSheet';
 import { Bone, ConfirmRemove, Failed, Loading, Stale, losesWords, tell, useTitle } from '../house/parts';
 import { Seats } from '../house/Seats';
@@ -33,7 +33,7 @@ export default function Film() {
   const about = { movieId: String(id), movieTitle: detail?.title, moviePosterImage: detail?.poster_path };
   const waiting = detail?.release_date ? daysBetween(new Date(), detail.release_date) > 0 : detail?.status && detail.status !== 'Released';
   const year = detail?.release_date?.slice(0, 4), director = detail?.credits?.crew.find((c) => c.job === 'Director')?.name;
-  const facts = detail && [waiting ? (detail.release_date ? `Out ${plainDay(detail.release_date)}` : 'Not out yet') : year, detail.runtime > 0 && haveTime(Math.min(detail.runtime, 179)).replace(' minutes', ' min'), director].filter(Boolean).join(', ');
+  const facts = detail && [waiting ? (detail.release_date ? `Out ${plainDay(detail.release_date)}` : 'Not out yet') : year, detail.runtime > 0 && spell(detail.runtime).replace(' minutes', ' min'), director].filter(Boolean).join(', ');
 
   /** Shows it now, saves it, and puts it back if that fails. */
   const change = async (patch, work, { done, fail, back } = {}) => {

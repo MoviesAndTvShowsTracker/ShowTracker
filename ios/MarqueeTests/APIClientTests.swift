@@ -47,6 +47,25 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.count, 1)
     }
 
+    /// Tick two episodes quickly: Home asks after each, and the second must not get the first one's answer.
+    func testAReadAfterAChangeDoesNotJoinOneFromBeforeIt() async throws {
+        StubURLProtocol.handler = { request in
+            request.httpMethod == "POST" ? (200, Data(#"{"success":true}"#.utf8), 0)
+                : (200, Data(#"{"success":true,"message":"\#(StubURLProtocol.count)"}"#.utf8), 0.3)
+        }
+        let api = client()
+        let before = Task { let answer: SuccessMessage = try await api.get("/api/home"); return answer.message }
+        try await Task.sleep(for: .milliseconds(60))
+        let _: SuccessMessage = try await api.post("/api/tv/episodes/mark", body: ["tvId": "1"])
+        async let one: SuccessMessage = api.get("/api/home")
+        async let two: SuccessMessage = api.get("/api/home")
+        let after = try await [one, two].map(\.message)
+        let old = try await before.value
+        XCTAssertEqual(old, "1")
+        XCTAssertEqual(after, ["3", "3"], "a new request, shared by both")
+        XCTAssertEqual(StubURLProtocol.count, 3)
+    }
+
     func testGetRetriesAfter503() async throws {
         StubURLProtocol.handler = { _ in
             StubURLProtocol.count == 1 ? (503, Data("{}".utf8), 0) : (200, Data(#"{"success":true}"#.utf8), 0)

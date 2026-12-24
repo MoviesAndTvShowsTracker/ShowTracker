@@ -67,6 +67,8 @@ var User = new Schema({
 }, {
     timestamps: true
 });
+// Sign-in ignores case. Without this every sign-in reads every account.
+User.index({ email: 1 }, { name: 'email_any_case', collation: { locale: 'en', strength: 2 } });
 User.plugin(passportLocalMongoose, { usernameField: 'email' });
 
 module.exports = mongoose.model('User', User);

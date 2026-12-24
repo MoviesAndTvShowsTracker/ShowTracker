@@ -18,7 +18,7 @@ const LISTS_BY_STATUS = {
   paused: ['paused'],
   dropped: ['paused'],
 };
-const LEAVES_WATCHLIST = new Set([...TRACKED_STATUSES, 'rewatching']);
+const LEAVES_WATCHLIST = new Set(TRACKED_STATUSES);
 
 const time = (date) => (date ? new Date(date).getTime() || 0 : 0);
 

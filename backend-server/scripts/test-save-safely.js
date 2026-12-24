@@ -54,7 +54,8 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
     Model.findOneAndDelete = down;
     Model.deleteMany = down;
   }
-  Track.find = () => query([]);
+  Track.findOne = async () => null;
+  for (const Model of [Track, Episode]) Model.distinct = async () => [];
   Watch.countDocuments = down;
   Watch.find = () => { throw new Error('database down'); };
   Watch.findOne = down;
@@ -108,7 +109,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
     rows = rows.filter((r) => !doomed.includes(r));
     return { deletedCount: doomed.length };
   };
-  Track.findOneAndUpdate = async () => ({});
+  Track.updateOne = async () => ({});
   Track.findOne = async () => null;
   const mark = { tvId: '9', seasonNumber: 1, episodeNumber: 5, clientId: cid };
   const again = await send('/episodes/mark', mark);

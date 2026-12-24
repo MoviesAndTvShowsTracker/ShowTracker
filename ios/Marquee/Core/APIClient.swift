@@ -120,7 +120,7 @@ actor APIClient {
         if let running = inFlight[key] { return try await running.value }
         let task = Task { try await self.performWithRetry(request) }
         inFlight[key] = task
-        defer { inFlight[key] = nil }
+        defer { if inFlight[key] == task { inFlight[key] = nil } }
         return try await task.value
     }
 
@@ -216,6 +216,8 @@ actor APIClient {
         }
         if Freshness.invalidates(method: request.httpMethod ?? "GET", path: request.url?.path ?? "") {
             Freshness.shared.invalidateAll()
+            // Reads already on their way may be from before this change, so nobody new joins them.
+            inFlight.removeAll()
         }
         return Raw(data: data, status: http.statusCode)
     }

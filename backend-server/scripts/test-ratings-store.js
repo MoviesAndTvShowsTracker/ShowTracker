@@ -14,7 +14,7 @@ function fakePersist() {
 
 (async () => {
   let builds = 0;
-  const build = async (kind, id) => { builds += 1; await new Promise((r) => setTimeout(r, 20)); return { kind, id: Number(id) }; };
+  const build = async (kind, id) => { builds += 1; await new Promise((r) => setTimeout(r, 20)); return { payload: { kind, id: Number(id) }, partial: id === '404' }; };
 
   // Concurrent first requests share one build; the result is persisted.
   const persist = fakePersist();
@@ -34,6 +34,18 @@ function fakePersist() {
   const restarted = createRatingsStore({ build, persist, memoryMax: 2 });
   assert.deepStrictEqual(await restarted.get('movie', '1'), { kind: 'movie', id: 1 });
   assert.strictEqual(builds, 1, 'persisted copy survives a deploy');
+
+  // OMDb was down: shown now, asked again soon, never saved as "no scores".
+  let clock = 0;
+  const flaky = createRatingsStore({ build, persist, now: () => clock });
+  builds = 0;
+  await flaky.get('tv', '404');
+  await flaky.get('tv', '404');
+  assert.strictEqual(builds, 1);
+  assert.strictEqual(persist.rows.has('v3:tv:404'), false);
+  clock += 11 * 60 * 1000;
+  await flaky.get('tv', '404');
+  assert.strictEqual(builds, 2);
 
   // Memory is bounded.
   await store.get('tv', '2');

@@ -23,6 +23,8 @@ TvRewatchEpisode.index(
   { unique: true }
 );
 TvRewatchEpisode.index({ userFrom: 1, watchedAt: -1 });
+// One show's rewatches, on every show page.
+TvRewatchEpisode.index({ userFrom: 1, tvId: 1, seasonNumber: 1, episodeNumber: 1 });
 TvRewatchEpisode.index({ sessionId: 1, seasonNumber: 1, episodeNumber: 1 });
 
 module.exports = mongoose.model('TvRewatchEpisode', TvRewatchEpisode);

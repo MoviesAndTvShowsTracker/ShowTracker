@@ -13,7 +13,7 @@ const {
   uniqueUsername,
   normalizeEmail,
   findUserByEmail,
-  emailTakenFilter,
+  emailTaken,
   canReadProfile,
   validEmail,
   publicProfile,
@@ -52,7 +52,7 @@ router.post('/signup', async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
     }
     // Registration matches emails exactly; check regardless of case first.
-    if (await User.findOne(emailTakenFilter(normalizedEmail, null))) {
+    if (await emailTaken(normalizedEmail, null)) {
       return res.status(400).json({ success: false, err: 'An account with that email already exists.' });
     }
 
@@ -252,7 +252,7 @@ router.post('/updateProfile', authenticate.verifyUser, async (req, res, next) =>
         });
       }
       // Unique regardless of case, so nobody can hold "Victim@x.com" beside "victim@x.com".
-      if (await User.findOne(emailTakenFilter(email, req.user._id))) {
+      if (await emailTaken(email, req.user._id)) {
         return res.status(400).json({ success: false, message: 'That email is already in use.' });
       }
     }

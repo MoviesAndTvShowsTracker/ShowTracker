@@ -11,18 +11,29 @@ function resolveTimeZone(timeZone) {
   }
 }
 
+// Making one of these is slow, and stats ask about every play in the diary.
+const formats = new Map();
+function formatFor(timeZone) {
+  if (!formats.has(timeZone)) {
+    // Names come from the client, so there's a limit.
+    if (formats.size >= 500) formats.clear();
+    formats.set(timeZone, new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }));
+  }
+  return formats.get(timeZone);
+}
+
 function zonedParts(date, timeZone) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
+  const parts = formatFor(timeZone).formatToParts(date);
 
   const get = (type) => parts.find((p) => p.type === type)?.value;
   const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };

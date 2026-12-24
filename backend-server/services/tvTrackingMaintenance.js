@@ -1,4 +1,5 @@
 const TvShowTracking = require('../models/tvShowTracking');
+const { invalidateUserStats } = require('./statsCache');
 
 const STALE_DAYS = 90;
 const STALE_MS = STALE_DAYS * 24 * 60 * 60 * 1000;
@@ -64,6 +65,7 @@ async function autoPauseStaleTracks(userId, { force = false } = {}) {
     await track.save();
     paused += 1;
   }
+  if (paused) await invalidateUserStats(userId);
   return paused;
 }
 

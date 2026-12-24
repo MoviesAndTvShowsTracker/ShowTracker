@@ -4,9 +4,10 @@ const TvRewatchEpisode = require('../models/tvRewatchEpisode');
 const {
   findTracking,
   getWatchedEpisodesForShow,
-  deleteWatchedEpisode,
+  deleteWatchedEpisodes,
 } = require('./tvTrackingService');
 const { normTvId } = require('./tvWatchlistService');
+const { resolveProgress } = require('./tvCatalog');
 
 function episodeSort(a, b) {
   return a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber;
@@ -216,15 +217,13 @@ async function syncSessionProgress(userId, session, extra = {}) {
   const progressTotal = aired || total;
   const done = progressTotal > 0 && count >= progressTotal;
 
-  if ('nextSeason' in extra || 'nextEpisode' in extra || 'nextEpisodeName' in extra) {
-    session.nextSeason = extra.nextSeason;
-    session.nextEpisode = extra.nextEpisode;
-    session.nextEpisodeName = extra.nextEpisodeName;
-  } else if (done) {
-    session.nextSeason = null;
-    session.nextEpisode = null;
-    session.nextEpisodeName = null;
-  }
+  // TMDB's catalog says what's next, as it does the first time round. Then the client, then what we had.
+  const truth = done ? { nextSeason: null, nextEpisode: null, nextEpisodeName: null }
+    : await resolveProgress(session.tvId, last ? { season: last.seasonNumber, episode: last.episodeNumber } : null);
+  const next = truth || (extra.nextSeason !== undefined ? extra : session);
+  session.nextSeason = next.nextSeason;
+  session.nextEpisode = next.nextEpisode;
+  session.nextEpisodeName = next.nextEpisodeName;
 
   if (done && session.status === 'active') {
     session.status = 'completed';
@@ -361,18 +360,22 @@ async function removeRewatch(userId, tracking, row) {
   return tracking;
 }
 
-/** Deletes an episode's first watch. If it was as far as you'd got, it's up next again. */
-async function removeFirstWatch(userId, tvId, tracking, ep) {
-  await deleteWatchedEpisode(userId, tvId, ep.seasonNumber, ep.episodeNumber);
+/** Deletes the first watch of some episodes. If they were as far as you'd got, the earliest of them is up next again. */
+async function removeFirstWatch(userId, tvId, tracking, episodes) {
+  const gone = [].concat(episodes).sort(episodeSort);
+  if (!gone.length) return tracking;
+  await deleteWatchedEpisodes(userId, tvId, gone);
   // During a rewatch these numbers belong to the rewatch.
   if (!tracking || tracking.status === 'rewatching') return tracking;
   const remaining = await getWatchedEpisodesForShow(userId, tvId);
   tracking.watchedEpisodeCount = remaining.length;
-  if (remaining.every((r) => episodeSort(r, ep) < 0)) {
-    tracking.nextSeason = ep.seasonNumber;
-    tracking.nextEpisode = ep.episodeNumber;
-    tracking.nextEpisodeName = ep.episodeName || null;
-    tracking.nextEpisodeRuntime = ep.runtimeMinutes || null;
+  // A finished show has nothing next, so there a gap in the middle is what's left to watch.
+  const next = gone.find((ep) => !tracking.nextSeason || remaining.every((r) => episodeSort(r, ep) < 0));
+  if (next) {
+    tracking.nextSeason = next.seasonNumber;
+    tracking.nextEpisode = next.episodeNumber;
+    tracking.nextEpisodeName = next.episodeName || null;
+    tracking.nextEpisodeRuntime = next.runtimeMinutes || null;
   }
   if (remaining.length === 0) {
     tracking.status = 'watching';
@@ -389,11 +392,12 @@ async function removeFirstWatch(userId, tvId, tracking, ep) {
 }
 
 /**
- * Undo one play for an episode: latest rewatch mark first, then canonical first-watch.
+ * Undo one play of each episode: latest rewatch mark first, then canonical first-watch.
  * Never deletes other shows' data; never clears whole diary.
  */
-async function undoEpisodePlay(userId, tvId, episode, meta = {}) {
+async function undoEpisodePlays(userId, tvId, episodeList, meta = {}) {
   const id = String(tvId);
+  const list = [].concat(episodeList);
   const tracking = await findTracking(userId, id);
   if (!tracking) {
     const err = new Error('Show not found in your library.');
@@ -401,25 +405,21 @@ async function undoEpisodePlay(userId, tvId, episode, meta = {}) {
     throw err;
   }
 
-  const seasonNumber = episode.seasonNumber;
-  const episodeNumber = episode.episodeNumber;
-
   // Active structured rewatch: unmark inside that session only.
   if (tracking.status === 'rewatching' && tracking.activeRewatchSessionId) {
-    return unmarkEpisodes(userId, id, [{ seasonNumber, episodeNumber }], meta);
+    return unmarkEpisodes(userId, id, list, meta);
   }
 
-  const latestRewatch = await TvRewatchEpisode.findOne({
-    userFrom: userId,
-    tvId: id,
-    seasonNumber,
-    episodeNumber,
-  })
-    .sort({ watchedAt: -1, createdAt: -1 })
-    .lean();
-
-  if (latestRewatch) await removeRewatch(userId, tracking, latestRewatch);
-  else await removeFirstWatch(userId, id, tracking, { seasonNumber, episodeNumber });
+  const latest = new Map();
+  for (const row of await TvRewatchEpisode.find({ userFrom: userId, tvId: id }).sort({ watchedAt: -1, createdAt: -1 }).lean()) {
+    const key = episodeKey(row.seasonNumber, row.episodeNumber);
+    if (!latest.has(key)) latest.set(key, row);
+  }
+  const rewatchOf = (ep) => latest.get(episodeKey(ep.seasonNumber, ep.episodeNumber));
+  const again = list.map(rewatchOf).filter(Boolean);
+  // One at a time: they may share a session, which goes with its last episode.
+  for (const row of again) await removeRewatch(userId, tracking, row);
+  await removeFirstWatch(userId, id, tracking, list.filter((ep) => !rewatchOf(ep)));
 
   const { plays, playDates, rewatchPlayTotal } = await getEpisodePlayCounts(userId, id);
   return {
@@ -427,17 +427,8 @@ async function undoEpisodePlay(userId, tvId, episode, meta = {}) {
     playCounts: plays,
     playDates,
     rewatchPlayTotal,
-    removedRewatch: Boolean(latestRewatch),
+    removedRewatch: again.length > 0,
   };
-}
-
-async function undoEpisodePlays(userId, tvId, episodeList, meta = {}) {
-  const list = Array.isArray(episodeList) ? episodeList : [episodeList];
-  let last = null;
-  for (const ep of list) {
-    last = await undoEpisodePlay(userId, tvId, ep, meta);
-  }
-  return last;
 }
 
 async function markEpisodes(userId, tvId, episodeList, meta = {}) {
@@ -466,32 +457,16 @@ async function markEpisodes(userId, tvId, episodeList, meta = {}) {
     throw err;
   }
 
-  await Promise.all(
-    list.map((ep) =>
-      TvRewatchEpisode.findOneAndUpdate(
-        {
-          userFrom: userId,
-          sessionId: session._id,
-          seasonNumber: ep.seasonNumber,
-          episodeNumber: ep.episodeNumber,
-        },
-        {
-          $set: {
-            userFrom: userId,
-            tvId: id,
-            sessionId: session._id,
-            seasonNumber: ep.seasonNumber,
-            episodeNumber: ep.episodeNumber,
-            tmdbEpisodeId: ep.tmdbEpisodeId,
-            episodeName: ep.episodeName,
-            runtimeMinutes: ep.runtimeMinutes || 0,
-          },
-          $setOnInsert: { watchedAt: new Date() },
-        },
-        { upsert: true, new: true }
-      )
-    )
-  );
+  await TvRewatchEpisode.bulkWrite(list.map((ep) => ({
+    updateOne: {
+      filter: { userFrom: userId, sessionId: session._id, seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber },
+      update: {
+        $set: { tvId: id, tmdbEpisodeId: ep.tmdbEpisodeId, episodeName: ep.episodeName, runtimeMinutes: ep.runtimeMinutes || 0 },
+        $setOnInsert: { watchedAt: new Date() },
+      },
+      upsert: true,
+    },
+  })), { ordered: false });
 
   const { session: synced, episodes, done } = await syncSessionProgress(userId, session, {
     totalEpisodes: meta.totalEpisodes,
@@ -530,16 +505,11 @@ async function unmarkEpisodes(userId, tvId, episodeList, meta = {}) {
   }
 
   const list = Array.isArray(episodeList) ? episodeList : [episodeList];
-  await Promise.all(
-    list.map((ep) =>
-      TvRewatchEpisode.deleteOne({
-        userFrom: userId,
-        sessionId: session._id,
-        seasonNumber: ep.seasonNumber,
-        episodeNumber: ep.episodeNumber,
-      })
-    )
-  );
+  if (list.length) await TvRewatchEpisode.deleteMany({
+    userFrom: userId,
+    sessionId: session._id,
+    $or: list.map(({ seasonNumber, episodeNumber }) => ({ seasonNumber, episodeNumber })),
+  });
 
   const { session: synced, episodes } = await syncSessionProgress(userId, session, {
     totalEpisodes: meta.totalEpisodes,
@@ -674,7 +644,6 @@ module.exports = {
   getEpisodePlayCounts,
   computeTimesCompleted,
   logEpisodeRewatches,
-  undoEpisodePlay,
   removeRewatch,
   removeFirstWatch,
   undoEpisodePlays,

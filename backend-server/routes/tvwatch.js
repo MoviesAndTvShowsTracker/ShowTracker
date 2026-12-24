@@ -2,6 +2,10 @@ var express = require('express');
 const bodyParser = require('body-parser');
 var router = express.Router();
 var TvShowTracking = require('../models/tvShowTracking');
+const TvEpisodeWatch = require('../models/tvEpisodeWatch');
+const TvRewatchEpisode = require('../models/tvRewatchEpisode');
+const TvRewatchSession = require('../models/tvRewatchSession');
+const { invalidateUserStats } = require('../services/statsCache');
 var authenticate = require('../authenticate');
 
 router.use(bodyParser.json());
@@ -50,16 +54,12 @@ router.post('/getWatchTv', authenticate.verifyUser, getWatchTv);
 
 router.post('/removeFromWatched', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const userId = req.user._id;
-    const tvId = req.body.tvId;
-
-    const TvEpisodeWatch = require('../models/tvEpisodeWatch');
-    await TvEpisodeWatch.deleteMany({ userFrom: userId, tvId });
-    const doc = await TvShowTracking.findOneAndDelete({ userFrom: userId, tvId });
-
-    res.status(200).json({ success: true, doc });
+    const show = { userFrom: req.user._id, tvId: String(req.body.tvId) };
+    await Promise.all([TvEpisodeWatch, TvRewatchEpisode, TvRewatchSession, TvShowTracking].map((model) => model.deleteMany(show)));
+    await invalidateUserStats(req.user._id);
+    res.status(200).json({ success: true });
   } catch (err) {
-    res.status(400).json({ success: false, err });
+    next(err);
   }
 });
 

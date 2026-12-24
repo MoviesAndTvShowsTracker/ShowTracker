@@ -46,7 +46,7 @@ router.post('/start', authenticate.verifyUser, async (req, res, next) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    await clearWatchlistForShow(userId, tvId);
+    await Promise.all([clearWatchlistForShow(userId, tvId), invalidateUserStats(userId)]);
 
     res.status(200).json({ success: true, tracking });
   } catch (err) {
@@ -126,8 +126,10 @@ router.post('/resume', authenticate.verifyUser, async (req, res, next) => {
     if (existing.status === 'rewatching') {
       return res.status(200).json({ success: true, tracking: existing });
     }
-    existing.status = 'watching';
+    // Paused part way through a rewatch: it's still that rewatch.
+    existing.status = existing.activeRewatchSessionId ? 'rewatching' : 'watching';
     await existing.save();
+    await invalidateUserStats(req.user._id);
     res.status(200).json({ success: true, tracking: existing });
   } catch (err) {
     next(err);
@@ -146,6 +148,9 @@ router.get('/show/:tvId', authenticate.verifyUser, async (req, res, next) => {
 router.post('/stop', authenticate.verifyUser, async (req, res, next) => {
   try {
     const status = req.body.status || 'paused';
+    if (!['paused', 'dropped'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Pause it or stop it.' });
+    }
     const tracking = await TvShowTracking.findOneAndUpdate(
       { userFrom: req.user._id, tvId: req.body.tvId },
       { status },
@@ -154,6 +159,7 @@ router.post('/stop', authenticate.verifyUser, async (req, res, next) => {
     if (!tracking) {
       return res.status(404).json({ success: false, message: 'Not tracking this show' });
     }
+    await invalidateUserStats(req.user._id);
     res.status(200).json({ success: true, tracking });
   } catch (err) {
     next(err);

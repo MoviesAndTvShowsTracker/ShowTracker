@@ -3,7 +3,7 @@ const Schema = mongoose.Schema;
 
 const ImportJob = new Schema(
   {
-    userFrom: { type: Schema.ObjectId, ref: 'User', required: true, index: true },
+    userFrom: { type: Schema.ObjectId, ref: 'User', required: true },
     status: {
       type: String,
       enum: ['queued', 'processing', 'completed', 'failed'],

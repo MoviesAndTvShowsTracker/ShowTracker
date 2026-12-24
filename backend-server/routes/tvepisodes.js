@@ -1,13 +1,13 @@
 var express = require('express');
 const bodyParser = require('body-parser');
 var router = express.Router();
-var TvShowTracking = require('../models/tvShowTracking');
 var TvEpisodeWatch = require('../models/tvEpisodeWatch');
 var TvRewatchEpisode = require('../models/tvRewatchEpisode');
 var authenticate = require('../authenticate');
 const { clearWatchlistForShow } = require('../services/tvWatchlistService');
 const {
-  batchEpisodeUpdate,
+  saveWatchedEpisodes,
+  trackShow,
   findTracking,
   deleteWatchedEpisode,
   deleteWatchedEpisodes,
@@ -83,9 +83,6 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
     const tvId = String(req.body.tvId);
     const {
       episodes,
-      tvTitle,
-      tvPosterImage,
-      tvBackdropImage,
       totalEpisodes,
       airedEpisodeCount,
       nextSeason,
@@ -110,39 +107,8 @@ router.post('/mark-batch', authenticate.verifyUser, async (req, res, next) => {
     const missing = await unknownEpisodes(tvId, episodes);
     if (missing.length) return notListed(res, missing[0]);
 
-    await Promise.all(
-      episodes.map((ep) =>
-        TvEpisodeWatch.findOneAndUpdate(
-          {
-            userFrom: userId,
-            tvId,
-            seasonNumber: ep.seasonNumber,
-            episodeNumber: ep.episodeNumber,
-          },
-          batchEpisodeUpdate(userId, tvId, ep, { undated, watchedAt }),
-          { upsert: true, new: true }
-        )
-      )
-    );
-
-    await TvShowTracking.findOneAndUpdate(
-      { userFrom: userId, tvId },
-      {
-        userFrom: userId,
-        tvId,
-        tvTitle,
-        tvPosterImage,
-        tvBackdropImage,
-        totalEpisodes: totalEpisodes || 0,
-        airedEpisodeCount: airedEpisodeCount || 0,
-        status: 'watching',
-        nextSeason,
-        nextEpisode,
-        nextEpisodeName,
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-
+    await saveWatchedEpisodes(userId, tvId, episodes, { undated, watchedAt });
+    await trackShow(userId, tvId, req.body);
     await clearWatchlistForShow(userId, tvId);
 
     const tracking = await syncTrackingCounts(userId, tvId, {

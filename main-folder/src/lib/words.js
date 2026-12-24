@@ -23,13 +23,15 @@ export function length(m) {
   return !h ? `${rest} min` : rest ? `${h} h ${rest} min` : `${h} h`;
 }
 
-/** The time you have: "50 minutes", "1 hour 35 min". 180 is no limit. */
-export function haveTime(m) {
-  if (m >= 180) return 'As long as you like';
+/** "50 minutes", "1 hour 35 min". */
+export function spell(m) {
   const h = Math.floor(m / 60), rest = m % 60;
   if (!h) return `${rest} minutes`;
   return `${plural(h, 'hour')}${rest ? ` ${rest} min` : ''}`;
 }
+
+/** The time you have. 180 is no limit. */
+export const haveTime = (m) => (m >= 180 ? 'As long as you like' : spell(m));
 
 export const RATING_WORDS = ['Tap a seat', 'Walked out', 'Not for me', 'Not for me', 'It was fine', 'It was fine', 'Liked it', 'Liked it', 'Loved it', 'Loved it', 'A favourite'];
 export const ratingWord = (stars) => RATING_WORDS[Math.round((stars || 0) * 2)];

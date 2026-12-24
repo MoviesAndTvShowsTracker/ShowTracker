@@ -392,8 +392,11 @@ button.svc[aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--seat); }
 /* Moving between pages */
 ::view-transition-group(*) { animation-duration: .42s; animation-timing-function: cubic-bezier(.3, .9, .3, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
-.top.app { view-transition-name: top; }
-::view-transition-group(top) { z-index: 5; }
+/* On each piece of glass, not the bar round them: a named parent cuts glass off from the page behind it, and it stops blurring. */
+.top.app .brand { view-transition-name: brand; }
+.top.app .tabs { view-transition-name: tabs; }
+.top.app .find { view-transition-name: find; }
+::view-transition-group(brand), ::view-transition-group(tabs), ::view-transition-group(find) { z-index: 5; }
 
 @media (max-width: 1000px) {
   .home, .di, .tcols { grid-template-columns: minmax(0, 1fr); gap: 36px; }

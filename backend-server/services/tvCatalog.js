@@ -107,7 +107,7 @@ function decideStatus({ status, count, total, aired, hasNext, resolved }) {
     ? !hasNext && total > 0 && aired >= total
     : total > 0 && count >= total;
   if (finished) return 'completed';
-  if (status === 'completed' || status === 'paused') return 'watching';
+  if (['completed', 'paused', 'dropped'].includes(status)) return 'watching';
   return status;
 }
 

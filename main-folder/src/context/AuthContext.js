@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../api/axios';
-import { forgetEverything } from '../data/cache';
+import { forgetEverything, load, problem } from '../data/cache';
 
 const AuthContext = createContext(null);
 
@@ -67,16 +67,15 @@ export const AuthProvider = ({ children }) => {
     if (!session) return;
     // Signed out, or someone else signed in, while it was on its way: not the answer any more.
     const current = () => { const now = storedUser(); return now?.id === session.id && now.token === session.token; };
-    api
-      .get(`/users/getUser/${session.id}`)
-      .then((r) => {
-        if (!current()) return undefined;
-        if (!r.data.success || !r.data.found) return clearSession();
-        const fresh = userFromApi(session.id, session.token, r.data.found);
+    // The same copy the pages use (`useProfile`), so it's asked for once.
+    load('profile', () => api.get(`/users/getUser/${session.id}`).then((r) => r.data.found), { keep: true }).then((found) => {
+      if (!current()) return;
+      if (found) {
+        const fresh = userFromApi(session.id, session.token, found);
         persistUser(fresh);
-        return setUser(fresh);
-      })
-      .catch((err) => { if (err.response?.status === 404 && current()) clearSession(); });
+        setUser(fresh);
+      } else if (problem('profile')?.response?.status === 404) clearSession();
+    });
   }, [clearSession]);
 
   /** After changing your name, or your password (which ends the old session). */

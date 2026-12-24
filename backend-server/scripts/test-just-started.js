@@ -12,7 +12,8 @@ const { resolveShowTracking, startedFields, IN_PROGRESS } = require('../services
 const { syncTrackingCounts } = require('../routes/tvtracking');
 
 let row, deleted;
-TvEpisodeWatch.find = async () => [];
+TvEpisodeWatch.find = () => ({ lean: async () => [] });
+TvEpisodeWatch.distinct = async () => [];
 TvShowTracking.findOne = async () => row;
 TvShowTracking.deleteOne = async () => { deleted = true; };
 const show = (over) => { deleted = false; row = { _id: 'x', tvId: '1', status: 'watching', watchedEpisodeCount: 1, save: async () => {}, ...over }; };

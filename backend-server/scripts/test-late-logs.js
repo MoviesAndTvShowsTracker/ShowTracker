@@ -25,7 +25,8 @@ for (const Model of [Film, Show]) {
   };
   Model.prototype.save = async function save() { rows.push(this.toObject()); };
 }
-Track.find = () => ({ select: async () => [] });
+Track.findOne = async () => null;
+Track.distinct = async () => [];
 
 (async () => {
   const app = express();

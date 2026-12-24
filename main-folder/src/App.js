@@ -1,4 +1,3 @@
-import { GoogleOAuthProvider } from '@react-oauth/google';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -19,8 +18,6 @@ import Show from './screens/Show';
 import Stats, { Badges } from './screens/Stats';
 import Together, { Accept } from './screens/Together';
 import You from './screens/You';
-
-const google = process.env.REACT_APP_GOOGLE_CLIENT_ID;
 
 function SignedIn() {
   const { isAuthenticated } = useAuth(), { pathname, search } = useLocation();
@@ -81,10 +78,9 @@ export function Pages() {
 }
 
 export default function App() {
-  const app = (
+  return (
     <BrowserRouter>
       <ThemeProvider><AuthProvider><Pages /></AuthProvider></ThemeProvider>
     </BrowserRouter>
   );
-  return google ? <GoogleOAuthProvider clientId={google}>{app}</GoogleOAuthProvider> : app;
 }

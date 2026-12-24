@@ -1,6 +1,5 @@
-const TvShowTracking = require('../models/tvShowTracking');
 const TvEpisodeWatch = require('../models/tvEpisodeWatch');
-const { syncTrackingCounts } = require('./tvTrackingService');
+const { syncTrackingCounts, trackShow } = require('./tvTrackingService');
 const { clearWatchlistForShow } = require('./tvWatchlistService');
 const { invalidateUserStats } = require('./statsCache');
 const { normalizeRating } = require('./ratings');
@@ -42,9 +41,6 @@ async function logEpisode(userId, body) {
     tmdbEpisodeId,
     episodeName,
     runtimeMinutes,
-    tvTitle,
-    tvPosterImage,
-    tvBackdropImage,
     totalEpisodes,
     airedEpisodeCount,
     nextSeason,
@@ -89,23 +85,7 @@ async function logEpisode(userId, body) {
   );
   const added = !clientId || row.clientId === clientId;
 
-  await TvShowTracking.findOneAndUpdate(
-    { userFrom: userId, tvId },
-    {
-      userFrom: userId,
-      tvId,
-      tvTitle,
-      tvPosterImage,
-      tvBackdropImage,
-      totalEpisodes: totalEpisodes || 0,
-      airedEpisodeCount: airedEpisodeCount || 0,
-      status: 'watching',
-      nextSeason,
-      nextEpisode,
-      nextEpisodeName,
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+  await trackShow(userId, tvId, body);
 
   const [tracking] = await Promise.all([
     syncTrackingCounts(userId, tvId, {

@@ -1,6 +1,6 @@
 const TvShowTracking = require('../models/tvShowTracking');
 const MovieWatchlist = require('../models/moviewatchlist');
-const { getTvSeason, getMovieMetaBatch } = require('../lib/tmdb');
+const { getTvSeason, getTvShow, getMovieMetaBatch } = require('../lib/tmdb');
 const { autoPauseStaleTracks } = require('./tvTrackingMaintenance');
 const { IN_PROGRESS } = require('./tvTrackingService');
 const { getQueuedTvWatchlist } = require('./tvWatchlistService');
@@ -12,6 +12,9 @@ const AIRING_DAYS = 7;
 const RETURNING_DAYS = 30;
 const MAX_UP_NEXT = 200;
 const MAX_RUNTIME_LOOKUPS = 10;
+const MAX_SCHEDULED = 16;
+// Of each kind, so a long list of paused shows can't hide a finished one that's coming back.
+const MAX_RETURNING = 8;
 
 // Pure date helpers on 'YYYY-MM-DD' strings.
 
@@ -115,7 +118,9 @@ function mergeAgenda(airing, returning) {
 
 async function returningFor(track, todayKey) {
   const base = (track.lastSeason || track.nextSeason || 1) + 1;
+  const show = await getTvShow(track.tvId);
   for (const season of [base, base + 1]) {
+    if (!show?.seasons?.some((s) => s.season_number === season)) continue;
     const hit = firstReturnFromSeason(track, await getTvSeason(track.tvId, season), todayKey);
     if (hit) return hit;
   }
@@ -127,25 +132,27 @@ async function buildHomeFeed(userId, { timeZone }) {
   await autoPauseStaleTracks(userId);
   const todayKey = dayKey(new Date(), timeZone);
 
-  const [watching, paused, finished, films, tv, recent, recap] = await Promise.all([
+  const newestFirst = { lastWatchedAt: -1, updatedAt: -1 };
+  const [watching, paused, pausedCount, finished, films, tv, recent, recap] = await Promise.all([
     TvShowTracking.find({
       userFrom: userId,
       status: { $in: ['watching', 'rewatching'] },
       ...IN_PROGRESS,
-    }).sort({ lastWatchedAt: -1, updatedAt: -1 }).limit(MAX_UP_NEXT).lean(),
-    TvShowTracking.find({ userFrom: userId, status: 'paused' }).sort({ lastWatchedAt: -1, updatedAt: -1 }).lean(),
-    TvShowTracking.find({ userFrom: userId, status: 'completed' }).sort({ lastWatchedAt: -1, updatedAt: -1 }).lean(),
+    }).sort(newestFirst).limit(MAX_UP_NEXT).lean(),
+    TvShowTracking.find({ userFrom: userId, status: 'paused' }).sort(newestFirst).limit(MAX_SCHEDULED).lean(),
+    TvShowTracking.countDocuments({ userFrom: userId, status: 'paused' }),
+    TvShowTracking.find({ userFrom: userId, status: 'completed' }).sort(newestFirst).limit(MAX_RETURNING).lean(),
     MovieWatchlist.find({ userFrom: userId }).sort({ updatedAt: -1, createdAt: -1, _id: -1 }).lean(),
     getQueuedTvWatchlist(userId),
     buildActivity(userId, 10),
     buildWeekRecap(userId, { timeZone }).catch(() => null),
   ]);
 
-  const scheduled = [...watching, ...paused].slice(0, 16);
+  const scheduled = [...watching, ...paused].slice(0, MAX_SCHEDULED);
   const unknownFilms = films.filter((f) => !filmRuntimeMinutes(f)).map((f) => f.movieId);
   const [seasons, returning, filmMeta] = await Promise.all([
     Promise.all(scheduled.map((t) => getTvSeason(t.tvId, t.nextSeason || 1))),
-    Promise.all([...paused, ...finished].slice(0, 12).map((t) => returningFor(t, todayKey))),
+    Promise.all([...paused.slice(0, MAX_RETURNING), ...finished].map((t) => returningFor(t, todayKey))),
     getMovieMetaBatch(unknownFilms, { maxFetches: 0 }).then((r) => r.map).catch(() => new Map()),
   ]);
   const airingLists = scheduled.map((t, i) => upcomingFromSeason(t, seasons[i], todayKey));
@@ -164,7 +171,7 @@ async function buildHomeFeed(userId, { timeZone }) {
 
   return {
     upNext,
-    pausedCount: paused.length,
+    pausedCount,
     thisWeek,
     recent,
     recap,

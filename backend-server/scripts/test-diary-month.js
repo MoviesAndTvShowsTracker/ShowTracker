@@ -45,6 +45,7 @@ for (const [name, model] of Object.entries(models)) {
   const found = (q) => rows[name].filter((r) => matches(r, q));
   model.find = (q) => query(found(q));
   model.findOne = (q) => query(found(q), true);
+  model.distinct = async (key, q) => [...new Set(found(q).map((r) => r[key]))];
   model.countDocuments = async (q) => found(q).length;
   model.deleteOne = async (q) => { const [hit] = found(q); rows[name] = rows[name].filter((r) => r !== hit); return { deletedCount: hit ? 1 : 0 }; };
   model.deleteMany = async (q) => { const hits = found(q); rows[name] = rows[name].filter((r) => !hits.includes(r)); return { deletedCount: hits.length }; };

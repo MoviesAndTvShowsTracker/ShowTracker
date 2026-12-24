@@ -1,12 +1,14 @@
 var express = require('express');
 const bodyParser = require('body-parser');
 const tvwatchlist = require('../models/tvwatchlist');
-const TvShowTracking = require('../models/tvShowTracking');
 const {
   TRACKED_STATUSES,
   normTvId,
   getQueuedTvWatchlist,
 } = require('../services/tvWatchlistService');
+const { findTracking } = require('../services/tvTrackingService');
+
+const inLibrary = async (userId, tvId) => TRACKED_STATUSES.includes((await findTracking(userId, tvId))?.status);
 var router = express.Router();
 var authenticate = require('../authenticate');
 
@@ -19,15 +21,7 @@ router.get('/', function (req, res) {
 router.post('/watchlisted', authenticate.verifyUser, async (req, res, next) => {
   try {
     const tvId = normTvId(req.body.tvId);
-    const tracked = await TvShowTracking.find({
-      userFrom: req.user._id,
-      status: { $in: TRACKED_STATUSES },
-    }).select('tvId');
-    if (tracked.some((row) => normTvId(row.tvId) === tvId)) {
-      return res.status(200).json({ success: true, watchlisted: false });
-    }
-    const watch = await tvwatchlist.find({ userFrom: req.user._id }).select('tvId');
-    const watchlisted = watch.some((row) => normTvId(row.tvId) === tvId);
+    const watchlisted = !(await inLibrary(req.user._id, tvId)) && Boolean(await tvwatchlist.exists({ userFrom: req.user._id, tvId }));
     res.status(200).json({ success: true, watchlisted });
   } catch (err) {
     next(err);
@@ -38,11 +32,7 @@ router.post('/addToWatchlist', authenticate.verifyUser, async (req, res, next) =
   try {
     const tvId = normTvId(req.body.tvId);
     if (!tvId) return res.status(400).json({ success: false, message: 'Which show?' });
-    const tracked = await TvShowTracking.find({
-      userFrom: req.user._id,
-      status: { $in: TRACKED_STATUSES },
-    }).select('tvId');
-    if (tracked.some((row) => normTvId(row.tvId) === tvId)) {
+    if (await inLibrary(req.user._id, tvId)) {
       return res.status(400).json({
         success: false,
         message: 'This show is already in your library. Use Watching, Stopped, or Finished instead.',

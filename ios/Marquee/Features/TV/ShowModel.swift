@@ -125,11 +125,15 @@ final class ShowModel {
             track.nextSeason.flatMap { s in track.nextEpisode.map { EpisodePointer(season: s, episode: $0) } }
         }
         if told == nil, watchedCount > 0 { return nil }
-        var here = told ?? EpisodePointer(season: start, episode: 1)
+        // Some shows keep counting from one season to the next, and some skip a season's number.
+        func first(of season: Int) -> EpisodePointer { EpisodePointer(season: season, episode: episodes[season]?.first?.episode_number ?? 1) }
+        var here = told ?? first(of: start)
         while log.watched.contains("\(here.season)-\(here.episode)") {
-            if let known = episodes[here.season], !known.contains(where: { $0.episode_number > here.episode }) {
-                here = EpisodePointer(season: here.season + 1, episode: 1)
-                if here.season > lastSeason { return nil }
+            let count = seasons.first { $0.number == here.season }?.episodeCount ?? .max
+            let over = episodes[here.season].map { !$0.contains { $0.episode_number > here.episode } } ?? (here.episode >= count)
+            if over {
+                guard let later = strip.bars.map(\.season).filter({ $0 > here.season }).min() else { return nil }
+                here = first(of: later)
             } else {
                 here = EpisodePointer(season: here.season, episode: here.episode + 1)
             }

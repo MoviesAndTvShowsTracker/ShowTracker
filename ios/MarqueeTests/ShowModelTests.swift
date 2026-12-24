@@ -47,6 +47,22 @@ final class ShowModelTests: XCTestCase {
         XCTAssertEqual(show.log.ratings, ["1-1": 8, "1-2": 6, "1-3": 10])
     }
 
+    func testNextFollowsTheRealSeasons() async {
+        // Season 2 carries on from 3, and there's no season 3.
+        let show = model([1: [ep(1, 1), ep(1, 2)], 2: [ep(2, 3), ep(2, 4)], 4: [ep(4, 1)]], watched: ["1-1", "1-2"], next: (1, 2), sent: Sent())
+        for season in [1, 2] { show.season = season; await show.loadSeason() }
+        XCTAssertEqual(show.next, EpisodePointer(season: 2, episode: 3))
+        show.log.watched.formUnion(["2-3", "2-4"])
+        XCTAssertEqual(show.next, EpisodePointer(season: 4, episode: 1))
+        show.log.watched.insert("4-1")
+        XCTAssertNil(show.next)
+    }
+
+    func testNextKnowsASeasonIsOverBeforeItHasLoaded() {
+        let show = model([1: [ep(1, 1), ep(1, 2)], 2: [ep(2, 1)]], watched: ["1-1", "1-2"], next: (1, 2), sent: Sent())
+        XCTAssertEqual(show.next, EpisodePointer(season: 2, episode: 1))
+    }
+
     func testTappingTheNextOneLogsJustThatOne() async {
         let sent = Sent()
         // 1-2 was skipped on purpose; the server says 1-4 is next.
