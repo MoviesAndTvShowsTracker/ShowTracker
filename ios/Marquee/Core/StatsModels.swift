@@ -564,6 +564,8 @@ struct ImportJob: Codable, Sendable, Equatable {
         let minutes: Int
         let earliestYear: Int?
         let unmatched: [String]?
+        /// Reviews longer than a note can be here.
+        var shortened: Int? = nil
     }
 
     var _id: String? = nil
@@ -572,4 +574,6 @@ struct ImportJob: Codable, Sendable, Equatable {
     let progress: Progress?
     let summary: Summary?
     var updatedAt: String? = nil
+    /// An `ImportSource`, or an app this copy hasn't heard of.
+    var source: String? = nil
 }

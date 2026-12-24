@@ -11,6 +11,7 @@ const {
   isValidClientId,
   addFilmPlay,
   removeClientPlay,
+  dedupeFilms,
 } = require('../services/filmWatchService');
 
 function test(name, fn) {
@@ -22,6 +23,14 @@ function test(name, fn) {
     throw err;
   }
 }
+
+test('a film seen on no particular day is the oldest play, however lately it was saved', () => {
+  const undated = { _id: 'u', movieId: '1', watchedAt: null, rating: 4, updatedAt: new Date('2026-12-01'), createdAt: new Date('2026-12-01') };
+  const dated = { _id: 'd', movieId: '1', watchedAt: new Date('2020-01-01'), rating: 9 };
+  assert.deepStrictEqual(sortPlaysNewestFirst([undated, dated]).map((p) => p._id), ['d', 'u']);
+  assert.strictEqual(summarizePlays([undated, dated]).rating, 9);
+  assert.strictEqual(dedupeFilms([undated, dated])[0]._id, 'd');
+});
 
 test('summarizePlays keeps newest date without inventing data', () => {
   const first = {

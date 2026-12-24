@@ -83,19 +83,20 @@ actor APIClient {
         return try Self.decode(raw)
     }
 
-    func upload<T: Decodable & Sendable>(_ path: String, fileURL: URL, fieldName: String = "file", auth: Bool = true, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> T {
+    func upload<T: Decodable & Sendable>(_ path: String, files: [URL], fieldName: String = "file", auth: Bool = true, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> T {
         let boundary = "Boundary-\(UUID().uuidString)"
         var urlRequest = try makeURLRequest(path: path, method: "POST", query: [], auth: auth)
         urlRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
 
-        let fileData = try Data(contentsOf: fileURL)
-        let filename = fileURL.lastPathComponent
         var body = Data()
-        body.append("--\(boundary)\r\n".data(using: .utf8)!)
-        body.append("Content-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
-        body.append("Content-Type: application/zip\r\n\r\n".data(using: .utf8)!)
-        body.append(fileData)
-        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        for file in files {
+            let name = file.lastPathComponent.replacing(/["\r\n]/, with: "_")
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(name)\"\r\n".utf8))
+            body.append(Data("Content-Type: application/octet-stream\r\n\r\n".utf8))
+            body.append(try Data(contentsOf: file))
+            body.append(Data("\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)--\r\n".utf8))
         urlRequest.httpBody = body
         return try Self.decode(try await perform(urlRequest, watching: SendProgress(progress)))
     }

@@ -1,10 +1,14 @@
-/* TV Time zips are read entry by entry: no symlinks, no traversal, no bombs, only the CSVs we need. */
+/* Import zips are read entry by entry: no symlinks, no traversal, no bombs, only the files we read. */
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { readImportZip, NEEDED_FILES } = require('../lib/safeZip');
+const safeZip = require('../lib/safeZip');
+const { isWanted } = require('../services/importers');
+
+const readImportZip = (zip, out, options) => safeZip.readImportZip(zip, out, isWanted, options);
+const NEEDED_FILES = ['tracking-prod-records-v2.csv', 'tracking-prod-records.csv', 'user_tv_show_data.csv', 'lists-prod-lists.csv'];
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'safezip-'));
 const zip = (name, cwd, args) => {
@@ -23,8 +27,9 @@ const dir = (name) => { const d = path.join(tmp, name); fs.mkdirSync(d, { recurs
   execFileSync('zip', ['-q', '-r', okZip, 'gdpr-data'], { cwd: path.join(tmp, 'ok') });
   const outDir = dir('out-ok');
   const written = await readImportZip(okZip, outDir);
-  assert.deepStrictEqual(written.sort(), [...NEEDED_FILES].sort());
-  assert.deepStrictEqual(fs.readdirSync(outDir).sort(), [...NEEDED_FILES].sort(), 'only the CSVs we need');
+  assert.deepStrictEqual(written.map((w) => w.name).sort(), NEEDED_FILES.map((f) => `gdpr-data/${f}`).sort());
+  assert.deepStrictEqual(fs.readdirSync(outDir).sort(), ['0', '1', '2', '3'], 'only the files we read, under our own names');
+  assert.ok(written.every((w) => fs.readFileSync(w.file, 'utf8') === 'id,name\n1,x\n'));
 
   // A symlink entry named like a CSV is refused (it could point anywhere on the server).
   const sl = dir('sl');
@@ -52,7 +57,7 @@ const dir = (name) => { const d = path.join(tmp, name); fs.mkdirSync(d, { recurs
   const twoOut = dir('out-two');
   await assert.rejects(readImportZip(twoZip, twoOut, { maxEntryBytes: 1024 * 1024, maxTotalBytes: 1000000 }), /too large/i);
   await new Promise((r) => setTimeout(r, 50));
-  assert.ok(!fs.existsSync(path.join(twoOut, 'tracking-prod-records.csv')), 'the partial file is removed');
+  assert.ok(!fs.existsSync(path.join(twoOut, '1')), 'the partial file is removed');
 
   // Too many entries.
   const manyZip = path.join(tmp, 'many.zip');

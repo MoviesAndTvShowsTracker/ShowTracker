@@ -1,40 +1,29 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Your TV Time history arriving. The room is the progress bar.
+/// Your history arriving from another app. The room is the progress bar.
 struct ImportView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var model = ImportModel.shared
+    @State var path: [ImportSource] = []
     @State private var choosing = false
     @State private var canLeave = false
     @State private var showsMissing = false
 
     var body: some View {
-        let colours = RoomColours.of(scheme)
-        VStack(spacing: 0) {
-            Color.clear.overlay(alignment: .bottom) {
-                AuditoriumView(lit: model.lit).padding(.horizontal, -34).frame(maxWidth: 560)
+        ZStack {
+            if kind == .idle {
+                ImportStart(path: $path, choose: { choosing = true }, close: { dismiss() }).transition(.opacity)
+            } else {
+                room.transition(.opacity)
             }
-            .frame(minHeight: 150)
-            VStack(spacing: 10) {
-                // The same height in every state, so the room never jumps.
-                VStack(spacing: 10) { words }.frame(minHeight: 112, alignment: .top)
-                buttons.padding(.top, 14)
-            }
-            .frame(maxWidth: 440)
-            .padding(.horizontal, 24)
-            .padding(.top, 26)
-            .padding(.bottom, 10)
         }
-        .foregroundStyle(colours.ink)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .frame(maxWidth: .infinity)
-        .background(colours.ground.ignoresSafeArea())
+        .background(RoomColours.of(scheme).ground.ignoresSafeArea())
         .animation(reduceMotion ? MarqueeMotion.reduced : MarqueeMotion.settle, value: kind)
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.zip]) { result in
-            if case .success(let file) = result { Task { await model.start(file: file) } }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.zip, .commaSeparatedText, .json], allowsMultipleSelection: true) { result in
+            if case .success(let files) = result, !files.isEmpty { Task { await model.start(files: files) } }
         }
         .task { await model.resume(); await model.join() }
         .task(id: model.isRunning) {
@@ -50,6 +39,27 @@ struct ImportView: View {
             if now == .failed { Haptics.error() }
         }
         .sheet(isPresented: $showsMissing) { MissingTitles(titles: missing) }
+    }
+
+    private var room: some View {
+        VStack(spacing: 0) {
+            Color.clear.overlay(alignment: .bottom) {
+                AuditoriumView(lit: model.lit).padding(.horizontal, -34).frame(maxWidth: 560)
+            }
+            .frame(minHeight: 150)
+            VStack(spacing: 10) {
+                // The same height in every state, so the room never jumps.
+                VStack(spacing: 10) { words }.frame(minHeight: 112, alignment: .top)
+                buttons.padding(.top, 14)
+            }
+            .frame(maxWidth: 440)
+            .padding(.horizontal, 24)
+            .padding(.top, 26)
+            .padding(.bottom, 10)
+        }
+        .foregroundStyle(RoomColours.of(scheme).ink)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .frame(maxWidth: .infinity)
     }
 
     private enum Kind { case idle, running, done, failed }
@@ -71,8 +81,7 @@ struct ImportView: View {
     private var words: some View {
         switch model.state {
         case .idle:
-            title("Bring everyone in")
-            line("Choose the .zip TV Time emailed you. It adds to your diary, on the days you watched, and never takes anything away.")
+            EmptyView()
         case .uploading:
             title("Sending your file")
             line("Keep Marquee open for this part.")
@@ -81,10 +90,14 @@ struct ImportView: View {
                 .monospacedDigit()
                 .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(titles)))
                 .animation(MarqueeMotion.reduced, value: titles)
-            line(canLeave ? "You can leave. We'll keep going." : "A big library takes 5 to 15 minutes.")
+            line(canLeave ? "You can leave. We'll keep going." : "A big library takes a few minutes.")
         case .done(let summary):
             title("Full house")
             facts(summary)
+            if let cut = summary.shortened, cut > 0 {
+                Text(cut == 1 ? "One long review was cut to 500 characters." : "\(cut.formatted()) long reviews were cut to 500 characters.")
+                    .houseText(.caption).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
         case .failed(let problem):
             title("That didn't work")
             line(problem)
@@ -123,7 +136,7 @@ struct ImportView: View {
     private var buttons: some View {
         switch kind {
         case .idle, .failed:
-            Button(kind == .idle ? "Choose the file" : "Choose the file again") { choosing = true }.buttonStyle(HousePillStyle(wide: true))
+            Button("Choose the file again") { choosing = true }.buttonStyle(HousePillStyle(wide: true))
             link("Not now") { model.dismiss(); dismiss() }
         case .running:
             Button("Go to Home", action: goHome).buttonStyle(HousePillStyle(wide: true)).opacity(canLeave ? 1 : 0).disabled(!canLeave)
@@ -150,7 +163,7 @@ struct ImportView: View {
     }
 }
 
-/// Titles TV Time knew that we couldn't place. Listed, never hidden.
+/// Titles in the file that we couldn't place. Listed, never hidden.
 private struct MissingTitles: View {
     @Environment(\.marqueeTheme) private var theme
     @Environment(\.dismiss) private var dismiss

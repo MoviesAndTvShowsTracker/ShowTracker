@@ -34,7 +34,7 @@ Most trackers are a checklist. Marquee is a **diary**. Every watch gets a date, 
 - ⭐️ **Half-star ratings and notes.** Rate films, whole shows, or single episodes, and keep a searchable journal of everything you wrote.
 - 📊 **Stats you'll actually read.** Screen time, streaks, weekly and monthly totals, your best episodes, and a "you watch like…" persona.
 - 📺 **Up next, always.** Home shows the next episode of every show you're watching. Mark it watched with one tap.
-- 🧳 **Bring your history.** Import from TV Time, and export your whole diary whenever you want.
+- 🧳 **Bring your history.** Import from Letterboxd, Trakt, Simkl, IMDb or TV Time, and export your whole diary whenever you want.
 
 ## A closer look
 
@@ -75,7 +75,7 @@ Most trackers are a checklist. Marquee is a **diary**. Every watch gets a date, 
 | **Stats** | Screen time split between TV and films, week, month and year views, streaks based on your time zone, and a viewing persona. |
 | **Discover** | Trending and top 10 this week, trailers, cast and crew pages, and search across films, shows and people. Filter by your streaming services. |
 | **Widgets** | *Up next* opens the episode you're on. *This week* shows what's on in the next seven days, or how much you've watched. *Streak* counts days in a row. |
-| **Your data** | Sign in with Apple, Google or email. Import from TV Time, export your full diary, and delete your account from the app. |
+| **Your data** | Sign in with Apple, Google or email. Import from Letterboxd, Trakt, Simkl, IMDb or TV Time, export your full diary, and delete your account from the app. |
 
 ## Design
 
@@ -128,7 +128,7 @@ A few things that took more than a CRUD route:
 - **TMDB goes through the server only.** Clients call `/api/tmdb/*`, an allow-listed proxy. Behind it, `lib/tmdb.js` rate-limits requests, caches them in memory and in MongoDB (`MediaMetaCache`), and uses `singleFlight` so concurrent requests for the same title make one upstream call.
 - **Cheap refreshes.** Diary endpoints send weak ETags, and a client that already has the data gets an empty `304`.
 - **Hardening.** Per-route rate limits, a middleware that rejects any `$`-prefixed key to block NoSQL operator injection, security headers, and JWTs that are revoked when you change your password. Apple and Google sign-in tokens are verified on the server.
-- **Safe imports.** The TV Time importer unzips a GDPR export but writes only the four CSVs it needs (`lib/safeZip.js`), then replays them into the same diary models.
+- **Safe imports.** An import reads only the files it needs from a zip (`lib/safeZip.js`), works out which app they came from, and only ever adds to a diary: running it twice changes nothing.
 - **Native iOS.** SwiftUI with `@Observable` and async/await, a Keychain-stored session, posters loaded through a downsampled image cache, and WidgetKit widgets that read shared data through an App Group. The Xcode project is generated from `project.yml` with XcodeGen, so there's no hand-edited `.pbxproj`.
 - **Tests without a database.** Backend logic tests (stats calendar, rewatches, film plays, stats ranges and more) are plain Node `assert` scripts in `backend-server/scripts/test-*.js`.
 

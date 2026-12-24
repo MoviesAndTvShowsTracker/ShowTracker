@@ -13,7 +13,8 @@ const path = require('path');
 const mongoose = require('mongoose');
 const keys = require('../config/keys');
 const User = require('../models/user');
-const { runTvTimeImport } = require('../services/tvtimeImport');
+const { runDiaryImport } = require('../services/diaryImport');
+const { readHaul } = require('../services/importers');
 
 function parseArgs(argv) {
   const opts = {
@@ -64,55 +65,35 @@ async function run() {
     process.exit(1);
   }
 
-  const cachePath = path.join(__dirname, '.tvtime-import-cache.json');
+  const files = fs.readdirSync(opts.dataDir).filter((name) => name.endsWith('.csv')).map((name) => ({ name, file: path.join(opts.dataDir, name) }));
+  const haul = readHaul(files, { timeZone: 'UTC' });
 
-  if (opts.dryRun) {
-    console.log(`Loading GDPR data from ${opts.dataDir}...`);
-    const report = await runTvTimeImport({
-      userId: 'dry-run',
-      dataDir: opts.dataDir,
-      apiKey,
-      cachePath,
-      replace: opts.replace,
-      dryRun: true,
-      onProgress: (phase, d) => console.log(' ', phase, d || ''),
-    });
-    fs.writeFileSync(opts.report, JSON.stringify(report, null, 2));
-    console.log('\n--- Dry run summary ---');
-    console.log(`TV episodes ready: ${report.tv.episodesImported}`);
-    console.log(`TV rewatch rows: ${report.tv.rewatchPlays}`);
-    console.log(`TV rewatch sessions: ${report.tv.rewatchSessions}`);
-    console.log(`TV shows mapped: ${report.tv.mapped}`);
-    console.log(`Movies watched: ${report.movies.watchedMapped}`);
-    console.log(`Report: ${opts.report}`);
-    return;
+  let userId = 'dry-run';
+  if (!opts.dryRun) {
+    await mongoose.connect(keys.mongoURL);
+    userId = (await User.findOne({ username: opts.user }))?._id;
+    if (!userId) {
+      console.error(`User not found: ${opts.user}`);
+      process.exit(1);
+    }
   }
 
-  await mongoose.connect(keys.mongoURL);
-  const user = await User.findOne({ username: opts.user });
-  if (!user) {
-    console.error(`User not found: ${opts.user}`);
-    process.exit(1);
-  }
-
-  console.log(`Importing for ${opts.user}...`);
-  const report = await runTvTimeImport({
-    userId: user._id,
-    dataDir: opts.dataDir,
+  console.log(`${opts.dryRun ? 'Checking' : 'Importing'} for ${opts.user}...`);
+  const report = await runDiaryImport({
+    userId,
+    haul,
     apiKey,
-    cachePath,
     replace: opts.replace,
-    dryRun: false,
+    dryRun: opts.dryRun,
     onProgress: (phase, d) => console.log(' ', phase, d || ''),
   });
 
   fs.writeFileSync(opts.report, JSON.stringify(report, null, 2));
-  console.log('\n--- Import complete ---');
-  console.log(`TV episodes: ${report.tv.episodesImported}`);
-  console.log(`TV rewatch sessions: ${report.tv.rewatchSessions}`);
-  console.log(`TV rewatch episode marks: ${report.tv.rewatchEpisodesImported}`);
-  console.log(`TV shows: ${report.tv.shows}`);
-  console.log(`Movies watched: ${report.movies.watchedMapped}`);
+  console.log(opts.dryRun ? '\n--- Dry run ---' : '\n--- Import complete ---');
+  console.log(`In the file: ${haul.episodes.length} episodes, ${haul.films.size} films`);
+  console.log(`Titles found: ${report.summary.titles}`);
+  console.log(`Not matched: ${report.summary.unmatched.length}`);
+  if (!opts.dryRun) console.log(`Saved: ${report.episodes} episodes, ${report.rewatches} rewatches, ${report.filmPlays} film plays`);
   console.log(`Report: ${opts.report}`);
 
   await mongoose.disconnect();

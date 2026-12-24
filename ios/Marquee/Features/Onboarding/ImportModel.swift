@@ -2,15 +2,15 @@ import Foundation
 
 struct ImportServer: Sendable {
     var status: @Sendable () async -> ImportJob?
-    var send: @Sendable (URL, @escaping @Sendable (Double) -> Void) async throws -> ImportJob?
+    var send: @Sendable ([URL], @escaping @Sendable (Double) -> Void) async throws -> ImportJob?
 
     static let live = ImportServer(
         status: { try? await DiaryService.importStatus().job },
-        send: { file, progress in try await DiaryService.uploadTVTime(fileURL: file, progress: progress).job }
+        send: { files, progress in try await DiaryService.sendHistory(files, progress: progress).job }
     )
 }
 
-/// A TV Time import. The server does the work, so this only sends the file and watches.
+/// Your history from another app, coming in. The server does the work, so this only sends the files and watches.
 @MainActor
 @Observable
 final class ImportModel {
@@ -18,16 +18,20 @@ final class ImportModel {
         case idle, uploading(Double), working(done: Int, total: Int, titles: Int), done(ImportJob.Summary), failed(String)
     }
 
-    static let wrongFile = "That isn't a TV Time export. Look for the .zip they emailed you."
+    static let wrongFile = "We couldn't read that file. Choose the one you got from Letterboxd, Trakt, Simkl, IMDb or TV Time, just as it came."
+    static let tooLarge = "That file is over 50 MB, which is more than we can take."
     static let stopped = "It stopped part way. Choose the file again and it carries on from there."
     static let shared = ImportModel()
     private static let key = "import.following"
     /// The server saves progress every second or so. This long without any means it restarted.
     private static let quiet: TimeInterval = 10 * 60
+    private static let mostBytes = 50 * 1024 * 1024
 
     private(set) var state = State.idle
     /// The share of the room that's lit. The upload is the first twentieth. Only ever goes up.
     private(set) var lit = 0.0
+    /// Where it's coming from, once the server has looked inside.
+    private(set) var source: ImportSource?
 
     @ObservationIgnored private let server: ImportServer
     @ObservationIgnored private let pause: Duration
@@ -53,17 +57,19 @@ final class ImportModel {
         set { newValue ? ResponseCache.store(true, key: Self.key) : ResponseCache.clear(Self.key) }
     }
 
-    func start(file: URL) async {
+    func start(files: [URL]) async {
         guard !isRunning else { return }
         run += 1
         let mine = run
         lit = 0
-        let scoped = file.startAccessingSecurityScopedResource()
-        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-        guard Self.isZip(file) else { state = .failed(Self.wrongFile); return }
+        source = nil
+        let scoped = files.filter { $0.startAccessingSecurityScopedResource() }
+        defer { for file in scoped { file.stopAccessingSecurityScopedResource() } }
+        guard !files.isEmpty, files.allSatisfy(Self.isReadable) else { state = .failed(Self.wrongFile); return }
+        guard Self.size(of: files) <= Self.mostBytes else { state = .failed(Self.tooLarge); return }
         state = .uploading(0)
         do {
-            let job = try await server.send(file) { share in Task { @MainActor in self.sent(share, mine) } }
+            let job = try await server.send(files) { share in Task { @MainActor in self.sent(share, mine) } }
             guard mine == run else { return }
             following = true
             state = .working(done: 0, total: 0, titles: 0)
@@ -114,6 +120,7 @@ final class ImportModel {
         guard !isRunning else { return }
         following = false
         state = .idle
+        source = nil
         lit = 0
     }
 
@@ -121,6 +128,7 @@ final class ImportModel {
     func reset() {
         run += 1
         state = .idle
+        source = nil
         lit = 0
     }
 
@@ -132,6 +140,7 @@ final class ImportModel {
 
     private func take(_ job: ImportJob?) {
         guard let job else { return }
+        source = job.source.flatMap(ImportSource.init) ?? source
         switch job.status {
         case "completed":
             let summary = job.summary ?? ImportJob.Summary(titles: 0, minutes: 0, earliestYear: nil, unmatched: nil)
@@ -140,7 +149,7 @@ final class ImportModel {
             lit = 1
             state = .done(summary)
         case "failed":
-            state = .failed(Self.stopped)
+            state = .failed(job.errorMessage ?? Self.stopped)
         default:
             if Self.isQuiet(job) { state = .failed(Self.stopped); return }
             var (done, total, titles) = (job.progress?.done ?? 0, job.progress?.total ?? 0, job.progress?.titles ?? 0)
@@ -154,15 +163,18 @@ final class ImportModel {
         job.updatedAt.flatMap(ISODate.parse).map { Date.now.timeIntervalSince($0) > quiet } ?? false
     }
 
-    private static func isZip(_ file: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
-        defer { try? handle.close() }
-        return (try? handle.read(upToCount: 2)) == Data([0x50, 0x4B])
+    /// The server looks inside. This only saves sending a photo.
+    private static func isReadable(_ file: URL) -> Bool {
+        ["zip", "csv", "json"].contains(file.pathExtension.lowercased())
+    }
+
+    private static func size(of files: [URL]) -> Int {
+        files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
     private static func words(for error: Error) -> String {
         switch error as? APIError {
-        case .server(let message, 400): message.contains("too large") ? "That file is over 50 MB, which is more than we can take." : wrongFile
+        case .server(let message, 400): message
         case .transport: "Couldn't send the file. Check your connection and try again."
         default: "Something went wrong on our side. Try again in a minute."
         }

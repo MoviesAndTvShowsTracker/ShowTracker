@@ -9,7 +9,7 @@ final class AccessibilityTests: XCTestCase {
         ("you", ["-startTab=you"]), ("stats", ["-startTab=stats"]), ("badges", ["-startTab=badges"]),
         ("show", ["-previewTVDetail=1396"]), ("film", ["-previewMovieDetail=27205"]), ("person", ["-previewPerson=525"]),
         ("logfilm", ["-previewLogSheet=film"]), ("logepisode", ["-previewLogSheet=episode"]),
-        ("welcome", ["-startTab=welcome"]), ("starter", ["-startTab=starter"]), ("import", ["-startTab=import"]), ("empty", ["-startTab=home", "-emptyDiary"]),
+        ("welcome", ["-startTab=welcome"]), ("starter", ["-startTab=starter"]), ("import", ["-startTab=import"]), ("bring", ["-startTab=bring"]), ("steps", ["-startTab=bring", "-importFrom=imdb"]), ("empty", ["-startTab=home", "-emptyDiary"]),
     ]
 
     func testEveryScreen() throws {

@@ -45,7 +45,7 @@ final class ImportModelTests: XCTestCase {
         server.send = .success(job("queued"))
         server.answers = [job("processing", done: 40, titles: 12), job("processing", done: 30, titles: 10), job("completed", summary: summary)]
         let model = model()
-        await model.start(file: try zip())
+        await model.start(files: [try zip()])
         await model.ask()
         XCTAssertEqual(model.state, .working(done: 40, total: 100, titles: 12))
         let lit = model.lit
@@ -60,7 +60,7 @@ final class ImportModelTests: XCTestCase {
 
     func testReopeningTheAppPicksUpTheServersJob() async throws {
         server.send = .success(job("queued"))
-        await model().start(file: try zip())
+        await model().start(files: [try zip()])
         server.answers = [job("processing", done: 50, titles: 30)]
         let later = model()
         await later.resume()
@@ -70,7 +70,7 @@ final class ImportModelTests: XCTestCase {
 
     func testFinishedWhileYouWereAwayIsShownOnce() async throws {
         server.send = .success(job("queued"))
-        await model().start(file: try zip())
+        await model().start(files: [try zip()])
         server.answers = [job("completed", summary: summary)]
         let later = model()
         await later.resume()
@@ -86,30 +86,39 @@ final class ImportModelTests: XCTestCase {
         server.send = .failure(APIError.server(message: "An import is already running. Check back here for progress.", status: 409))
         server.answers = [job("processing", done: 20, titles: 9)]
         let model = model()
-        await model.start(file: try zip())
+        await model.start(files: [try zip()])
         XCTAssertEqual(model.state, .working(done: 20, total: 100, titles: 9))
     }
 
     func testTheWrongFileIsSaidPlainly() async throws {
-        let text = URL.temporaryDirectory.appending(path: "notes.zip")
-        try Data("hello".utf8).write(to: text)
         let model = model()
-        await model.start(file: text)
+        await model.start(files: [URL.temporaryDirectory.appending(path: "cat.png")])
         XCTAssertEqual(model.state, .failed(ImportModel.wrongFile))
-        XCTAssertEqual(ImportModel.wrongFile, "That isn't a TV Time export. Look for the .zip they emailed you.")
-        server.send = .failure(APIError.server(message: "Could not find TV Time CSV files in that zip.", status: 400))
-        await model.start(file: try zip())
-        XCTAssertEqual(model.state, .failed(ImportModel.wrongFile))
-        server.send = .failure(APIError.server(message: "Zip file is too large (max 50 MB).", status: 400))
-        await model.start(file: try zip())
-        XCTAssertEqual(model.state, .failed("That file is over 50 MB, which is more than we can take."))
+        server.send = .failure(APIError.server(message: "The server's own words.", status: 400))
+        await model.start(files: [try zip()])
+        XCTAssertEqual(model.state, .failed("The server's own words."))
+        let huge = URL.temporaryDirectory.appending(path: "huge-\(UUID()).csv")
+        FileManager.default.createFile(atPath: huge.path, contents: nil)
+        try FileHandle(forWritingTo: huge).truncate(atOffset: 51 * 1024 * 1024)
+        defer { try? FileManager.default.removeItem(at: huge) }
+        await model.start(files: [huge])
+        XCTAssertEqual(model.state, .failed(ImportModel.tooLarge))
+    }
+
+    func testItKnowsWhereItIsComingFrom() async throws {
+        let answer = #"{"success":true,"job":{"_id":"j","status":"processing","source":"letterboxd","updatedAt":null}}"#
+        server.send = .success(try JSONDecoder().decode(ImportStatusResponse.self, from: Data(answer.utf8)).job)
+        let model = model()
+        await model.start(files: [try zip(), try zip()])
+        XCTAssertEqual(model.source, .letterboxd)
+        for source in ImportSource.allCases { XCTAssertEqual(source.page == nil, source == .tvtime) }
     }
 
     func testAnImportThatWentQuietCanBeTriedAgain() async throws {
         server.send = .success(job("queued"))
         server.answers = [job("processing", done: 20, updatedAt: "2026-01-01T10:00:00.000Z")]
         let model = model()
-        await model.start(file: try zip())
+        await model.start(files: [try zip()])
         await model.ask()
         XCTAssertEqual(model.state, .failed(ImportModel.stopped))
     }
@@ -118,7 +127,7 @@ final class ImportModelTests: XCTestCase {
         server.send = .success(job("queued"))
         server.answers = [job("processing", done: 20, titles: 5), nil]
         let model = model()
-        await model.start(file: try zip())
+        await model.start(files: [try zip()])
         await model.ask()
         await model.ask()
         XCTAssertEqual(model.state, .working(done: 20, total: 100, titles: 5))

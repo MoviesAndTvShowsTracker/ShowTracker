@@ -1,5 +1,5 @@
 /**
- * Episodes watched before Marquee have no date: they count, but never on a day. No DB.
+ * Films and episodes watched before Marquee have no date: they count, but never on a day. No DB.
  * Run: node backend-server/scripts/test-undated-episodes.js
  */
 const assert = require('assert');
@@ -24,7 +24,7 @@ const rows = (all) => (q = {}) => {
   const chain = { select: () => chain, sort: () => chain, limit: () => chain, lean: async () => found, then: (ok) => Promise.resolve([...found]).then(ok) };
   return chain;
 };
-Watch.find = rows([]);
+Watch.find = rows([{ _id: 'f', movieId: '9', movieTitle: 'Heat', watchedAt: null, createdAt, updatedAt: createdAt }]);
 TvEpisodeWatch.find = rows([undated, dated]);
 TvRewatchEpisode.find = rows([]);
 TvShowTracking.find = rows([{ tvId: '1', tvTitle: 'Silo' }]);

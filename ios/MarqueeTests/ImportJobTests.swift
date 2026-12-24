@@ -18,7 +18,7 @@ final class ImportJobTests: XCTestCase {
     }
 
     func testJobFromAnOlderServerDecodes() throws {
-        let json = #"{"job":{"status":"processing","phase":"mapping_tv (20/300)"}}"#
+        let json = #"{"job":{"status":"processing","phase":"mapping_tv (20/300)","source":"an app from the future"}}"#
         let job = try JSONDecoder().decode(ImportStatusResponse.self, from: Data(json.utf8)).job
         XCTAssertEqual(job?.status, "processing")
         XCTAssertNil(job?.progress)

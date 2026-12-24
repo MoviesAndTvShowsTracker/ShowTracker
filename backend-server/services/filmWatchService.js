@@ -1,15 +1,8 @@
 const Watch = require('../models/watch');
-const { dedupeFilms } = require('./filmDedupe');
+const { dedupeFilms, newestFirst } = require('./filmDedupe');
 
 /** Newest play first. */
-function sortPlaysNewestFirst(plays) {
-  return [...plays].sort((a, b) => {
-    const aAt = new Date(a.watchedAt || a.updatedAt || a.createdAt || 0).getTime();
-    const bAt = new Date(b.watchedAt || b.updatedAt || b.createdAt || 0).getTime();
-    if (bAt !== aAt) return bAt - aAt;
-    return String(b._id).localeCompare(String(a._id));
-  });
-}
+const sortPlaysNewestFirst = (plays) => [...plays].sort(newestFirst);
 
 /** First watch = the earliest date, whatever order the plays were logged in. */
 function rewatchFlags(plays) {

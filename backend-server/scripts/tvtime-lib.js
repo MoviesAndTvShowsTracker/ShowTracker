@@ -1,13 +1,3 @@
-const fs = require('fs');
-const path = require('path');
-
-const TMDB_BASE = 'https://api.themoviedb.org/3/';
-const REQUEST_DELAY_MS = 260;
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function parseCsv(content) {
   const rows = [];
   let row = [];
@@ -63,19 +53,13 @@ function parseCsv(content) {
   });
 }
 
-function readCsv(filePath) {
-  const content = fs.readFileSync(filePath, 'utf8');
-  return parseCsv(content);
+/** TV Time writes "2019-10-04 03:43:42" and means UTC, wherever this runs. */
+function utcDate(text) {
+  return new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(text) ? `${text.replace(' ', 'T')}Z` : text);
 }
 
-function normalizeTitle(title) {
-  return (title || '')
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/[^\w\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+/** A known day beats no day. */
+const earlier = (a, b) => Boolean(a) && (!b || a < b);
 
 function yearFromDate(dateStr) {
   if (!dateStr || dateStr.startsWith('0001')) return null;
@@ -92,10 +76,8 @@ function episodeKey(season, episode) {
  * Array order matches TV Time's ranked list order.
  * Series entries use TVDB id:; movie entries use uuid:.
  */
-function parseListEntries(dataDir, listKey) {
-  const filePath = path.join(dataDir, 'lists-prod-lists.csv');
-  if (!fs.existsSync(filePath)) return [];
-  const row = readCsv(filePath).find((r) => r.s_key === listKey);
+function parseListEntries(read, listKey) {
+  const row = read('lists-prod-lists.csv').find((r) => r.s_key === listKey);
   if (!row?.objects) return [];
 
   const entries = [];
@@ -117,8 +99,8 @@ function parseListEntries(dataDir, listKey) {
   return entries;
 }
 
-function parseListUuids(dataDir, listKey) {
-  return parseListEntries(dataDir, listKey)
+function parseListUuids(read, listKey) {
+  return parseListEntries(read, listKey)
     .map((e) => e.uuid)
     .filter(Boolean);
 }
@@ -128,10 +110,11 @@ function rankFavoritedAt(index) {
   return new Date(Date.now() - index * 1000);
 }
 
-function loadGdprData(dataDir) {
-  const trackingV2 = readCsv(path.join(dataDir, 'tracking-prod-records-v2.csv'));
-  const trackingV1 = readCsv(path.join(dataDir, 'tracking-prod-records.csv'));
-  const userTvShow = readCsv(path.join(dataDir, 'user_tv_show_data.csv'));
+/** `read(name)` gives the rows of one file of the export, or none when it isn't there. */
+function loadGdprData(read) {
+  const trackingV2 = read('tracking-prod-records-v2.csv');
+  const trackingV1 = read('tracking-prod-records.csv');
+  const userTvShow = read('user_tv_show_data.csv');
 
   const seriesUuidToTvdb = new Map();
   for (const row of trackingV1) {
@@ -146,7 +129,7 @@ function loadGdprData(dataDir) {
   const movieFollowDates = new Map();
   for (const row of trackingV1) {
     if (row.entity_type === 'movie' && row.uuid && row.type === 'follow' && row.created_at) {
-      movieFollowDates.set(row.uuid, new Date(row.created_at));
+      movieFollowDates.set(row.uuid, utcDate(row.created_at));
     }
   }
 
@@ -164,7 +147,7 @@ function loadGdprData(dataDir) {
     if (!row.series_name || !Number.isFinite(season) || !Number.isFinite(episode)) continue;
     if (season <= 0) continue;
 
-    const watchedAt = row.created_at ? new Date(row.created_at) : new Date();
+    const watchedAt = row.created_at ? utcDate(row.created_at) : null;
     const play = {
       seriesName: row.series_name,
       tvdbId: String(row.s_id || '').trim(),
@@ -182,7 +165,7 @@ function loadGdprData(dataDir) {
 
     const key = `${row.series_name}\0${season}\0${episode}`;
     const existing = tvEpisodes.get(key);
-    if (!existing || watchedAt < existing.watchedAt) {
+    if (!existing || earlier(watchedAt, existing.watchedAt)) {
       tvEpisodes.set(key, play);
     }
   }
@@ -208,9 +191,9 @@ function loadGdprData(dataDir) {
     if (!meta.name && row.type !== 'watch') continue;
 
     if (row.type === 'watch') {
-      const watchedAt = row.created_at ? new Date(row.created_at) : new Date();
+      const watchedAt = row.created_at ? utcDate(row.created_at) : null;
       const existing = moviesWatched.get(row.uuid);
-      if (!existing || watchedAt < existing.watchedAt) {
+      if (!existing || earlier(watchedAt, existing.watchedAt)) {
         moviesWatched.set(row.uuid, { uuid: row.uuid, ...meta, watchedAt });
       }
     } else if (row.type === 'towatch') {
@@ -274,7 +257,7 @@ function loadGdprData(dataDir) {
   }
 
   // Source of truth: ranked Favorite Shows list (TVDB ids). is_favorited is a divergent flag.
-  const favoriteSeriesList = parseListEntries(dataDir, 'favorite-series').filter(
+  const favoriteSeriesList = parseListEntries(read, 'favorite-series').filter(
     (e) => e.type === 'series' || e.tvdbId || e.uuid
   );
 
@@ -294,7 +277,7 @@ function loadGdprData(dataDir) {
     }
   }
 
-  const movieFavoriteUuids = parseListUuids(dataDir, 'favorite-movies');
+  const movieFavoriteUuids = parseListUuids(read, 'favorite-movies');
   const movieFavorites = movieFavoriteUuids
     .map((uuid) => {
       const meta = movieMetaByUuid.get(uuid);
@@ -461,225 +444,6 @@ function buildRewatchEpisodeDocs(userId, tmdbId, sessionId, episodeIndex, sessio
   });
 }
 
-class TmdbMapper {
-  constructor(apiKey, cachePath) {
-    this.apiKey = apiKey;
-    this.cachePath = cachePath;
-    this.cache = { tvdb: {}, movieUuid: {}, movieTitle: {}, episodeIndex: {} };
-    this.lastRequestAt = 0;
-    if (cachePath && fs.existsSync(cachePath)) {
-      try {
-        this.cache = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-      } catch {
-        /* fresh cache */
-      }
-    }
-  }
-
-  saveCache() {
-    if (!this.cachePath) return;
-    fs.writeFileSync(this.cachePath, JSON.stringify(this.cache, null, 2));
-  }
-
-  async fetch(endpoint, params = {}) {
-    const gap = Date.now() - this.lastRequestAt;
-    if (gap < REQUEST_DELAY_MS) await sleep(REQUEST_DELAY_MS - gap);
-
-    const url = new URL(endpoint.startsWith('http') ? endpoint : `${TMDB_BASE}${endpoint.replace(/^\//, '')}`);
-    url.searchParams.set('api_key', this.apiKey);
-    Object.entries(params).forEach(([k, v]) => {
-      if (v != null && v !== '') url.searchParams.set(k, v);
-    });
-
-    this.lastRequestAt = Date.now();
-    const res = await fetch(url);
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(`TMDB ${res.status} ${endpoint}: ${text.slice(0, 120)}`);
-    }
-    return res.json();
-  }
-
-  async mapTvdbToTmdb(tvdbId, fallbackName) {
-    if (this.cache.tvdb[tvdbId]) return this.cache.tvdb[tvdbId];
-
-    let result = null;
-    try {
-      const byId = await this.fetch('/find/' + tvdbId, {
-        external_source: 'tvdb_id',
-      });
-      const show = byId.tv_results?.[0];
-      if (show) {
-        result = {
-          tmdbId: String(show.id),
-          name: show.name || show.original_name,
-          poster_path: show.poster_path || '',
-          backdrop_path: show.backdrop_path || '',
-          source: 'tvdb_id',
-        };
-      }
-    } catch {
-      /* fall through to search */
-    }
-
-    if (!result && fallbackName) {
-      try {
-        const search = await this.fetch('/search/tv', { query: fallbackName });
-        const hit = search.results?.[0];
-        if (hit) {
-          result = {
-            tmdbId: String(hit.id),
-            name: hit.name || hit.original_name,
-            poster_path: hit.poster_path || '',
-            backdrop_path: hit.backdrop_path || '',
-            source: 'search',
-          };
-        }
-      } catch {
-        /* unmatched */
-      }
-    }
-
-    if (result) this.cache.tvdb[tvdbId] = result;
-    return result;
-  }
-
-  async mapMovie(uuid, name, year) {
-    if (this.cache.movieUuid[uuid]) return this.cache.movieUuid[uuid];
-    const titleKey = `${normalizeTitle(name)}|${year || ''}`;
-    if (this.cache.movieTitle[titleKey]) {
-      this.cache.movieUuid[uuid] = this.cache.movieTitle[titleKey];
-      return this.cache.movieUuid[uuid];
-    }
-
-    let result = null;
-    try {
-      const search = await this.fetch('/search/movie', { query: name, year: year || undefined });
-      let hit = search.results?.[0];
-      if (year && search.results?.length > 1) {
-        const exact = search.results.find((m) => (m.release_date || '').startsWith(String(year)));
-        if (exact) hit = exact;
-      }
-      if (hit) {
-        result = {
-          tmdbId: String(hit.id),
-          title: hit.title || hit.original_title,
-          poster_path: hit.poster_path || '',
-          backdrop_path: hit.backdrop_path || '',
-          runtime: hit.runtime || null,
-          source: 'search',
-        };
-      }
-    } catch {
-      /* unmatched */
-    }
-
-    if (result) {
-      this.cache.movieUuid[uuid] = result;
-      this.cache.movieTitle[titleKey] = result;
-    }
-    return result;
-  }
-
-  async getShowMeta(tmdbId) {
-    if (!this.cache.showMeta) this.cache.showMeta = {};
-    if (this.cache.showMeta[tmdbId]) return this.cache.showMeta[tmdbId];
-
-    const show = await this.fetch(`/tv/${tmdbId}`);
-    const meta = {
-      id: show.id,
-      name: show.name,
-      poster_path: show.poster_path,
-      backdrop_path: show.backdrop_path,
-      number_of_episodes: show.number_of_episodes,
-      seasons: (show.seasons || []).filter((s) => s.season_number > 0),
-    };
-    this.cache.showMeta[tmdbId] = meta;
-    return meta;
-  }
-
-  async getSeasonEpisodes(tmdbId, seasonNumber) {
-    const cacheKey = `${tmdbId}:s${seasonNumber}`;
-    if (!this.cache.seasonEpisodes) this.cache.seasonEpisodes = {};
-    if (this.cache.seasonEpisodes[cacheKey]) return this.cache.seasonEpisodes[cacheKey];
-
-    let detail = { episodes: [] };
-    try {
-      detail = await this.fetch(`/tv/${tmdbId}/season/${seasonNumber}`);
-    } catch {
-      /* skip */
-    }
-
-    const episodes = (detail.episodes || []).map((ep) => ({
-      seasonNumber,
-      episodeNumber: ep.episode_number,
-      tmdbEpisodeId: String(ep.id),
-      episodeName: ep.name,
-      runtimeMinutes: ep.runtime || 0,
-    }));
-
-    this.cache.seasonEpisodes[cacheKey] = episodes;
-    return episodes;
-  }
-
-  async resolveShowProgress(tmdbId, watchedEps) {
-    const show = await this.getShowMeta(tmdbId);
-    const watchedKeys = new Set(
-      watchedEps.map((w) => episodeKey(w.seasonNumber, w.episodeNumber))
-    );
-
-    const episodeIndex = [];
-    const watchedSeasons = [...new Set(watchedEps.map((w) => w.seasonNumber))].sort((a, b) => a - b);
-    for (const seasonNumber of watchedSeasons) {
-      episodeIndex.push(...(await this.getSeasonEpisodes(tmdbId, seasonNumber)));
-    }
-
-    let next = null;
-    const orderedSeasons = [...show.seasons].sort((a, b) => a.season_number - b.season_number);
-    for (const season of orderedSeasons) {
-      const seasonEps = await this.getSeasonEpisodes(tmdbId, season.season_number);
-      const unwatched = seasonEps.find(
-        (ep) => !watchedKeys.has(episodeKey(ep.seasonNumber, ep.episodeNumber))
-      );
-      if (unwatched) {
-        next = unwatched;
-        break;
-      }
-    }
-
-    return {
-      show,
-      episodes: episodeIndex,
-      totalEpisodes: show.number_of_episodes || episodeIndex.length,
-      next,
-    };
-  }
-
-  async getEpisodeIndex(tmdbId) {
-    if (this.cache.episodeIndex[tmdbId]?.episodes?.length) return this.cache.episodeIndex[tmdbId];
-
-    const show = await this.getShowMeta(tmdbId);
-    const episodes = [];
-    for (const season of show.seasons) {
-      episodes.push(...(await this.getSeasonEpisodes(tmdbId, season.season_number)));
-    }
-
-    const payload = {
-      show: {
-        id: show.id,
-        name: show.name,
-        poster_path: show.poster_path,
-        backdrop_path: show.backdrop_path,
-        number_of_episodes: show.number_of_episodes,
-      },
-      episodes,
-      totalEpisodes: show.number_of_episodes || episodes.length,
-    };
-    this.cache.episodeIndex[tmdbId] = payload;
-    return payload;
-  }
-}
-
 function buildEpisodeDocs(userId, tmdbId, showMeta, episodeIndex, watchedForShow) {
   const indexByKey = new Map(
     episodeIndex.map((ep) => [episodeKey(ep.seasonNumber, ep.episodeNumber), ep])
@@ -739,7 +503,7 @@ function buildTrackingDoc(userId, tmdbId, showMeta, episodeIndex, watchedForShow
 
 module.exports = {
   loadGdprData,
-  TmdbMapper,
+  parseCsv,
   buildEpisodeDocs,
   buildTrackingDoc,
   clusterRewatchSessions,
@@ -747,6 +511,4 @@ module.exports = {
   expandAnthologySplits,
   ANTHOLOGY_SPLITS,
   episodeKey,
-  normalizeTitle,
-  readCsv,
 };

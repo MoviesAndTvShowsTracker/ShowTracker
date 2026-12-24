@@ -63,7 +63,7 @@ export default function You() {
         {cards.length >= 3 ? <Hand key={known ? 'sorted' : 'waiting'} cards={cards} start={Math.max(0, cards.findIndex((c) => c.key === itemKey(chosen[0])))} /> : (
           <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap', padding: '30px 20px 64px' }}>
             <To to="/search" className="pill">Find something to watch</To>
-            {empty && <To to="/import" className="pill soft">Have your TV Time file?</To>}
+            {empty && <To to="/import" className="pill soft">Coming from another app?</To>}
             {!empty && library && <p className="m c" style={{ width: '100%', textAlign: 'center' }}>Press the heart on three things and they fan out here.</p>}
           </div>
         )}

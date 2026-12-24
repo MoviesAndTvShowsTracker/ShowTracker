@@ -485,6 +485,17 @@ button.svc[aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--seat); }
 .few.six { grid-template-columns: repeat(6, 1fr); }
 .notice { position: absolute; left: 50%; bottom: 9vh; translate: -50% 0; width: min(520px, 100% - 40px); text-align: center; background: var(--ground); border-radius: 34px; padding: 34px 30px 28px; }
 .hero .notice h1 { padding: 0; margin: 0 auto; }
+/* Bringing a history in: the list can be taller than the window, so this room grows with it. */
+.bring { display: grid; align-items: end; height: auto; min-height: max(100svh, 720px); max-height: none; padding: 96px 0 9vh; }
+.bring .notice { position: relative; left: auto; bottom: auto; translate: none; margin: 0 auto; }
+.bring[data-over=true] .notice { box-shadow: 0 0 0 3px var(--seat); }
+.bring .line { text-align: left; border-color: color-mix(in srgb, var(--ink) 14%, transparent); }
+button.line:has(+ .stack) { border: 0; }
+.bring .line .m, .bring .line > svg { color: inherit; }
+@media (hover: none) { .dropping { display: none; } }
+.bring ol { display: grid; gap: 16px; margin: 20px 0; padding: 0; list-style: none; counter-reset: step; text-align: left; }
+.bring ol li { display: grid; grid-template-columns: 26px 1fr; align-items: baseline; counter-increment: step; }
+.bring ol li::before { content: counter(step); font-size: 23px; font-weight: 700; }
 @media (max-width: 760px) {
   .statstop { padding-top: 88px; }
   .statstop .between .round { position: absolute; top: 20px; right: 20px; }
@@ -492,6 +503,8 @@ button.svc[aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--seat); }
   .stories { grid-template-columns: minmax(0, 1fr); gap: 52px; padding-block: 52px 130px; }
   .few.six { grid-template-columns: repeat(3, 1fr); }
   .notice { bottom: 120px; }
+  .bring { padding-bottom: 120px; }
+  .bring .notice { padding: 28px 20px 22px; }
 }
 .centred { justify-items: center; align-content: start; text-align: center; padding-top: 130px; }
 @media (max-width: 760px) { .centred { padding-top: 60px; } }

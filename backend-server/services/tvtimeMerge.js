@@ -1,5 +1,5 @@
 /**
- * Rules for adding a TV Time export to a diary that may already have things in it.
+ * Rules for adding another app's history to a diary that may already have things in it.
  * What the user logged in Marquee always wins; the import only fills in what is missing.
  */
 const { dateKeyInZone } = require('./statsCalendar');
@@ -23,12 +23,52 @@ function datesToFill(existing, imported) {
     .map((e) => ({ _id: e._id, watchedAt: known.get(episodeKey(e)) }));
 }
 
+/** Imported episode ratings for episodes the diary has without one. */
+function ratingsToFill(existing, imported) {
+  const known = new Map(imported.filter((e) => e.rating).map((e) => [episodeKey(e), e.rating]));
+  return existing
+    .filter((e) => !e.rating && known.has(episodeKey(e)))
+    .map((e) => ({ _id: e._id, rating: known.get(episodeKey(e)) }));
+}
+
+/**
+ * What a film's imported plays change. A play the diary has that day only gains a missing rating or
+ * note, one with no day gains the day, and one with no day is only added to a film never logged.
+ */
+function filmChanges(existing, imported, timeZone) {
+  const plays = existing.map((p) => ({ ...p }));
+  const fills = new Map();
+  const create = [];
+  const fill = (play, fields) => {
+    const missing = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v && !play[k]));
+    if (!Object.keys(missing).length) return;
+    Object.assign(play, missing);
+    if (play._id) fills.set(String(play._id), { ...fills.get(String(play._id)), ...missing });
+  };
+  const dated = imported.filter((p) => p.watchedAt).sort((a, b) => a.watchedAt - b.watchedAt);
+  for (const { watchedAt, rating, note } of dated) {
+    const play = plays.find((p) => hasPlayThatDay([p], watchedAt, timeZone)) || plays.find((p) => !p.watchedAt);
+    if (play) fill(play, { watchedAt, rating, note });
+    else plays.push(create[create.push({ watchedAt, rating, note }) - 1]);
+  }
+  for (const { rating, note, addedAt } of imported.filter((p) => !p.watchedAt)) {
+    if (!plays.length) plays.push(create[create.push({ watchedAt: null, rating, note, addedAt }) - 1]);
+    else {
+      const latest = plays.reduce((a, b) => (time(b.watchedAt) > time(a.watchedAt) ? b : a));
+      if (!plays.some((p) => p.rating)) fill(latest, { rating });
+      if (!plays.some((p) => p.note)) fill(latest, { note });
+    }
+  }
+  return { create, fills: [...fills].map(([_id, set]) => ({ _id, set })) };
+}
+
 /**
  * Whether an import should count as activity on this show. Measured from the last day the export
  * covers, because every date in it is old by now. What you picked in Marquee yourself counts too.
  */
 function stillWatching({ existing, imported, exportEnd, now = Date.now() }) {
   if (existing) return existing.status === 'watching' && !isStale(existing, now);
+  if (!imported.lastWatchedAt) return false;
   return time(imported.lastWatchedAt) >= Math.min(exportEnd, now) - STALE_MS;
 }
 
@@ -92,4 +132,4 @@ function trackingToSave({ existing, imported, episodes, truth }) {
   return patch;
 }
 
-module.exports = { episodesToAdd, datesToFill, stillWatching, hasPlayThatDay, sameSession, lastInOrder, trackingToSave };
+module.exports = { episodesToAdd, datesToFill, ratingsToFill, filmChanges, stillWatching, sameSession, lastInOrder, trackingToSave };

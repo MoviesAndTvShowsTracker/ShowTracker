@@ -8,65 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const models = {
-  Watch: require('../models/watch'),
-  Favorite: require('../models/favorite'),
-  Watchlist: require('../models/moviewatchlist'),
-  FavoriteTv: require('../models/favoritefortv'),
-  TvWatchlist: require('../models/tvwatchlist'),
-  TvWatch: require('../models/tvwatch'),
-  Episode: require('../models/tvEpisodeWatch'),
-  Track: require('../models/tvShowTracking'),
-  Session: require('../models/tvRewatchSession'),
-  RewatchEpisode: require('../models/tvRewatchEpisode'),
-};
-const UNIQUE = {
-  Episode: ['userFrom', 'tvId', 'seasonNumber', 'episodeNumber'],
-  Track: ['userFrom', 'tvId'],
-  Session: ['userFrom', 'tvId', 'sessionNumber'],
-  RewatchEpisode: ['userFrom', 'sessionId', 'seasonNumber', 'episodeNumber'],
-};
-
-let ids = 0;
-let writesLeft = Infinity;
-const db = {};
-
-function spend() {
-  if (writesLeft <= 0) throw new Error('server stopped');
-  writesLeft -= 1;
-}
-
-for (const [name, model] of Object.entries(models)) {
-  db[name] = [];
-  const match = (q) => db[name].filter((r) => Object.entries(q).every(([k, v]) => String(r[k]) === String(v)));
-  const query = (result) => ({ select: () => query(result), sort: () => query(result), lean: () => query(result), then: (ok, no) => Promise.resolve(result).then(ok, no) });
-  const insert = (doc) => {
-    const key = UNIQUE[name];
-    if (key && match(Object.fromEntries(key.map((k) => [k, doc[k]]))).length) {
-      throw Object.assign(new Error(`duplicate ${name}`), { code: 11000 });
-    }
-    const row = { _id: `${name}${(ids += 1)}`, ...doc };
-    db[name].push(row);
-    return row;
-  };
-  // The daily tidy-up asks for stale shows with $or and saves each one; it checks the dates itself.
-  model.find = (q) => query(q.$or
-    ? match({ userFrom: q.userFrom, status: q.status }).map((r) => ({ ...r, async save() { Object.assign(r, { status: this.status }); } }))
-    : match(q).map((r) => ({ ...r })));
-  model.findOne = (q) => query(match(q).map((r) => ({ ...r }))[0] || null);
-  model.create = async (doc) => { spend(); return insert(doc); };
-  model.insertMany = async (docs) => { spend(); return docs.map(insert); };
-  model.deleteMany = async (q) => { db[name] = db[name].filter((r) => !match(q).includes(r)); return {}; };
-  model.updateOne = async (q, update, options = {}) => {
-    spend();
-    const [row] = match(q);
-    if (row) Object.assign(row, update.$set);
-    else if (options.upsert) insert({ ...q, ...update.$set, ...update.$setOnInsert });
-  };
-  model.bulkWrite = async (ops) => {
-    for (const { updateOne } of ops) await model.updateOne(updateOne.filter, updateOne.update);
-  };
-}
+const { db, limit, reset, counts } = require('./fake-diary');
 
 // Silo: two seasons of three, all aired. Severance: on the watchlist only.
 const SHOWS = {
@@ -74,25 +16,25 @@ const SHOWS = {
   2: { id: 2, name: 'Severance', number_of_episodes: 9, seasons: [{ season_number: 1, episode_count: 9 }] },
 };
 const seasonOf = (n) => ({ episodes: [1, 2, 3].map((e) => ({ id: n * 100 + e, episode_number: e, name: `S${n}E${e}`, runtime: 50 })) });
-require('../models/userStatsCache').updateOne = async () => {};
 const tmdb = require('../lib/tmdb');
 tmdb.getTvShow = async (id) => SHOWS[id];
 tmdb.getTvSeason = async (id, n) => seasonOf(n);
-const { TmdbMapper } = require('./tvtime-lib');
-TmdbMapper.prototype.fetch = async (endpoint, params = {}) => {
+const { TitleFinder } = require('../services/importers/finder');
+TitleFinder.prototype.fetch = async (endpoint, params = {}) => {
   if (endpoint === '/find/901') return { tv_results: [SHOWS[1]] };
   if (endpoint === '/find/902') return { tv_results: [SHOWS[2]] };
   if (endpoint.startsWith('/find/')) return { tv_results: [] };
   if (endpoint === '/search/tv') return { results: [] };
   if (endpoint === '/search/movie') {
-    const film = { Heat: 11, Arrival: 12, Mirror: 13 }[params.query];
-    return { results: film ? [{ id: film, title: params.query, release_date: '1995-01-01' }] : [] };
+    const [id, year] = { Heat: [11, 1995], Arrival: [12, 2016], Mirror: [13, 1975] }[params.query] || [];
+    return { results: id ? [{ id, title: params.query, release_date: `${year}-01-01` }] : [] };
   }
   const season = endpoint.match(/season\/(\d+)$/);
   return season ? seasonOf(Number(season[1])) : SHOWS[endpoint.split('/').pop()];
 };
 
-const { runTvTimeImport, progressSaver } = require('../services/tvtimeImport');
+const { runDiaryImport, progressSaver } = require('../services/diaryImport');
+const { readHaul } = require('../services/importers');
 
 const EXPORT = {
   'tracking-prod-records-v2.csv': `key,series_name,s_id,season_number,episode_number,created_at
@@ -118,10 +60,11 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvtime-merge-'));
 for (const [name, text] of Object.entries(EXPORT)) fs.writeFileSync(path.join(dataDir, name), text);
 process.on('exit', () => fs.rmSync(dataDir, { recursive: true, force: true }));
 
-const run = (more = {}) => runTvTimeImport({ userId: 'me', dataDir, apiKey: 'x', replace: false, timeZone: 'UTC', ...more });
-const reset = () => { for (const name of Object.keys(db)) db[name] = []; writesLeft = Infinity; };
+const run = (more = {}) => {
+  const haul = readHaul(Object.keys(EXPORT).map((name) => ({ name, file: path.join(dataDir, name) })), { timeZone: 'UTC' });
+  return runDiaryImport({ userId: 'me', haul, apiKey: 'x', timeZone: 'UTC', ...more });
+};
 const content = () => JSON.stringify(db);
-const counts = () => Object.fromEntries(Object.entries(db).map(([k, v]) => [k, v.length]));
 const FULL = { Watch: 2, Favorite: 0, Watchlist: 1, FavoriteTv: 1, TvWatchlist: 1, TvWatch: 0, Episode: 3, Track: 1, Session: 1, RewatchEpisode: 2 };
 
 async function test(name, fn) {
@@ -145,7 +88,7 @@ async function test(name, fn) {
       ['watching', 3, 2, 1, 50]
     );
     assert.deepStrictEqual(report.summary, {
-      titles: 5, minutes: 5 * 50 + 170 + 116, earliestYear: 2021, unmatched: ['Gone Show'],
+      titles: 5, minutes: 5 * 50 + 170 + 116, earliestYear: 2021, unmatched: ['Gone Show'], shortened: 0,
     });
   });
 
@@ -190,7 +133,7 @@ async function test(name, fn) {
     fs.writeFileSync(file, `${before}watch-episode-9,Severance,902,1,1,2026-07-01T20:00:00Z\n`);
     try {
       await run();
-      assert.deepStrictEqual(db.Track.map((t) => [t.tvId, t.status]), [['1', 'paused'], ['2', 'watching']]);
+      assert.deepStrictEqual(db.Track.map((t) => [t.tvId, t.status]).sort(), [['1', 'paused'], ['2', 'watching']]);
       reset();
       db.Track.push({ _id: 't', userFrom: 'me', tvId: '1', status: 'watching', watchedEpisodeCount: 0, lastWatchedAt: null });
       await run();
@@ -254,9 +197,9 @@ async function test(name, fn) {
     for (let stopAfter = 0; stopAfter < 10; stopAfter += 1) {
       reset();
       db.Watch.push({ _id: 'old', userFrom: 'me', movieId: '500', watchedAt: new Date('2020-01-01') });
-      writesLeft = stopAfter;
+      limit.writesLeft = stopAfter;
       await run().catch((err) => assert.strictEqual(err.message, 'server stopped'));
-      writesLeft = Infinity;
+      limit.writesLeft = Infinity;
       await run();
       assert.deepStrictEqual(counts(), { ...FULL, Watch: 3 }, `stopped after ${stopAfter} writes`);
       assert.strictEqual(db.Track[0].watchedEpisodeCount, 3);

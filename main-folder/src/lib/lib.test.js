@@ -13,6 +13,7 @@ import { haveTime, length, ratingWord, spell, time } from './words';
 import { airsOn } from './dates';
 import { providersIn, takeTurns } from './discover';
 import { works, worksLine } from './people';
+import { problemWith, result, SOURCES, usable } from './sources';
 
 const NOW = new Date(2026, 11, 23, 20);
 const tv = (id, minutes, more = {}, air = '2026-12-01') => ({ nextAirDate: air, nextRuntime: minutes, track: { tvId: id, tvTitle: id, nextSeason: 1, nextEpisode: 2, watchedEpisodeCount: 1, airedEpisodeCount: 10, ...more } });
@@ -169,4 +170,19 @@ test('what goes on a shared picture', () => {
   expect(seasonPicture({ ...season, watched: ['1-1', '1-2', '1-3'], theirs: ['1-1', '1-2', '1-3'] })).toMatchObject({ line: 'Season 1, all 3 episodes', pairLine: 'Season 1 with Sam', together: true });
   expect(seasonPicture({ ...season, watched: ['1-1', '1-2'], theirs: ['1-1'] })).toMatchObject({ line: 'Season 1, 2 of 3 episodes', together: false });
   [1, 5, 10, 24, 120].forEach((n) => { const seats = shareSeats(n); expect(seats).toHaveLength(n); seats.forEach((s) => { expect(s.x - s.w / 2).toBeGreaterThan(15); expect(s.y + s.h / 2).toBeLessThan(487); }); });
+});
+
+test('files from another app', () => {
+  const file = (name, size = 10) => ({ name, size });
+  expect(problemWith([file('a.zip')])).toBe('');
+  expect(problemWith([file('ratings.csv'), file('watchlist.CSV'), file('x.json')])).toBe('');
+  expect(problemWith([])).toMatch(/couldn't read/);
+  expect(problemWith([file('cat.png')])).toMatch(/couldn't read/);
+  expect(problemWith([file('a.csv', 30e6), file('b.csv', 30e6)])).toMatch(/50 MB/);
+  // A folder Safari unzipped: what they deleted over there stays deleted.
+  expect(['lb/diary.csv', 'lb/likes/films.csv', 'lb/deleted/diary.csv', 'lb/orphaned/diary.csv', '__MACOSX/lb/._diary.csv', 'lb/readme.txt'].filter(usable)).toEqual(['lb/diary.csv', 'lb/likes/films.csv']);
+  expect(result({ titles: 1248, minutes: 253140, earliestYear: 2017 })).toBe('1,248 titles and 4,219 hours are in your diary, going back to 2017.');
+  expect(result({ titles: 1, minutes: 90, earliestYear: null, shortened: 1 })).toBe('1 title and 1 hour are in your diary. One long review was cut to 500 characters.');
+  expect(result({ titles: 3, minutes: 0, earliestYear: null })).toBe('3 titles are in your diary.');
+  expect(SOURCES.map((s) => s.id)).toEqual(['letterboxd', 'trakt', 'simkl', 'imdb', 'tvtime']);
 });

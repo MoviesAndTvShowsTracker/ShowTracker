@@ -121,12 +121,18 @@ enum UITestingFixtures {
     @MainActor static let importModel: ImportModel = {
         let step = intArgument(prefix: "-importStep=") ?? 100
         ResponseCache.store(true, key: "import.following")
-        let done = ImportJob.Summary(titles: 1248, minutes: 253_140, earliestYear: 2017, unmatched: ["Gone Show", "The Lost Pilot"])
+        let done = ImportJob.Summary(titles: 1248, minutes: 253_140, earliestYear: 2017, unmatched: ["Gone Show", "The Lost Pilot"], shortened: 3)
         return ImportModel(server: ImportServer(
-            status: { ImportJob(status: step >= 100 ? "completed" : "processing", errorMessage: nil, progress: .init(phase: nil, done: step, total: 100, titles: step * 12), summary: done) },
+            status: { ImportJob(status: step >= 100 ? "completed" : "processing", errorMessage: nil, progress: .init(phase: nil, done: step, total: 100, titles: step * 12), summary: done, source: "letterboxd") },
             send: { _, _ in nil }
         ), onDone: {})
     }()
+
+    /// Before a file is chosen. `-importFrom=trakt` opens that app's steps.
+    @MainActor static let importStart = ImportModel(server: ImportServer(status: { nil }, send: { _, _ in nil }), onDone: {})
+    static var importFrom: ImportSource? {
+        ProcessInfo.processInfo.arguments.first { $0.hasPrefix("-importFrom=") }.flatMap { ImportSource(rawValue: String($0.dropFirst(12))) }
+    }
 
     static var starterShows: [MediaItem] {
         continueItems.compactMap { track in

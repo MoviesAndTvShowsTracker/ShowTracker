@@ -46,7 +46,8 @@ Port 5001 is used because macOS reserves 5000 for AirPlay Receiver. Env template
 
 **API (`backend-server/`)**
 - `app.js` mounts every router under `/api/...`, with auth under `/users`. Protected routes use `authenticate.verifyUser` (passport-jwt reading a Bearer token). Responses are shaped as `{ success, ... }`.
-- `routes/` holds thin HTTP handlers. Domain logic lives in `services/`, for example film watch plays/dedupe, TV tracking, TV rewatch sessions, the TV Time import, and the stats dashboard and calendar.
+- `routes/` holds thin HTTP handlers. Domain logic lives in `services/`, for example film watch plays/dedupe, TV tracking, TV rewatch sessions, imports, and the stats dashboard and calendar.
+- Imports: `services/importers/` has one reader per app (Letterboxd, Trakt, Simkl, IMDb, TV Time), each returning the shape in `importers/haul.js`. `services/diaryImport.js` writes it and only ever adds. A film or episode with no known day has `watchedAt: null`: never fall back to `updatedAt`.
 - Movies and TV have parallel model/route sets: `watch`/`tvwatch`, `favorite`/`favoritefortv`, `moviewatchlist`/`tvwatchlist`. TV progress is spread across `tvShowTracking`, `tvEpisodeWatch`, and the rewatch models (`tvRewatchSession`, `tvRewatchEpisode`). Rewatches are recorded separately so the original watch history stays intact.
 - All TMDB access goes through the server: `lib/tmdb.js` is rate-limited and caches in memory and in the `MediaMetaCache` collection, and `routes/tmdb.js` proxies `/api/tmdb/...` for clients. Clients must never embed TMDB keys.
 - Stats are cached per user in `UserStatsCache` (`services/statsCache.js`). Any route that changes watch data must call `invalidateUserStats(userId)`. The watch, tvtracking, tvepisodes, tvrewatch, and import routes already do.

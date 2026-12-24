@@ -32,7 +32,7 @@ struct ImportCard: View {
         switch model.state {
         case .done: "Full house"
         case .failed: "Your import stopped"
-        default: "Bringing in TV Time"
+        default: model.source.map { "Bringing in \($0.name)" } ?? "Bringing in your history"
         }
     }
 
