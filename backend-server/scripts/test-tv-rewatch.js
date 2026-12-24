@@ -96,7 +96,7 @@ test('tvRewatchService exports play-count helpers', () => {
   const svc = require('../services/tvRewatchService');
   assert.equal(typeof svc.getEpisodePlayCounts, 'function');
   assert.equal(typeof svc.logEpisodeRewatches, 'function');
-  assert.equal(typeof svc.undoEpisodePlay, 'function');
+  assert.equal(typeof svc.undoEpisodePlays, 'function');
   assert.equal(typeof svc.computeTimesCompleted, 'function');
   assert.equal(typeof svc.repairTimesCompletedForUser, 'function');
 });

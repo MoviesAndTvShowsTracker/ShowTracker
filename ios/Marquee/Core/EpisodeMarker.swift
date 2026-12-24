@@ -64,9 +64,11 @@ enum EpisodeMarker {
     // MARK: Season cache
 
     private actor SeasonStore {
-        private var episodes: [String: [TVEpisode]] = [:]
-        func get(_ key: String) -> [TVEpisode]? { episodes[key] }
-        func set(_ key: String, _ value: [TVEpisode]) { episodes[key] = value }
+        private var episodes: [String: (list: [TVEpisode], at: Date)] = [:]
+        func get(_ key: String) -> [TVEpisode]? { episodes[key]?.list }
+        /// iOS can keep the app alive for days, and new episodes get their names and dates in that time.
+        func today(_ key: String) -> [TVEpisode]? { episodes[key].flatMap { $0.at.timeIntervalSinceNow > -60 * 60 * 24 ? $0.list : nil } }
+        func set(_ key: String, _ value: [TVEpisode]) { episodes[key] = (value, .now) }
     }
 
     private static let store = SeasonStore()
@@ -81,7 +83,7 @@ enum EpisodeMarker {
 
     /// That season's episodes, from memory when we've already fetched them. Nil if TMDB has no such season.
     static func seasonEpisodes(tvId: Int, season: Int) async -> [TVEpisode]? {
-        if let hit = await store.get(key(tvId, season)) { return hit }
+        if let hit = await store.today(key(tvId, season)) { return hit }
         let file = "season.\(key(tvId, season))"
         if let today = ResponseCache.load([TVEpisode].self, key: file, maxAge: 60 * 60 * 24) {
             await store.set(key(tvId, season), today)

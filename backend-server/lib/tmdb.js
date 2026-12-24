@@ -42,12 +42,12 @@ function libCacheKey(endpoint, ttlSeconds) {
 }
 
 /** TMDB JSON through the shared client (cache, coalescing, timeout, concurrency cap); null on failure. */
-async function fetchTmdb(endpoint, ttlSeconds = DAY_SECONDS) {
+async function fetchTmdb(endpoint, ttlSeconds = DAY_SECONDS, slim) {
   const key = apiKey();
   if (!key) return null;
   const path = endpoint.replace(/^\//, '');
   const url = `${TMDB_BASE}${path}?api_key=${key}&language=en-US`;
-  return tmdbClient().getJson(url, { cacheKey: libCacheKey(path, ttlSeconds), ttlSeconds });
+  return tmdbClient().getJson(url, { cacheKey: libCacheKey(path, ttlSeconds), ttlSeconds, slim });
 }
 
 function normalizeMovieMeta(data) {
@@ -101,7 +101,7 @@ async function saveCachedMeta(mediaType, tmdbId, meta) {
       releaseYear: meta.releaseYear ?? null,
       voteAverage: meta.voteAverage ?? null,
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 
@@ -133,66 +133,48 @@ async function getTvMeta(tvId) {
   return fetchAndCacheTv(id);
 }
 
-/**
- * Load metadata for many IDs: one DB query, then capped TMDB fetches for cache misses.
- */
-async function getMovieMetaBatch(movieIds, { maxFetches = DEFAULT_MAX_FETCHES, priorityIds = [] } = {}) {
-  const unique = [...new Set(movieIds.map(String))];
-  const map = await loadCachedMetaBatch('movie', unique);
+/** Load metadata for many IDs: one DB query, then capped TMDB fetches for cache misses, side by side (the client caps how many). */
+async function getMetaBatch(mediaType, fetchOne, ids, { maxFetches = DEFAULT_MAX_FETCHES, priorityIds = [] } = {}) {
+  const unique = [...new Set(ids.map(String))];
+  const map = await loadCachedMetaBatch(mediaType, unique);
 
-  const priority = [...new Set(priorityIds.map(String))];
-  const uncached = [
-    ...priority.filter((id) => unique.includes(id) && !map.has(id)),
-    ...unique.filter((id) => !map.has(id) && !priority.includes(id)),
-  ];
-
-  let fetches = 0;
-  for (const id of uncached) {
-    if (fetches >= maxFetches) break;
-    const meta = await fetchAndCacheMovie(id);
+  const first = new Set(priorityIds.map(String));
+  const uncached = unique.filter((id) => !map.has(id)).sort((a, b) => first.has(b) - first.has(a));
+  const asked = uncached.slice(0, maxFetches);
+  await Promise.all(asked.map(async (id) => {
+    const meta = await fetchOne(id);
     if (meta) map.set(id, meta);
-    fetches += 1;
-  }
+  }));
 
-  return { map, fetchesRemaining: Math.max(0, uncached.length - fetches) };
+  return { map, fetchesRemaining: uncached.length - asked.length };
 }
 
-async function getTvMetaBatch(tvIds, { maxFetches = DEFAULT_MAX_FETCHES, priorityIds = [] } = {}) {
-  const unique = [...new Set(tvIds.map(String))];
-  const map = await loadCachedMetaBatch('tv', unique);
+const getMovieMetaBatch = (ids, options) => getMetaBatch('movie', fetchAndCacheMovie, ids, options);
+const getTvMetaBatch = (ids, options) => getMetaBatch('tv', fetchAndCacheTv, ids, options);
 
-  const priority = [...new Set(priorityIds.map(String))];
-  const uncached = [
-    ...priority.filter((id) => unique.includes(id) && !map.has(id)),
-    ...unique.filter((id) => !map.has(id) && !priority.includes(id)),
-  ];
-
-  let fetches = 0;
-  for (const id of uncached) {
-    if (fetches >= maxFetches) break;
-    const meta = await fetchAndCacheTv(id);
-    if (meta) map.set(id, meta);
-    fetches += 1;
-  }
-
-  return { map, fetchesRemaining: Math.max(0, uncached.length - fetches) };
-}
-
-async function getExpiring(key) {
-  return fetchTmdb(key, SIX_HOURS_SECONDS);
-}
+// TMDB sends every episode's whole crew and guest list: about 38 KB a season, of which we read 1.
+const slimSeason = (d) => ({
+  season_number: d.season_number,
+  episodes: (d.episodes || []).map(({ season_number, episode_number, name, air_date, runtime }) => ({ season_number, episode_number, name, air_date, runtime })),
+});
+const slimShow = (d) => ({
+  seasons: (d.seasons || []).map(({ season_number, episode_count }) => ({ season_number, episode_count })),
+  last_episode_to_air: d.last_episode_to_air && { season_number: d.last_episode_to_air.season_number, episode_number: d.last_episode_to_air.episode_number },
+});
 
 async function getTvSeason(tvId, season) {
-  return getExpiring(`tv/${tvId}/season/${season}`);
+  return fetchTmdb(`tv/${tvId}/season/${season}`, SIX_HOURS_SECONDS, slimSeason);
 }
 
 /** Full show detail (seasons, last aired episode). Expires like seasons, so new seasons appear. */
 async function getTvShow(tvId) {
-  return getExpiring(`tv/${tvId}`);
+  return fetchTmdb(`tv/${tvId}`, SIX_HOURS_SECONDS, slimShow);
 }
 
 module.exports = {
   libCacheKey,
+  slimSeason,
+  slimShow,
   getTvSeason,
   getTvShow,
   getMovieMeta,

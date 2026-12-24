@@ -191,7 +191,7 @@ async function rateLatestPlay(userId, movieId, rating) {
   const updated = await Watch.findOneAndUpdate(
     { _id: latest._id, userFrom: userId },
     { $set: { rating } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   return updated;
 }

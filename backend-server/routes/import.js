@@ -7,6 +7,7 @@ const authenticate = require('../authenticate');
 const ImportJob = require('../models/importJob');
 const { runTvTimeImport, progressSaver } = require('../services/tvtimeImport');
 const { resolveTimeZone } = require('../services/statsCalendar');
+const { invalidateUserStats } = require('../services/statsCache');
 
 const router = express.Router();
 
@@ -83,8 +84,6 @@ async function processImportJob(jobId, userId, dataDir, workDir, { replace, time
       summary: report.summary,
       finishedAt: new Date(),
     });
-    const { invalidateUserStats } = require('../services/statsCache');
-    await invalidateUserStats(userId);
   } catch (err) {
     await ImportJob.findByIdAndUpdate(jobId, {
       status: 'failed',
@@ -94,6 +93,8 @@ async function processImportJob(jobId, userId, dataDir, workDir, { replace, time
     });
   } finally {
     rmDirSafe(workDir);
+    // One that stopped part way still added to the diary.
+    await invalidateUserStats(userId).catch((err) => console.error('[import] stats', err.message));
   }
 }
 

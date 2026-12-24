@@ -9,7 +9,7 @@ import { backToBack, doorTitle, headline, pageFor, theRoom, walkOuts, walkSeats,
 import { badges, nextBadge, takeNew } from './badges';
 import { cleanCode, finding, standing } from './pair';
 import { nextEpisode, progressLine, readLog, showState } from './show';
-import { haveTime, length, ratingWord, time } from './words';
+import { haveTime, length, ratingWord, spell, time } from './words';
 import { airsOn } from './dates';
 import { providersIn, takeTurns } from './discover';
 import { works, worksLine } from './people';
@@ -22,6 +22,7 @@ import { filmPicture, seasonPicture, shareSeats } from './share';
 
 test('words for time', () => {
   expect([haveTime(45), haveTime(60), haveTime(95), haveTime(125), haveTime(180)]).toEqual(['45 minutes', '1 hour', '1 hour 35 min', '2 hours 5 min', 'As long as you like']);
+  expect([spell(50), spell(180), spell(201)]).toEqual(['50 minutes', '3 hours', '3 hours 21 min']);
   expect([time(1), time(59), time(60), time(95), time(5640)]).toEqual(['1 minute', '59 minutes', '1 hour', '1.6 hours', '94 hours']);
   expect([length(60), length(125)]).toEqual(['1 h', '2 h 5 min']);
   expect([ratingWord(0), ratingWord(0.5), ratingWord(5)]).toEqual(['Tap a seat', 'Walked out', 'A favourite']);

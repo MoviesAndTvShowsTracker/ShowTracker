@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { peek, useData } from '../data/cache';
 import { tmdb } from '../data/api';
 import { NO_LIMIT, pick } from '../lib/tonight';
-import { haveTime } from '../lib/words';
+import { haveTime, spell } from '../lib/words';
 import { Dial, SeatPair } from './Seats';
 import { Check, Picture, titleLink, To } from './parts';
 
@@ -64,7 +64,7 @@ export default function Tonight({ all, minutes, onMinutes, onLog, demo, both, th
         </div>
       ) : (
         <p style={{ marginTop: 22 }} className="m">
-          Nothing that short. Your quickest is {quickest.title}, {haveTime(quickest.minutes)}.{' '}
+          Nothing that short. Your quickest is {quickest.title}, {spell(quickest.minutes)}.{' '}
           <button type="button" className="link" onClick={() => onMinutes(Math.min(NO_LIMIT, Math.max(30, Math.ceil(quickest.minutes / 5) * 5)))}>Make room for it</button>
         </p>
       )}

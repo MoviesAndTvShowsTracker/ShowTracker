@@ -1,5 +1,4 @@
 const express = require('express');
-const bodyParser = require('body-parser');
 const authenticate = require('../authenticate');
 const { invalidateUserStats } = require('../services/statsCache');
 const {
@@ -9,12 +8,10 @@ const {
   cancelRewatch,
   getRewatchState,
   logEpisodeRewatches,
-  undoEpisodePlay,
   undoEpisodePlays,
 } = require('../services/tvRewatchService');
 
 const router = express.Router();
-router.use(bodyParser.json());
 
 function handleServiceError(err, res, next) {
   if (err.status) {
@@ -175,7 +172,7 @@ router.post('/log-batch', authenticate.verifyUser, async (req, res, next) => {
 /** Undo latest rewatch play, then canonical first-watch. */
 router.post('/undo-play', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const result = await undoEpisodePlay(
+    const result = await undoEpisodePlays(
       req.user._id,
       req.body.tvId,
       {

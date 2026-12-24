@@ -10,21 +10,19 @@ function filmRuntimeMinutes(film) {
 
 /** Apply runtime from meta map and persist up to maxPerRequest updates. */
 async function applyFilmRuntimeBackfill(films, metaMap, maxPerRequest = MAX_RUNTIME_BACKFILL) {
-  let backfilled = 0;
+  const updates = [];
   const pending = films.filter((f) => !filmRuntimeMinutes(f));
 
   for (const film of pending) {
-    if (backfilled >= maxPerRequest) break;
+    if (updates.length >= maxPerRequest) break;
     const meta = metaMap.get(String(film.movieId));
     if (!meta?.runtime) continue;
     film.movieRuntime = String(meta.runtime);
-    backfilled += 1;
-    if (film._id) {
-      await Watch.updateOne({ _id: film._id }, { $set: { movieRuntime: film.movieRuntime } });
-    }
+    updates.push({ updateOne: { filter: { _id: film._id }, update: { $set: { movieRuntime: film.movieRuntime } } } });
   }
 
-  return backfilled;
+  if (updates.length) await Watch.bulkWrite(updates);
+  return updates.length;
 }
 
 async function ensureMovieRuntime(movieId, providedRuntime) {

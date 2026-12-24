@@ -4,30 +4,28 @@ function normalizeEmail(raw) {
   return String(raw || '').trim().toLowerCase();
 }
 
-function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Matches the `email_any_case` index, so finding an account never reads every account. */
+const ANY_CASE = { locale: 'en', strength: 2 };
+
+/** Every account with this address, ignoring case. The one stored exactly like it comes first. */
+async function accountsWithEmail(rawEmail) {
+  const email = normalizeEmail(rawEmail);
+  if (!email) return [];
+  const found = await User.find({ email }).collation(ANY_CASE);
+  // The database's idea of "same" also skips invisible characters. Ours doesn't.
+  return found.filter((u) => normalizeEmail(u.email) === email).sort((a, b) => (b.email === email) - (a.email === email));
 }
 
-async function findUserByEmail(rawEmail) {
-  const trimmed = String(rawEmail || '').trim();
-  if (!trimmed) return null;
-  return User.findOne({
-    email: { $regex: new RegExp(`^${escapeRegex(trimmed)}$`, 'i') },
-  });
-}
+const findUserByEmail = async (rawEmail) => (await accountsWithEmail(rawEmail))[0] || null;
+
+/** Another account uses this email, ignoring case. */
+const emailTaken = async (rawEmail, userId) => (await accountsWithEmail(rawEmail)).some((u) => String(u._id) !== String(userId));
 
 async function uniqueUsername(base) {
-  const cleaned = String(base || 'user')
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, '')
-    .slice(0, 20);
-  const root = cleaned || 'user';
+  const root = String(base || 'user').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20) || 'user';
+  const taken = new Set(await User.distinct('username', { username: { $regex: `^${root}\\d*$` } }));
   let candidate = root;
-  let n = 0;
-  while (await User.findOne({ username: candidate })) {
-    n += 1;
-    candidate = `${root}${n}`;
-  }
+  for (let n = 1; taken.has(candidate); n += 1) candidate = `${root}${n}`;
   return candidate;
 }
 
@@ -36,12 +34,6 @@ function validEmail(raw) {
   if (typeof raw !== 'string') return false;
   const email = raw.trim();
   return email.length <= 254 && /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(email);
-}
-
-/** Another account using this email, ignoring case. */
-function emailTakenFilter(rawEmail, userId) {
-  const email = normalizeEmail(rawEmail);
-  return { email: { $regex: new RegExp(`^${escapeRegex(email)}$`, 'i') }, _id: { $ne: userId } };
 }
 
 /** Fields to save when a profile edit sets `rawEmail`; a different address is no longer proven. */
@@ -68,7 +60,7 @@ module.exports = {
   uniqueUsername,
   normalizeEmail,
   findUserByEmail,
-  emailTakenFilter,
+  emailTaken,
   profileEmailUpdate,
   canReadProfile,
   publicProfile,

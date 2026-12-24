@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import api from '../api/axios';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
+import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { wrong } from '../data/api';
 import GoogleButton, { googleOn } from '../house/GoogleButton';

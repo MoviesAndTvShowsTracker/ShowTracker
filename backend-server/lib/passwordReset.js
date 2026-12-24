@@ -29,19 +29,9 @@ function buildResetUrl(rawToken) {
   return `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
 }
 
-function setPassword(user, newPassword) {
-  return new Promise((resolve, reject) => {
-    user.setPassword(newPassword, (err, updated) => {
-      if (err) reject(err);
-      else resolve(updated);
-    });
-  });
-}
-
 module.exports = {
   RESET_GENERIC_MESSAGE,
   generateResetToken,
   hashResetToken,
   buildResetUrl,
-  setPassword,
 };

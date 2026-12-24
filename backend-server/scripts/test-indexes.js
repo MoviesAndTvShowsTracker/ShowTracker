@@ -32,4 +32,9 @@ const pair = require('../models/pair').schema.indexes();
 assert.strictEqual(pair.find(([f]) => 'people' in f)[1].unique, true);
 assert.strictEqual(pair.find(([f]) => 'expiresAt' in f)[1].expireAfterSeconds, 0);
 
+// One show's rewatches are read on every show page, and sign-in ignores case.
+const has = (path, fields) => require(path).schema.indexes().find(([f]) => JSON.stringify(f) === JSON.stringify(fields));
+assert.ok(has('../models/tvRewatchEpisode', { userFrom: 1, tvId: 1, seasonNumber: 1, episodeNumber: 1 }));
+assert.strictEqual(require('../models/user').schema.indexes().find(([, o]) => o.name === 'email_any_case')[1].collation.strength, 2);
+
 console.log('indexes: all passed');

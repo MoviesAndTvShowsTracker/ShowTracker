@@ -34,7 +34,11 @@ const url = config.mongoURL;
 mongoose
   .connect(url)
   .then(() => console.log('mongo connection successful'))
-  .catch((err) => console.log('no connection to mongodb', err.message));
+  .catch((err) => {
+    console.error('no connection to mongodb', err.message);
+    // Mongoose doesn't retry the first connection. Stop, so the host starts us again.
+    if (process.env.NODE_ENV === 'production') process.exit(1);
+  });
 
 var app = express();
 // Render terminates TLS in front of us; trust its one hop for req.ip.
@@ -60,11 +64,12 @@ const corsOptions = {
   credentials: true,
   methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With'],
+  // Without this a browser asks permission again before nearly every call. Chrome keeps it 2 hours at most.
+  maxAge: 24 * 60 * 60,
 };
 
 // CORS must run before any routes or body parsers so preflight OPTIONS succeeds
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
 
 const loopMonitor = startLoopMonitor();
 app.use(requestTimer({ slowMs: 500 }));
@@ -73,6 +78,8 @@ app.use(logger(process.env.NODE_ENV === 'production' ? 'tiny' : 'dev'));
 app.use(['/api/tv/episodes', '/api/tv/rewatch'], express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+// Express 5 leaves the body undefined when nothing was sent.
+app.use((req, res, next) => { req.body ??= {}; next(); });
 app.use(rejectOperators);
 
 app.use(passport.initialize());
@@ -87,6 +94,8 @@ app.post('/users/login', createRateLimiter({ name: 'login-account', windowMs: 15
 // At most 3 reset emails an hour per address (no mail-bombing someone's inbox).
 app.post('/users/forgot-password', createRateLimiter({ name: 'reset-account', windowMs: 60 * 60 * 1000, max: 3, keyFn: accountKey('reset') }));
 app.use('/api/tmdb', createRateLimiter({ name: 'tmdb', windowMs: 60 * 1000, max: 300 }));
+// Open to anyone, and each new title spends some of OMDb's daily allowance.
+app.use('/api/ratings', createRateLimiter({ name: 'ratings', windowMs: 60 * 1000, max: 60 }));
 app.use('/api', createRateLimiter({ name: 'api', windowMs: 60 * 1000, max: 600 }));
 
 app.get('/health', (req, res) => {

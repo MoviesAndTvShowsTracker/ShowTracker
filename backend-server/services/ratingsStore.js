@@ -1,17 +1,20 @@
 const { singleFlight } = require('../lib/singleFlight');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long to live with missing scores before asking again. */
+const PARTIAL_MS = 10 * 60 * 1000;
 
 /**
  * Ratings lookups: a bounded in-memory LRU, then a persisted copy (survives deploys, so OMDb's
  * daily quota isn't spent again), then one shared build. A persistence failure never fails ratings.
+ * `build` answers { payload, partial }: partial means a source was down, so it isn't kept for long.
  */
 function createRatingsStore({ build, persist, memoryMax = 2000, ttlMs = DAY_MS, now = Date.now }) {
   const memory = new Map(); // key -> { payload, expires }; insertion order = recency
 
-  function remember(key, payload) {
+  function remember(key, payload, ms = ttlMs) {
     memory.delete(key);
-    memory.set(key, { payload, expires: now() + ttlMs });
+    memory.set(key, { payload, expires: now() + ms });
     while (memory.size > memoryMax) memory.delete(memory.keys().next().value);
   }
 
@@ -30,9 +33,9 @@ function createRatingsStore({ build, persist, memoryMax = 2000, ttlMs = DAY_MS, 
         remember(key, stored);
         return stored;
       }
-      const payload = await build(kind, id);
-      remember(key, payload);
-      await persist.set(key, payload).catch((err) => console.warn('[ratings] persist failed', err.message));
+      const { payload, partial } = await build(kind, id);
+      remember(key, payload, partial ? PARTIAL_MS : ttlMs);
+      if (!partial) await persist.set(key, payload).catch((err) => console.warn('[ratings] persist failed', err.message));
       return payload;
     });
   }

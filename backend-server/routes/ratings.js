@@ -4,9 +4,11 @@ const router = express.Router();
 
 const TMDB_BASE = 'https://api.themoviedb.org/3/';
 const OMDB_BASE = 'https://www.omdbapi.com/';
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// Scores hardly move, and OMDb's free key answers 1,000 times a day for everyone together.
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RatingsCache = require('../models/ratingsCache');
 const { createRatingsStore } = require('../services/ratingsStore');
+const { tmdbClient } = require('../lib/tmdbClient');
 
 function parseOmdbRatings(body) {
   const out = {
@@ -56,9 +58,10 @@ async function fetchTmdbExternal(kind, id, apiKey) {
   url.searchParams.set('api_key', apiKey);
   url.searchParams.set('append_to_response', 'external_ids');
   url.searchParams.set('language', 'en-US');
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`TMDB ${res.status}`);
-  return res.json();
+  const res = await tmdbClient().getText(url.href, { cacheKey: `ratings:${path}` });
+  if (res.status === 404) throw Object.assign(new Error('No such title.'), { status: 404 });
+  if (res.status !== 200) throw new Error(`TMDB ${res.status}`);
+  return JSON.parse(res.body);
 }
 
 function imdbIdFromTmdb(kind, detail) {
@@ -98,6 +101,7 @@ async function buildRatings(kind, id) {
       : null;
 
   let omdb = { imdb: null, rottenTomatoes: null, metacritic: null };
+  let partial = false;
   const imdbId = imdbIdFromTmdb(kind, detail);
   if (omdbKey && imdbId) {
     try {
@@ -109,10 +113,10 @@ async function buildRatings(kind, id) {
         if (!Number.isNaN(value)) omdb.rottenTomatoes = { value, scale: 100 };
       }
     } catch (err) {
+      partial = true;
       console.warn('OMDb fetch failed', err.message);
     }
   }
-
 
   const payload = {
     id: Number(id),
@@ -123,7 +127,7 @@ async function buildRatings(kind, id) {
     rottenTomatoes: omdb.rottenTomatoes,
     metacritic: omdb.metacritic,
   };
-  return payload;
+  return { payload, partial };
 }
 
 // Memory, then MongoDB (24 h TTL, survives deploys), then one shared build per title.
@@ -140,19 +144,9 @@ const ratingsStore = createRatingsStore({
   },
 });
 
-router.get('/movie/:id', async (req, res) => {
+router.get(/^\/(?<kind>movie|tv)\/(?<id>\d{1,9})\/?$/, async (req, res) => {
   try {
-    const payload = await ratingsStore.get('movie', String(req.params.id));
-    res.json(payload);
-  } catch (err) {
-    res.status(err.status || 500).json({ success: false, message: err.message || 'Ratings failed.' });
-  }
-});
-
-router.get('/tv/:id', async (req, res) => {
-  try {
-    const payload = await ratingsStore.get('tv', String(req.params.id));
-    res.json(payload);
+    res.json(await ratingsStore.get(req.params.kind, req.params.id));
   } catch (err) {
     res.status(err.status || 500).json({ success: false, message: err.message || 'Ratings failed.' });
   }

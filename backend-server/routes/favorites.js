@@ -1,30 +1,19 @@
 var express = require('express');
-const bodyParser = require('body-parser');
 var router = express.Router();
 var Favorite = require('../models/favorite');
 var Watch = require('../models/watch');
 const moviewatchlist = require('../models/moviewatchlist');
 var authenticate = require('../authenticate');
 
-router.use(bodyParser.json());
 
 router.get('/', function (req, res) {
   res.send('respond with a resource');
 });
 
-router.post('/favoriteNumber', authenticate.verifyUser, async (req, res, next) => {
-  try {
-    const favorite = await Favorite.find({ movieId: req.body.movieId });
-    res.status(200).json({ success: true, favoriteNumber: favorite.length });
-  } catch (err) {
-    next(err);
-  }
-});
-
 router.post('/favorited', authenticate.verifyUser, async (req, res, next) => {
   try {
-    const favorite = await Favorite.find({ movieId: req.body.movieId, userFrom: req.user._id });
-    res.status(200).json({ success: true, favorited: favorite.length !== 0 });
+    const favorited = Boolean(await Favorite.exists({ movieId: String(req.body.movieId), userFrom: req.user._id }));
+    res.status(200).json({ success: true, favorited });
   } catch (err) {
     next(err);
   }
@@ -33,15 +22,16 @@ router.post('/favorited', authenticate.verifyUser, async (req, res, next) => {
 router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const data = { ...req.body, userFrom: userId };
-
-    await moviewatchlist.deleteMany({ movieId: String(req.body.movieId), userFrom: userId });
+    if (!req.body.movieId) return res.status(400).json({ success: false, message: 'Which film?' });
+    const key = { movieId: String(req.body.movieId), userFrom: userId };
 
     await Favorite.findOneAndUpdate(
-      { movieId: req.body.movieId, userFrom: userId },
-      { ...data, favoritedAt: data.favoritedAt || new Date() },
-      { upsert: true, new: true }
+      key,
+      { ...req.body, ...key, favoritedAt: req.body.favoritedAt || new Date() },
+      { upsert: true, returnDocument: 'after' }
     );
+    // Only once it's saved, or a failure would lose it from both.
+    await moviewatchlist.deleteMany(key);
 
     res.status(200).json({ success: true });
   } catch (err) {
@@ -52,11 +42,9 @@ router.post('/addToFavorite', authenticate.verifyUser, async (req, res, next) =>
 router.post('/removeFromFavorite', authenticate.verifyUser, async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const query = { movieId: req.body.movieId, userFrom: userId };
-
-    const doc = await Favorite.findOneAndDelete(query);
-
-    res.status(200).json({ success: true, doc });
+    // Every copy: two quick taps could save it twice.
+    await Favorite.deleteMany({ movieId: String(req.body.movieId), userFrom: userId });
+    res.status(200).json({ success: true });
   } catch (err) {
     next(err);
   }

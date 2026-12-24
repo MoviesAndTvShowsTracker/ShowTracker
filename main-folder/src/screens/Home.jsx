@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { useHome } from '../data/api';
 import { useLogging } from '../data/useLogging';
 import { isNewDiary, nextOf, progress, rowState, sortUpNext, week } from '../lib/home';

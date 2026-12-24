@@ -74,6 +74,7 @@ const SHOWS = {
   2: { id: 2, name: 'Severance', number_of_episodes: 9, seasons: [{ season_number: 1, episode_count: 9 }] },
 };
 const seasonOf = (n) => ({ episodes: [1, 2, 3].map((e) => ({ id: n * 100 + e, episode_number: e, name: `S${n}E${e}`, runtime: 50 })) });
+require('../models/userStatsCache').updateOne = async () => {};
 const tmdb = require('../lib/tmdb');
 tmdb.getTvShow = async (id) => SHOWS[id];
 tmdb.getTvSeason = async (id, n) => seasonOf(n);

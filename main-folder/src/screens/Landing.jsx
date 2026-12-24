@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { SAMPLE, SAMPLE_SEASONS } from '../data/sample';
 import { ShowModel } from '../data/showModel';

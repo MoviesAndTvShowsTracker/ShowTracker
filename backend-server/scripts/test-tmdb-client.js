@@ -35,13 +35,25 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms));
   // JSON helper parses, and returns null for failures.
   assert.deepStrictEqual(await c1.getJson('u1', { cacheKey: 'k1', ttlSeconds: 60 }), { a: 1 });
 
-  // Errors are not cached.
+  // "No such season" is remembered for six hours at most. A server error isn't.
   let n404 = 0;
-  const c2 = createTmdbClient({ fetchImpl: async () => { n404 += 1; return response(404, '{}'); } });
+  let later = 0;
+  const c2 = createTmdbClient({ now: () => later, fetchImpl: async (url) => { n404 += 1; return response(url === 'oops' ? 500 : 404, '{}'); } });
   assert.strictEqual((await c2.getText('x', { cacheKey: 'x', ttlSeconds: 60 })).status, 404);
   await c2.getText('x', { cacheKey: 'x', ttlSeconds: 60 });
-  assert.strictEqual(n404, 2, 'a 404 is not cached');
+  assert.strictEqual(n404, 1, 'asked once');
+  await c2.getText('y', { cacheKey: 'y', ttlSeconds: 24 * 3600 });
+  later += 7 * 3600 * 1000;
+  await c2.getText('y', { cacheKey: 'y', ttlSeconds: 24 * 3600 });
+  assert.strictEqual(n404, 3, 'a new season can turn up');
+  for (let i = 0; i < 2; i += 1) await c2.getText('oops', { cacheKey: 'oops', ttlSeconds: 60 });
+  assert.strictEqual(n404, 5, 'a 500 is not cached');
   assert.strictEqual(await c2.getJson('x', { cacheKey: 'x', ttlSeconds: 60 }), null);
+
+  // Only the part we read is kept.
+  const big = createTmdbClient({ fetchImpl: async () => response(200, JSON.stringify({ id: 1, crew: 'x'.repeat(5000) })) });
+  assert.deepStrictEqual(await big.getJson('b', { cacheKey: 'b', ttlSeconds: 60, slim: ({ id }) => ({ id }) }), { id: 1 });
+  assert.ok(big.stats().bytes < 20, `kept ${big.stats().bytes} bytes`);
 
   // Byte cap evicts the least recently used entry.
   const body40 = 'x'.repeat(40);

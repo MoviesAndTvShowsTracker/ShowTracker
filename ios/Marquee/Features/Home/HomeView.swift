@@ -7,6 +7,7 @@ struct HomeView: View {
     @State private var feed = HomeFeed.empty
     @State private var loading = true
     @State private var error: String?
+    @State private var asked = 0
     @State private var upNext = UpNextModel.live()
     @AppStorage(TogetherMode.key) private var choosingBoth = false
     @Environment(AppRouter.self) private var router
@@ -145,6 +146,14 @@ struct HomeView: View {
         Task { await EpisodeMarker.prefetch(Array(tracks)) }
     }
 
+    /// Nil when a newer request has overtaken this one: its answer is from before the last change.
+    private func ask() async throws -> HomeFeed? {
+        asked += 1
+        let mine = asked
+        let fresh = try await HomeService.load()
+        return mine == asked ? fresh : nil
+    }
+
     private func load() async {
         error = nil
         if loading, let cached = HomeService.cached() {
@@ -154,7 +163,7 @@ struct HomeView: View {
         do {
             // Day one's picks go in first, or Home would come back without them.
             if let saving = starter.saving { _ = await saving.value }
-            let fresh = try await HomeService.load()
+            guard let fresh = try await ask() else { loading = false; return }
             apply(fresh)
             starter.offer(for: fresh)
             HomeService.store(fresh)
@@ -180,7 +189,7 @@ struct HomeView: View {
             return
         }
         HomeService.clearCache()
-        guard let fresh = try? await HomeService.load() else { return }
+        guard let fresh = try? await ask() else { return }
         apply(fresh)
         HomeService.store(fresh)
         Freshness.shared.markLoaded("home")

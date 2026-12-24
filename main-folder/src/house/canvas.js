@@ -32,11 +32,12 @@ export function useRepaint(ref, fn) {
   const now = useRef(fn);
   now.current = fn;
   useEffect(() => {
-    const again = () => now.current();
+    // The watchers can still fire just after the page has gone.
+    const again = () => { if (ref.current) now.current(); };
     const size = new ResizeObserver(again), look = new MutationObserver(again);
     size.observe(ref.current);
     look.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    document.fonts?.ready.then(() => ref.current && again());
+    document.fonts?.ready.then(again);
     return () => { size.disconnect(); look.disconnect(); };
   }, [ref]);
 }

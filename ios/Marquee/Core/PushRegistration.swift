@@ -4,7 +4,8 @@ import UserNotifications
 
 @MainActor
 enum PushRegistration {
-    private static let tokenKey = "marquee.apns.token"
+    /// What the server was last told, so each launch doesn't tell it again.
+    private static let sentKey = "marquee.apns.sent"
 
     /// Explicit opt-in (e.g. Settings). Avoid calling from Home onAppear.
     /// False when iOS won't allow alerts: that can only be changed in the phone's Settings.
@@ -21,20 +22,14 @@ enum PushRegistration {
                 return
             }
             DispatchQueue.main.async {
+                // iOS answers with the token, and that's what gets sent.
                 UIApplication.shared.registerForRemoteNotifications()
-                syncIfNeeded()
             }
         }
     }
 
     static func didRegister(deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
-        UserDefaults.standard.set(token, forKey: tokenKey)
-        Task { await upload(token: token) }
-    }
-
-    static func syncIfNeeded() {
-        guard let token = UserDefaults.standard.string(forKey: tokenKey), !token.isEmpty else { return }
         Task { await upload(token: token) }
     }
 
@@ -45,9 +40,13 @@ enum PushRegistration {
             let appVersion: String
         }
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        _ = try? await APIClient.shared.post(
+        guard let owner = APIClient.shared.owner else { return }
+        let sent = "\(owner)|\(version)|\(token)", defaults = UserDefaults.standard
+        guard defaults.string(forKey: sentKey) != sent else { return }
+        let answer: SuccessMessage? = try? await APIClient.shared.post(
             "/api/devices/register",
             body: Body(token: token, platform: "ios", appVersion: version)
-        ) as SuccessMessage
+        )
+        if answer != nil { defaults.set(sent, forKey: sentKey) }
     }
 }

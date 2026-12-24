@@ -1,5 +1,5 @@
 var express = require('express');
-const bodyParser = require('body-parser');
+const { AuthenticationError } = require('passport-local-mongoose').errors;
 var router = express.Router();
 var User = require('../models/user');
 var passport = require('passport');
@@ -13,14 +13,13 @@ const {
   uniqueUsername,
   normalizeEmail,
   findUserByEmail,
-  emailTakenFilter,
+  emailTaken,
   canReadProfile,
   validEmail,
   publicProfile,
 } = require('../lib/userHelpers');
-const { hashResetToken, setPassword } = require('../lib/passwordReset');
+const { hashResetToken } = require('../lib/passwordReset');
 
-router.use(bodyParser.json());
 
 function signupErrorMessage(err) {
   if (err?.name === 'UserExistsError') {
@@ -52,33 +51,20 @@ router.post('/signup', async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
     }
     // Registration matches emails exactly; check regardless of case first.
-    if (await User.findOne(emailTakenFilter(normalizedEmail, null))) {
+    if (await emailTaken(normalizedEmail, null)) {
       return res.status(400).json({ success: false, err: 'An account with that email already exists.' });
     }
 
     const username = await uniqueUsername(normalizedEmail.split('@')[0]);
 
-    User.register(
-      new User({
-        email: normalizedEmail,
-        username,
-      }),
-      password,
-      (err, user) => {
-        if (err) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          return res.json({ success: false, err: signupErrorMessage(err) });
-        }
+    try {
+      await User.register(new User({ email: normalizedEmail, username }), password);
+    } catch (err) {
+      return res.status(400).json({ success: false, err: signupErrorMessage(err) });
+    }
 
-        // No server session: the app signs in with /users/login next.
-        return res.status(200).json({
-          status: 200,
-          success: true,
-          message: 'Registration Successful!',
-        });
-      }
-    );
+    // No server session: the app signs in with /users/login next.
+    return res.status(200).json({ status: 200, success: true, message: 'Registration Successful!' });
   } catch (err) {
     next(err);
   }
@@ -211,7 +197,7 @@ router.post('/updateOrAddPhone', authenticate.verifyUser, async (req, res, next)
     const docs = await User.findByIdAndUpdate(
       req.user._id,
       { phonenumber: req.body.inputValue },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!docs) {
       return res.status(404).send();
@@ -223,13 +209,13 @@ router.post('/updateOrAddPhone', authenticate.verifyUser, async (req, res, next)
 });
 
 /** True when `password` is the account's current password. */
-function passwordMatches(userId, password) {
-  return new Promise((resolve) => {
-    User.findById(userId).select('+hash +salt').then((user) => {
-      if (!user || typeof password !== 'string' || !password) return resolve(false);
-      user.authenticate(password, (err, ok) => resolve(Boolean(!err && ok)));
-    }).catch(() => resolve(false));
-  });
+async function passwordMatches(userId, password) {
+  if (typeof password !== 'string' || !password) return false;
+  const account = await User.findById(userId).select('+hash +salt');
+  if (!account) return false;
+  // Answers { user: false } for a wrong password, so the result itself is always truthy.
+  const { user } = await account.authenticate(password);
+  return Boolean(user);
 }
 
 router.post('/updateProfile', authenticate.verifyUser, async (req, res, next) => {
@@ -252,7 +238,7 @@ router.post('/updateProfile', authenticate.verifyUser, async (req, res, next) =>
         });
       }
       // Unique regardless of case, so nobody can hold "Victim@x.com" beside "victim@x.com".
-      if (await User.findOne(emailTakenFilter(email, req.user._id))) {
+      if (await emailTaken(email, req.user._id)) {
         return res.status(400).json({ success: false, message: 'That email is already in use.' });
       }
     }
@@ -273,7 +259,7 @@ router.post('/updateProfile', authenticate.verifyUser, async (req, res, next) =>
     };
     if (change.unset.length) update.$unset = Object.fromEntries(change.unset.map((f) => [f, 1]));
 
-    const updated = await User.findByIdAndUpdate(req.user._id, update, { new: true });
+    const updated = await User.findByIdAndUpdate(req.user._id, update, { returnDocument: 'after' });
     if (!updated) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
@@ -284,10 +270,10 @@ router.post('/updateProfile', authenticate.verifyUser, async (req, res, next) =>
   }
 });
 
-router.post('/changePassword', authenticate.verifyUser, (req, res) => {
+router.post('/changePassword', authenticate.verifyUser, async (req, res, next) => {
   const { currentPassword, newPassword } = req.body;
 
-  if (!currentPassword || !newPassword) {
+  if (!currentPassword || !newPassword || typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
     return res.status(400).json({ success: false, message: 'Current and new password are required.' });
   }
   if (newPassword.length < 6) {
@@ -296,14 +282,15 @@ router.post('/changePassword', authenticate.verifyUser, (req, res) => {
 
   // Saved together with the new password (one save), so old sessions can't outlive the change.
   req.user.passwordChangedAt = new Date();
-  req.user.changePassword(currentPassword, newPassword, (err) => {
-    if (err) {
-      return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
-    }
-    // Sessions on other devices end; this device gets a fresh token.
-    const token = authenticate.getToken({ _id: req.user._id });
-    return res.status(200).json({ success: true, message: 'Password updated.', token });
-  });
+  try {
+    await req.user.changePassword(currentPassword, newPassword);
+  } catch (err) {
+    if (!(err instanceof AuthenticationError)) return next(err);
+    return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
+  }
+  // Sessions on other devices end; this device gets a fresh token.
+  const token = authenticate.getToken({ _id: req.user._id });
+  return res.status(200).json({ success: true, message: 'Password updated.', token });
 });
 
 // Same answer for every address, sent before any lookup, so it never reveals who has an account.
@@ -351,7 +338,7 @@ router.post('/reset-password', async (req, res, next) => {
 
     // The link proves the address only if it's still the one it was sent to.
     const proves = resetProvesEmail(user);
-    await setPassword(user, newPassword);
+    await user.setPassword(newPassword);
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     user.resetPasswordEmail = undefined;

@@ -1,4 +1,4 @@
-import api from '../api/axios';
+import api from '../api/client';
 import { timeZone } from '../lib/dates';
 import { outdate, useData } from './cache';
 

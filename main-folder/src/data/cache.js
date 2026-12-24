@@ -40,6 +40,7 @@ function read(key, keep) {
 }
 
 export const peek = (key) => entries.get(key)?.data;
+export const problem = (key) => entries.get(key)?.error;
 
 export function setData(key, next, { keep } = {}) {
   const data = typeof next === 'function' ? next(peek(key)) : next;

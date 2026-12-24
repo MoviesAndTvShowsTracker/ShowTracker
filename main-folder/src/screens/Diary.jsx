@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { diary, film, show, wrong } from '../data/api';
 import { useData } from '../data/cache';
 import { dayKey, format, longDay, monthKey, plainDay } from '../lib/dates';

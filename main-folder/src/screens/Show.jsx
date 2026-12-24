@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Bookmark, Check as Tick, CheckCheck, Heart, MoreHorizontal, Pause, Play, RotateCcw, Share as ShareIcon, Undo2, Users, X } from 'lucide-react';
 import { usePair, useProfile } from '../data/api';
 import { useShow } from '../data/showModel';

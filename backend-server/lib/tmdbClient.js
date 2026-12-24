@@ -9,6 +9,8 @@
 
 const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_RETRY_WAIT_MS = 5000;
+// "There's no such season" is an answer too, but it can change, so it's kept for less long.
+const MISSING_TTL_SECONDS = 6 * 60 * 60;
 
 function createTmdbClient({
   fetchImpl = (...args) => fetch(...args),
@@ -86,15 +88,20 @@ function createTmdbClient({
     return res;
   }
 
-  /** { status, body, contentType, cache: 'HIT' | 'MISS' }. Throws on a transport failure or timeout. */
-  async function getText(url, { cacheKey = url, ttlSeconds = 24 * 60 * 60 } = {}) {
+  /**
+   * { status, body, contentType, cache: 'HIT' | 'MISS' }. Throws on a transport failure or timeout.
+   * `slim` keeps only part of a JSON answer, so the cache holds more titles and reads parse less.
+   */
+  async function getText(url, { cacheKey = url, ttlSeconds = 24 * 60 * 60, slim } = {}) {
     const cached = read(cacheKey);
     if (cached) return { ...cached, cache: 'HIT' };
     if (!inFlight.has(cacheKey)) {
       const promise = load(url)
         .then((res) => {
-          const value = { status: res.status, body: res.body, contentType: res.contentType };
+          const body = res.ok && slim ? JSON.stringify(slim(JSON.parse(res.body))) : res.body;
+          const value = { status: res.status, body, contentType: res.contentType };
           if (res.ok) write(cacheKey, value, ttlSeconds);
+          else if (res.status === 404) write(cacheKey, value, Math.min(ttlSeconds, MISSING_TTL_SECONDS));
           return value;
         })
         .finally(() => inFlight.delete(cacheKey));

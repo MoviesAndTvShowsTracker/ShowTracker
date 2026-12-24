@@ -25,10 +25,12 @@ for (const Model of [Film, Show]) {
   };
   Model.prototype.save = async function save() { rows.push(this.toObject()); };
 }
-Track.find = () => ({ select: async () => [] });
+Track.findOne = async () => null;
+Track.distinct = async () => [];
 
 (async () => {
   const app = express();
+  app.use(express.json());
   app.use('/films', require('../routes/moviewatchlist'));
   app.use('/shows', require('../routes/tvwatchlist'));
   const server = http.createServer(app).listen(0);

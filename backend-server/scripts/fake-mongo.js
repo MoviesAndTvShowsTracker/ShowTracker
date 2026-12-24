@@ -10,7 +10,9 @@ const rows = new Map(); // model name -> [plain document]
 const table = (model) => rows.get(model.modelName) || rows.set(model.modelName, []).get(model.modelName);
 
 const flat = (v) => (v instanceof Date ? v.getTime() : v instanceof mongoose.Types.ObjectId ? String(v) : v);
-const same = (a, b) => (a == null && b == null) || String(flat(a)) === String(flat(b));
+let anyCase = false; // while a query with a collation runs
+const text = (v) => (anyCase ? String(flat(v)).toLowerCase() : String(flat(v)));
+const same = (a, b) => (a == null && b == null) || text(a) === text(b);
 const list = (v) => (Array.isArray(v) ? v : [v]);
 
 /** Every value at a dotted path, looking inside arrays. A number reads one place in an array. */
@@ -108,6 +110,7 @@ class Query {
   lean() { this.plain = true; return this; }
   select() { return this; }
   sort(by) { this.steps.push((all) => [...all].sort((a, b) => { for (const [k, way] of Object.entries(by)) { const [x, y] = [flat(a[k]) ?? -Infinity, flat(b[k]) ?? -Infinity]; if (x !== y) return (x < y ? -1 : 1) * way; } return 0; })); return this; }
+  collation() { const { run } = this; this.run = () => { anyCase = true; try { return run(); } finally { anyCase = false; } }; return this; }
   limit(n) { this.steps.push((all) => all.slice(0, n)); return this; }
   async exec() {
     const got = await this.run();
@@ -134,7 +137,7 @@ const FAKES = {
       const saved = structuredCloneDoc(full(this, next));
       checkUnique(this, saved);
       if (before) all[at] = saved; else all.push(saved);
-      return options.new ? saved : before;
+      return options.returnDocument === 'after' ? saved : before;
     });
   },
   updateOne(query, update, options) { return new Query(this, async () => { await this.findOneAndUpdate(query, update, options); return null; }); },
