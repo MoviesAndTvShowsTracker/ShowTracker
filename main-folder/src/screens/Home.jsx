@@ -120,7 +120,7 @@ function Fresh() {
         <p className="m" style={{ margin: '12px 0 22px' }}>Log something you&apos;ve seen, or start the show you&apos;re watching. What&apos;s next waits for you here.</p>
         <div className="stack">
           <To to="/search" className="pill">Find something you&apos;ve seen</To>
-          <To to="/import" className="pill soft">Bring your TV Time diary</To>
+          <To to="/import" className="pill soft">Coming from another app?</To>
         </div>
       </div>
     </section>

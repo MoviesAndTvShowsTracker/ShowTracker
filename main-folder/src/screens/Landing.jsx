@@ -46,7 +46,7 @@ export default function Landing() {
           <div className="wrap split">
             <div>
               <h2>Log it on the sofa. Look back on the big screen.</h2>
-              <p className="say">Your diary is the same on your iPhone and in your browser. Coming from TV Time? Bring your history with you. You can take it all out again whenever you like.</p>
+              <p className="say">Your diary is the same on your iPhone and in your browser. Coming from Letterboxd, Trakt, Simkl, IMDb or TV Time? Bring your history with you. You can take it all out again whenever you like.</p>
             </div>
             <div className="phones">
               <img src="/images/phone/ph-home-light.jpg" width="520" height="1130" loading="lazy" alt="Marquee on iPhone, the Home screen by day" />
