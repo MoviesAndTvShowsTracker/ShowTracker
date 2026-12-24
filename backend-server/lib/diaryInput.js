@@ -42,4 +42,20 @@ function parseNote(raw) {
   return cleaned;
 }
 
-module.exports = { parseWatchedAt, parseNote, NOTE_MAX };
+const MARKS = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
+
+/** Text written somewhere else, as a note here: no page markup, and cut at a word when it's too long. */
+function fitNote(raw) {
+  const text = String(raw || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, mark) => MARKS[mark])
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
+  const letters = [...segmenter.segment(text)].map((s) => s.segment);
+  if (letters.length <= NOTE_MAX) return { note: text, cut: false };
+  const start = letters.slice(0, NOTE_MAX - 1).join('');
+  return { note: `${start.replace(/\s+\S{0,40}$/, '')}…`, cut: true };
+}
+
+module.exports = { parseWatchedAt, parseNote, fitNote, NOTE_MAX };

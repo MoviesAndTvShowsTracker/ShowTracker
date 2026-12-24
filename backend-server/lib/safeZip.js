@@ -2,18 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const yauzl = require('yauzl');
 
-/** The TV Time GDPR files the importer reads. Nothing else in the zip is ever written. */
-const NEEDED_FILES = [
-  'tracking-prod-records-v2.csv',
-  'tracking-prod-records.csv',
-  'user_tv_show_data.csv',
-  'lists-prod-lists.csv',
-];
-
 const DEFAULTS = {
-  maxEntries: 2000, // the real export has a few dozen files
-  maxEntryBytes: 100 * 1024 * 1024, // per CSV, uncompressed
-  maxTotalBytes: 300 * 1024 * 1024, // all CSVs together, uncompressed
+  maxEntries: 5000, // a big TV Time or Letterboxd export has a few dozen files, a big Trakt one a few hundred
+  maxEntryBytes: 60 * 1024 * 1024, // per file, uncompressed: each is read into memory
+  maxTotalBytes: 150 * 1024 * 1024, // all files together, uncompressed
 };
 
 function isSymlink(entry) {
@@ -28,12 +20,12 @@ function fail(message) {
 }
 
 /**
- * Reads the CSVs we need from a TV Time zip straight into `outDir` (which must be empty), by base
- * name only. Never extracts anything else, never follows or creates links, and stops at size and
- * entry-count caps, so a crafted zip can't write outside `outDir` or exhaust memory or disk.
- * Resolves with the file names written.
+ * Reads the files `isWanted(path)` says yes to from a zip straight into `outDir` (which must be empty),
+ * under names we choose. Never extracts anything else, never follows or creates links, and stops at
+ * size and entry-count caps, so a crafted zip can't write outside `outDir` or exhaust memory or disk.
+ * Resolves with [{ name: its path in the zip, file: where it is now }].
  */
-function readImportZip(zipPath, outDir, options = {}) {
+function readImportZip(zipPath, outDir, isWanted, options = {}) {
   const limits = { ...DEFAULTS, ...options };
   return new Promise((resolve, reject) => {
     // yauzl refuses absolute paths and ".." in names, and checks each entry's real size against its header.
@@ -41,7 +33,7 @@ function readImportZip(zipPath, outDir, options = {}) {
       if (openErr) return reject(fail('That file is not a readable zip.'));
       if (zip.entryCount > limits.maxEntries) {
         zip.close();
-        return reject(fail('That zip has too many files to be a TV Time export.'));
+        return reject(fail('That zip has too many files to be a watch history.'));
       }
 
       const written = [];
@@ -64,16 +56,15 @@ function readImportZip(zipPath, outDir, options = {}) {
       zip.on('error', done);
       zip.on('end', () => done(null));
       zip.on('entry', (entry) => {
+        if (!isWanted(entry.fileName)) return zip.readEntry();
         const name = path.posix.basename(entry.fileName);
-        const wanted = !entry.fileName.endsWith('/') && NEEDED_FILES.includes(name) && !written.includes(name);
-        if (!wanted) return zip.readEntry();
-        if (isSymlink(entry)) return done(fail('That zip contains a link where a CSV should be.'));
+        if (isSymlink(entry)) return done(fail('That zip contains a link where a file should be.'));
         if (entry.uncompressedSize > limits.maxEntryBytes) return done(fail(`${name} is too large.`));
 
         zip.openReadStream(entry, (streamErr, stream) => {
           if (streamErr) return done(streamErr);
           // 'wx': create only, never overwrite or follow an existing file.
-          const file = path.join(outDir, name);
+          const file = path.join(outDir, String(written.length));
           const out = fs.createWriteStream(file, { flags: 'wx' });
           active = { stream, out, file };
           let bytes = 0;
@@ -88,7 +79,7 @@ function readImportZip(zipPath, outDir, options = {}) {
           out.on('error', done);
           out.on('finish', () => {
             active = null;
-            written.push(name);
+            written.push({ name: entry.fileName, file });
             zip.readEntry();
           });
           stream.pipe(out);
@@ -99,4 +90,4 @@ function readImportZip(zipPath, outDir, options = {}) {
   });
 }
 
-module.exports = { readImportZip, NEEDED_FILES };
+module.exports = { readImportZip };

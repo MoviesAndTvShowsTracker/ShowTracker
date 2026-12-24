@@ -334,7 +334,7 @@ function topRated(items, map, limit = 10) {
     .sort(
       (a, b) =>
         Number(b.rating) - Number(a.rating) ||
-        new Date(b.watchedAt || b.updatedAt || 0) - new Date(a.watchedAt || a.updatedAt || 0)
+        new Date(b.watchedAt || b.lastWatchedAt || 0) - new Date(a.watchedAt || a.lastWatchedAt || 0)
     )
     .slice(0, limit)
     .map((it) => ({ ...map(it), rating: Number(it.rating) / 2 }));

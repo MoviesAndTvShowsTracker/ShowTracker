@@ -18,10 +18,10 @@ function monthRange(raw, timeZone) {
 /** Films and episodes the user logged, newest first: the last few, or all of one month. */
 async function buildActivity(userId, count, month = null) {
   const limit = month ? MONTH_LIMIT : count;
-  // Episodes from before Marquee have no date, so they never happened "recently".
+  // Films and episodes from before Marquee have no date, so they never happened "recently".
   const watchedAt = month ? { $gte: month.from, $lt: month.to } : { $ne: null };
   const [films, episodes, rewatchEpisodes] = await Promise.all([
-    Watch.find(month ? { userFrom: userId, watchedAt } : { userFrom: userId })
+    Watch.find({ userFrom: userId, watchedAt })
       .sort({ watchedAt: -1, updatedAt: -1 })
       .limit(limit)
       .lean(),
@@ -56,7 +56,7 @@ async function buildActivity(userId, count, month = null) {
       posterPath: f.moviePosterImage || f.movieImage || null,
       subtitle: f.isRewatch ? 'Rewatch' : null,
       isRewatch: Boolean(f.isRewatch),
-      watchedAt: f.watchedAt || f.updatedAt || f.createdAt,
+      watchedAt: f.watchedAt,
       rating: f.rating ?? null,
       note: f.note || null,
     })),

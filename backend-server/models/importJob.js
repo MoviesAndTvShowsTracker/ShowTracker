@@ -10,6 +10,8 @@ const ImportJob = new Schema(
       default: 'queued',
     },
     phase: { type: String, default: 'queued' },
+    /** Which app the file came from: letterboxd, trakt, simkl, imdb or tvtime. */
+    source: String,
     /** Across the whole import, so a bar only ever moves forward. */
     progress: {
       phase: String,
@@ -18,7 +20,7 @@ const ImportJob = new Schema(
       titles: { type: Number, default: 0 },
     },
     summary: {
-      type: { titles: Number, minutes: Number, earliestYear: Number, unmatched: [String] },
+      type: { titles: Number, minutes: Number, earliestYear: Number, unmatched: [String], shortened: Number },
       default: undefined,
     },
     report: { type: Schema.Types.Mixed },
