@@ -58,6 +58,9 @@ function utcDate(text) {
   return new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(text) ? `${text.replace(' ', 'T')}Z` : text);
 }
 
+/** A known day beats no day. */
+const earlier = (a, b) => Boolean(a) && (!b || a < b);
+
 function yearFromDate(dateStr) {
   if (!dateStr || dateStr.startsWith('0001')) return null;
   const y = parseInt(String(dateStr).slice(0, 4), 10);
@@ -144,7 +147,7 @@ function loadGdprData(read) {
     if (!row.series_name || !Number.isFinite(season) || !Number.isFinite(episode)) continue;
     if (season <= 0) continue;
 
-    const watchedAt = row.created_at ? utcDate(row.created_at) : new Date();
+    const watchedAt = row.created_at ? utcDate(row.created_at) : null;
     const play = {
       seriesName: row.series_name,
       tvdbId: String(row.s_id || '').trim(),
@@ -162,7 +165,7 @@ function loadGdprData(read) {
 
     const key = `${row.series_name}\0${season}\0${episode}`;
     const existing = tvEpisodes.get(key);
-    if (!existing || watchedAt < existing.watchedAt) {
+    if (!existing || earlier(watchedAt, existing.watchedAt)) {
       tvEpisodes.set(key, play);
     }
   }
@@ -188,9 +191,9 @@ function loadGdprData(read) {
     if (!meta.name && row.type !== 'watch') continue;
 
     if (row.type === 'watch') {
-      const watchedAt = row.created_at ? utcDate(row.created_at) : new Date();
+      const watchedAt = row.created_at ? utcDate(row.created_at) : null;
       const existing = moviesWatched.get(row.uuid);
-      if (!existing || watchedAt < existing.watchedAt) {
+      if (!existing || earlier(watchedAt, existing.watchedAt)) {
         moviesWatched.set(row.uuid, { uuid: row.uuid, ...meta, watchedAt });
       }
     } else if (row.type === 'towatch') {

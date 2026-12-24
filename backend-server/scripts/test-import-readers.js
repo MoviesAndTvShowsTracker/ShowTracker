@@ -200,6 +200,10 @@ tt1,8,2019-04-02,Zelda,Zelda,https://x,Video Game,9,,2008,Drama,1,2008-01-20,
     assert.deepStrictEqual([[...haul.films.values()].map((f) => [f.name, f.year, f.runtime, f.plays.length]), names(haul.showWatchlist, haul, 'shows'), names(haul.showFavourites, haul, 'shows')],
       [[['Heat', 1995, 170, 1], ['Mirror', 1975, 107, 0]], ['Severance'], ['Silo']]);
   },
+  'TV Time: a line with no date has no date, and a known day beats it': () => {
+    const haul = read([file('tracking-prod-records-v2.csv', 'key,series_name,s_id,season_number,episode_number,created_at\nwatch-episode-1,Silo,901,1,1,\nwatch-episode-2,Silo,901,1,2,2023-05-01 20:00:00\nwatch-episode-3,Silo,901,1,2,\n')]);
+    assert.deepStrictEqual(haul.episodes.map((e) => day(e.watchedAt)), [null, '2023-05-01']);
+  },
   'TV Time: the later export, as spreadsheets and as JSON together, counts once': () => {
     const haul = read([
       file('tvtime-series-episodes-2026-07-01.csv', 'series_tvdb_id,series_imdb_id,series_uuid,title,season,episode,tvdb_id,is_watched,watched_at,rewatch_count,special\n346328,,u,Elite,1,1,6671792,true,2019-10-04 03:43:42,0,false\n346328,,u,Elite,1,2,6671793,false,,0,false\n'),
